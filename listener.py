@@ -92,14 +92,14 @@ class Transcriber:
             local_files_only=already_downloaded,  # don't check the internet on every start
         )
 
-    def transcribe(self, audio_int16) -> str:
+    def transcribe(self, audio_int16, prompt="Hey Turtle.") -> str:
         audio = audio_int16.astype(np.float32) / 32768
         segments, _info = self.model.transcribe(
             audio,
             language="en",
             beam_size=1,                    # fastest decoding
             condition_on_previous_text=False,
-            initial_prompt="Hey Turtle.",   # helps it spell the name right
+            initial_prompt=prompt,          # "Hey Turtle." helps it spell the name right
         )
         text = " ".join(segment.text.strip() for segment in segments).strip()
         if text.lower().strip(" .!?,") in HALLUCINATIONS:

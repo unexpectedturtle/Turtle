@@ -164,6 +164,11 @@ def quick_reply(text: str):
         return f"Opening {m.group(1)}.", [{"type": "open_app", "name": m.group(1)}]
     if re.fullmatch(r"(that's all|never ?mind|go to sleep|stop|goodbye|bye|thanks?|thank you)( turtle)?", t):
         return "Okay.", [{"type": "sleep"}]
+    # "Turn off", "shut up", "be quiet", "stop listening"... anywhere in a short sentence = go to sleep.
+    if len(t.split()) <= 8 and re.search(
+            r"\b(turn (it )?off|shut up|be quiet|go away|stop (it|talking|listening)|leave me alone|"
+            r"go to sleep|not talking to you|i'?m not talking to you)\b", t):
+        return "Okay.", [{"type": "sleep"}]
     reminder = parse_reminder(t)
     if reminder:
         return "", [reminder]
