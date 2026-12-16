@@ -1,0 +1,95 @@
+"""
+config.py - every Turtle setting in one place.
+
+Turtle is 100% free: no API keys, no paid services. Change any value below,
+save the file, and restart Turtle.
+"""
+
+import os
+import shutil
+from pathlib import Path
+
+# ---------------------------------------------------------------- folders
+PROJECT_DIR = Path(__file__).resolve().parent
+MODELS_DIR = PROJECT_DIR / "models"   # downloaded AI models (ignored by git)
+DATA_DIR = PROJECT_DIR / "data"       # your reminders + the log file (ignored by git)
+MODELS_DIR.mkdir(exist_ok=True)
+DATA_DIR.mkdir(exist_ok=True)
+
+LOG_FILE = DATA_DIR / "turtle.log"
+REMINDERS_FILE = DATA_DIR / "reminders.json"
+
+# ---------------------------------------------------------------- audio
+SAMPLE_RATE = 16000        # 16,000 samples per second: what speech models expect
+FRAME_SAMPLES = 1280       # 80 ms per audio frame (what openWakeWord likes)
+MIC_DEVICE = None          # None = Windows' default microphone
+
+# ---------------------------------------------------------------- wake word
+WAKE_MODEL = MODELS_DIR / "openwakeword" / "hey_turtle.onnx"
+OWW_MELSPEC = MODELS_DIR / "openwakeword" / "melspectrogram.onnx"
+OWW_EMBEDDING = MODELS_DIR / "openwakeword" / "embedding_model.onnx"
+WAKE_THRESHOLD = 0.9       # 0..1. Higher = fewer false wake-ups, but harder to wake.
+HOTKEY = "ctrl+alt+t"      # press this to wake Turtle without speaking
+
+# ---------------------------------------------------------------- listening
+WHISPER_MODEL = "base.en"  # tiny.en (fastest) / base.en / small.en (most accurate)
+WHISPER_DIR = MODELS_DIR / "whisper"
+VAD_AGGRESSIVENESS = 2     # 0..3. Higher = stricter about what counts as speech.
+SILENCE_TO_STOP = 0.8      # seconds of silence that mean "I'm done talking"
+NO_SPEECH_TIMEOUT = 6.0    # give up if you say nothing for this long
+MAX_RECORD_SECONDS = 20.0
+FOLLOW_UP_SECONDS = 5.0    # after answering, listen this long for a follow-up question
+
+# ---------------------------------------------------------------- brain
+def _find_claude() -> str:
+    """Find the Claude Code program (claude.exe)."""
+    found = shutil.which("claude")
+    if found:
+        return found
+    # winget installs it here, but a new PATH only shows up after you log out and back in.
+    winget = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet"
+    for candidate in [winget / "Links" / "claude.exe", *winget.glob("Packages/Anthropic.ClaudeCode*/claude.exe")]:
+        if candidate.exists():
+            return str(candidate)
+    return "claude"
+
+
+CLAUDE_EXE = _find_claude()
+CLAUDE_MODEL = "sonnet"    # "haiku" = fastest, "sonnet" = balanced, "opus" = smartest
+CLAUDE_TIMEOUT = 45        # seconds before giving up and using Ollama instead
+
+OLLAMA_URL = "http://localhost:11434"
+OLLAMA_MODEL = "llama3.2:3b"
+OLLAMA_TIMEOUT = 60
+
+HISTORY_TURNS = 6          # how many past question/answer pairs Turtle remembers
+FORGET_AFTER_MINUTES = 5   # start a fresh conversation after this much quiet
+
+# ---------------------------------------------------------------- voice
+PIPER_DIR = MODELS_DIR / "piper"
+PIPER_VOICE = "en_US-lessac-high"   # try "en_US-ryan-high" or "en_GB-alan-medium"
+SPEAKING_RATE = 1.0                 # below 1 = faster, above 1 = slower
+
+# ---------------------------------------------------------------- apps Turtle can open
+# "what you say": "what Windows runs". Add your own!
+APPS = {
+    "browser": "https://www.google.com",
+    "chrome": "chrome",
+    "edge": "msedge",
+    "notion": "notion:",
+    "vs code": "code",
+    "visual studio code": "code",
+    "code": "code",
+    "sticky notes": "shell:AppsFolder\\Microsoft.MicrosoftStickyNotes_8wekyb3d8bbwe!App",
+    "notepad": "notepad",
+    "calculator": "calc",
+    "file explorer": "explorer",
+    "explorer": "explorer",
+    "settings": "ms-settings:",
+    "spotify": "spotify:",
+    "terminal": "wt",
+    "task manager": "taskmgr",
+}
+
+# ---------------------------------------------------------------- background
+START_WITH_WINDOWS = True   # Turtle adds itself to Windows startup on first run

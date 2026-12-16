@@ -1,0 +1,26 @@
+# Packages Turtle needs (all free). Install them with:
+#   pip install -r requirements.txt
+
+# --- Microphone & speakers ---
+sounddevice            # records from the mic and plays audio
+numpy                  # fast number crunching for audio
+scipy                  # audio resampling and effects (wake word training)
+
+# --- Wake word ("Hey Turtle") ---
+openwakeword           # offline wake word engine
+onnx                   # saves our custom-trained "Hey Turtle" model
+keyboard               # global hotkey Ctrl+Alt+T to wake Turtle by hand
+
+# --- Listening (speech-to-text) ---
+webrtcvad-wheels       # voice activity detection: "has the person stopped talking?"
+faster-whisper         # local Whisper speech-to-text
+
+# --- Brain & tools ---
+requests               # talks to Ollama, the offline brain
+ddgs                   # DuckDuckGo web search (no key needed)
+
+# --- Voice (text-to-speech) ---
+piper-tts              # natural offline voice
+
+# --- Window, orb and tray icon ---
+PySide6

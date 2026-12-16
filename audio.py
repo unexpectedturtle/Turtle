@@ -1,0 +1,63 @@
+"""
+audio.py - the microphone.
+
+The microphone is opened ONCE and stays open. A background callback drops each
+80 ms chunk of sound ("frame") into a queue, and whoever needs audio (the wake word
+detector, then the listener) takes frames out of the queue in order.
+"""
+
+import queue
+
+import numpy as np
+import sounddevice as sd
+
+import config
+
+
+class Microphone:
+    def __init__(self, device=config.MIC_DEVICE):
+        self.frames = queue.Queue(maxsize=500)  # ~40 s of audio before old frames are dropped
+        self.stream = sd.InputStream(
+            samplerate=config.SAMPLE_RATE,
+            blocksize=config.FRAME_SAMPLES,
+            channels=1,
+            dtype="int16",
+            device=device,
+            callback=self._on_audio,
+        )
+
+    def _on_audio(self, indata, frame_count, time_info, status):
+        """Called by sounddevice on its own thread every 80 ms with fresh audio."""
+        try:
+            self.frames.put_nowait(indata[:, 0].copy())
+        except queue.Full:
+            self.frames.get_nowait()  # drop the oldest frame to make room
+            self.frames.put_nowait(indata[:, 0].copy())
+
+    def start(self):
+        self.stream.start()
+
+    def stop(self):
+        self.stream.stop()
+        self.stream.close()
+
+    def read(self, timeout=1.0):
+        """Next 80 ms frame (1280 int16 samples), or None if nothing arrived in time."""
+        try:
+            return self.frames.get(timeout=timeout)
+        except queue.Empty:
+            return None
+
+    def clear(self):
+        """Throw away buffered audio (e.g. Turtle's own voice while it was speaking)."""
+        while not self.frames.empty():
+            try:
+                self.frames.get_nowait()
+            except queue.Empty:
+                break
+
+
+def loudness(frame) -> float:
+    """How loud a frame is, from 0.0 (silent) to about 1.0 (very loud). Used by the orb."""
+    rms = np.sqrt(np.mean((frame.astype(np.float32) / 32768) ** 2))
+    return float(min(1.0, rms * 12))

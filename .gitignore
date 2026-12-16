@@ -1,0 +1,20 @@
+# Secrets: NEVER upload these to GitHub
+.env
+
+# The virtual environment (anyone can rebuild it from requirements.txt)
+.venv/
+
+# Python's auto-generated cache files
+__pycache__/
+*.pyc
+
+# Downloaded AI models (big files, re-downloaded automatically)
+models/
+
+# Turtle's personal data (your reminders and to-dos)
+data/
+
+# Editor / OS clutter
+.vscode/
+.idea/
+Thumbs.db

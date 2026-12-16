@@ -1,0 +1,53 @@
+"""
+Quick tests that need no microphone, internet or AI.
+
+Run:  python tests/test_basics.py
+"""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import brain  # noqa: E402
+import config  # noqa: E402
+import tools  # noqa: E402
+from main import strip_wake_words  # noqa: E402
+from voice import clean_for_speech  # noqa: E402
+
+
+def test_parse_reply():
+    assert brain.parse_reply('{"say": "Hi!", "actions": []}') == {"say": "Hi!", "actions": []}
+    fenced = '```json\n{"say": "Opening.", "actions": [{"type": "open_app", "name": "notion"}]}\n```'
+    assert brain.parse_reply(fenced)["actions"][0]["name"] == "notion"
+    assert brain.parse_reply("Sure! Paris.")["say"] == "Sure! Paris."          # not JSON: say it
+    assert brain.parse_reply('{"say": "x", "actions": "oops"}')["actions"] == []  # bad actions ignored
+
+
+def test_quick_reply():
+    assert tools.quick_reply("What time is it?")[0].startswith("It's")
+    assert tools.quick_reply("Open notion, please.")[1] == [{"type": "open_app", "name": "notion"}]
+    assert tools.quick_reply("thanks turtle")[1] == [{"type": "sleep"}]
+    assert tools.quick_reply("What is the capital of France?") is None
+
+
+def test_reminders(tmp=config.DATA_DIR / "test_reminders.json"):
+    r = tools.Reminders(tmp)
+    assert "remind you at" in r.add("stretch", minutes=0)
+    assert r.pop_due()[0]["text"] == "stretch"
+    assert "3:30 PM" in r.add("call mom", at="15:30")
+    assert "call mom" in r.describe()
+    notes, sleep, replace = tools.run_actions([{"type": "clear_reminders"}, {"type": "sleep"}], r)
+    assert sleep and r.describe() == "none"
+    tmp.unlink()
+
+
+def test_text_helpers():
+    assert strip_wake_words("Hey Turtle, what's up?") == "what's up?"
+    assert clean_for_speech("**Bold** and https://example.com 🎉 done") == "Bold and done"
+
+
+if __name__ == "__main__":
+    for name, test in list(globals().items()):
+        if name.startswith("test_"):
+            test()
+            print(f"passed: {name}")

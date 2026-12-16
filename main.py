@@ -1,0 +1,394 @@
+"""
+main.py - starts Turtle and wires all the pieces together.
+
+    python main.py          the full assistant: tray icon, wake word, orb window
+    python main.py --text   type to Turtle in this window instead of talking (good for testing)
+    pythonw main.py         same as the first, but with no console window (this is what
+                            "start with Windows" uses)
+
+Threads:
+  * The MAIN thread runs Qt: the orb window and tray icon. Qt insists on this.
+  * The ASSISTANT thread does the slow work: listening, thinking, speaking.
+  * They talk through Qt "signals", which are safe to send from one thread to another.
+"""
+
+import argparse
+import logging
+import logging.handlers
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+
+# pythonw.exe has no console, so print() and progress bars would crash. Send them nowhere.
+if sys.stdout is None:
+    sys.stdout = open(os.devnull, "w")
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w")
+
+import config  # noqa: E402
+
+log = logging.getLogger("turtle")
+
+
+def setup_logging():
+    # If Python itself crashes hard (inside a C library), write where it happened here.
+    import faulthandler
+    faulthandler.enable(open(config.DATA_DIR / "crash.log", "a", encoding="utf-8"))
+    handlers = [logging.handlers.RotatingFileHandler(config.LOG_FILE, maxBytes=1_000_000, backupCount=2,
+                                                     encoding="utf-8")]
+    if sys.stdout and sys.stdout.name != os.devnull:
+        handlers.append(logging.StreamHandler(sys.stdout))
+    logging.basicConfig(level=logging.INFO, handlers=handlers,
+                        format="%(asctime)s %(levelname)-7s %(name)s: %(message)s", datefmt="%H:%M:%S")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    for noisy in ("faster_whisper", "ddgs", "primp", "urllib3"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+
+
+def strip_wake_words(text: str) -> str:
+    """'Hey Turtle, what time is it?' -> 'what time is it?'"""
+    return re.sub(r"^\s*(hey|hi|okay|ok)?[\s,]*turtle[\s,.!?]*", "", text, flags=re.IGNORECASE).strip()
+
+
+# ======================================================================= the assistant
+class Assistant(threading.Thread):
+    """Runs on its own thread: sleep -> wake -> listen -> think -> speak -> sleep."""
+
+    def __init__(self, bridge):
+        super().__init__(daemon=True, name="assistant")
+        self.bridge = bridge
+        self.wake_event = threading.Event()   # set by the hotkey or a tray click
+        self.teach_event = threading.Event()  # set by "Teach Turtle my voice" in the tray
+        self.paused = False
+        self.running = True
+        self.voice = self.mic = self.detector = self.transcriber = self.brain = self.reminders = None
+
+    # ------------------------------------------------------------- start-up
+    def run(self):
+        try:
+            self.load()
+            self.loop()
+        except Exception:
+            log.exception("Turtle crashed")
+            self.bridge.status.emit("Error - see the log")
+
+    def load(self):
+        import brain
+        import tools
+        from audio import Microphone
+        from listener import Transcriber
+        from voice import Voice
+
+        self.bridge.status.emit("Loading voice...")
+        self.voice = Voice()
+        self.bridge.status.emit("Loading speech recognition...")
+        self.transcriber = Transcriber()
+        self.bridge.status.emit("Loading wake word...")
+        try:
+            from wake_word import WakeWordDetector
+            self.detector = WakeWordDetector()
+        except FileNotFoundError as error:
+            log.warning("%s - only the hotkey will wake Turtle.", error)
+        self.reminders = tools.Reminders()
+        self.brain = brain.Brain(self.reminders)
+        self.mic = Microphone()
+        self.mic.start()
+        threading.Thread(target=self.check_brains, daemon=True).start()
+        self.bridge.status.emit("Ready - say \"Hey Turtle\"" if self.detector else f"Ready - press {config.HOTKEY}")
+        log.info("Turtle is ready.")
+
+    def check_brains(self):
+        import brain
+        status = brain.claude_status()
+        log.info("Claude Code: %s", status)
+        if status != "ok":
+            self.bridge.notify.emit("Turtle is using its offline brain",
+                                    f"Claude Code says: {status}. Run 'claude' once in a terminal and log in "
+                                    "to use your Claude subscription.")
+            brain.warm_up_ollama()
+
+    # ------------------------------------------------------------- main loop
+    def loop(self):
+        from audio import loudness
+        last_report, loudest = time.time(), 0.0
+        while self.running:
+            for reminder in self.reminders.pop_due():
+                self.announce_reminder(reminder["text"])
+            frame = self.mic.read(timeout=0.5)
+            if frame is not None:
+                loudest = max(loudest, loudness(frame))
+            # Every 2 s, if someone spoke, write how close it came to "Hey Turtle" in the log.
+            if time.time() - last_report > 2:
+                peak = getattr(self.detector, "peak", 0.0) if self.detector else 0.0
+                if loudest > 0.15 or peak > 0.1:
+                    log.info("mic level %.2f, best wake score %.2f (needs %.2f)",
+                             loudest, peak, config.WAKE_THRESHOLD)
+                if self.detector:
+                    self.detector.peak = 0.0
+                last_report, loudest = time.time(), 0.0
+            try:
+                if self.teach_event.is_set():
+                    self.teach_event.clear()
+                    self.teach_voice()
+                elif self.wake_event.is_set():
+                    self.wake_event.clear()
+                    self.conversation()
+                elif frame is not None and not self.paused and self.detector and self.detector.process(frame):
+                    log.info("Wake word heard")
+                    self.conversation()
+            except Exception:
+                # One bad moment (a glitchy mic, a brain hiccup) must never stop Turtle for good.
+                log.exception("Something went wrong - Turtle carries on")
+                self.bridge.state.emit("sleeping")
+                self.mic.clear()
+
+    def teach_voice(self, count=12):
+        """
+        Record you saying "Hey Turtle" a few times, then retrain the wake word with your
+        voice in it. Turtle talks you through it, so no typing is needed.
+        """
+        import numpy as np
+
+        import train_wake_word
+        from audio import loudness
+        from listener import record_utterance
+        from voice import play_chime
+
+        self.bridge.state.emit("listening")
+        self.bridge.status.emit("Learning your voice...")
+        self.say(f"Let's teach me your voice. After each beep, say Hey Turtle. We'll do it {count} times. "
+                 "Try it a bit differently each time: normal, quiet, louder, faster, slower.")
+        stamp = int(time.time())
+        saved = 0
+        for i in range(count):
+            self.bridge.caption.emit(f"Say \"Hey Turtle\"  ({i + 1} of {count})", "")
+            self.bridge.state.emit("listening")
+            play_chime("wake")
+            self.mic.clear()
+            audio = record_utterance(self.mic, timeout=5, on_level=self.bridge.level.emit)
+            if audio is None:
+                self.say("I didn't hear anything. Let's keep going.")
+                continue
+            train_wake_word.save_wav(train_wake_word.USER_DIR / "positive" / f"hey_turtle_{stamp}_{i:02d}.wav", audio)
+            saved += 1
+
+        self.say("Great. Now talk normally for twenty seconds, about anything you like, "
+                 "but don't say Hey Turtle. Start after the beep.")
+        self.bridge.caption.emit("Talk normally for 20 seconds", "")
+        self.bridge.state.emit("listening")
+        play_chime("wake")
+        self.mic.clear()
+        frames, started = [], time.time()
+        while time.time() - started < 20:
+            frame = self.mic.read(timeout=1.0)
+            if frame is not None:
+                frames.append(frame)
+                self.bridge.level.emit(loudness(frame))
+        if frames:
+            train_wake_word.save_wav(train_wake_word.USER_DIR / "negative" / f"talk_{stamp}.wav", np.concatenate(frames))
+
+        if saved < 4:
+            self.say("I didn't get enough recordings. Let's try again later.")
+            self.bridge.state.emit("sleeping")
+            return
+        self.bridge.state.emit("thinking")
+        self.bridge.caption.emit("", "Learning your voice. This takes a minute or two...")
+        self.say("Thank you! Give me a minute or two to learn your voice.")
+        self.bridge.state.emit("thinking")
+        train_wake_word.retrain()
+        from wake_word import WakeWordDetector
+        self.detector = WakeWordDetector()
+        self.say("All done! Try saying Hey Turtle.")
+        self.bridge.state.emit("sleeping")
+        self.bridge.status.emit("Ready - say \"Hey Turtle\"")
+        self.mic.clear()
+
+    def conversation(self):
+        """One wake-up: keep answering until you stop talking for a few seconds."""
+        from listener import record_utterance
+        from voice import play_chime
+
+        self.bridge.state.emit("listening")
+        self.bridge.caption.emit("", "")
+        play_chime("wake")
+        self.mic.clear()
+        timeout = config.NO_SPEECH_TIMEOUT
+        while self.running:
+            audio = record_utterance(self.mic, timeout=timeout, on_level=self.bridge.level.emit,
+                                     should_stop=lambda: not self.running)
+            if audio is None:
+                break
+            self.bridge.state.emit("thinking")
+            self.bridge.level.emit(0.0)
+            started = time.time()
+            text = strip_wake_words(self.transcriber.transcribe(audio))
+            log.info("Heard (%.1fs): %r", time.time() - started, text)
+            if not text:
+                break
+            self.bridge.caption.emit(text, "")
+            started = time.time()
+            reply, sleep = self.brain.handle(text, say_now=self.say)
+            log.info("Reply from %s (%.1fs): %r", self.brain.last_source, time.time() - started, reply)
+            if reply:
+                self.say(reply)
+            if sleep:
+                break
+            # Stay awake a few seconds for a follow-up question.
+            timeout = config.FOLLOW_UP_SECONDS
+            self.bridge.state.emit("listening")
+        self.bridge.state.emit("sleeping")
+        play_chime("sleep")
+        self.mic.clear()
+        if self.detector:
+            self.detector.reset()
+
+    def say(self, text):
+        self.bridge.caption.emit(None, text)
+        self.bridge.state.emit("speaking")
+        self.voice.speak(text, on_level=self.bridge.level.emit)
+        self.mic.clear()   # don't let Turtle hear its own voice
+
+    def announce_reminder(self, text):
+        log.info("Reminder: %s", text)
+        self.bridge.notify.emit("Reminder", text)
+        self.bridge.caption.emit("", "")
+        from voice import play_chime
+        # Alarms ring three times; normal reminders are said once.
+        repeats = 3 if re.search(r"alarm|wake up", text, re.IGNORECASE) else 1
+        for _ in range(repeats):
+            play_chime("wake")
+            self.say(f"Reminder: {text}")
+        self.bridge.state.emit("sleeping")
+
+    # ------------------------------------------------------------- controls
+    def hotkey_pressed(self):
+        if self.voice and self.voice.speaking:
+            self.voice.stop()            # press again while Turtle talks = "shush"
+        else:
+            self.wake_event.set()
+
+    def stop(self):
+        self.running = False
+        if self.voice:
+            self.voice.stop()
+
+
+# ======================================================================= the window side
+def run_gui():
+    from PySide6.QtCore import QLockFile, QObject, Signal
+    from PySide6.QtWidgets import QApplication, QSystemTrayIcon
+
+    import startup
+    from ui import OrbWindow, TrayIcon
+
+    app = QApplication(sys.argv)
+    app.setQuitOnLastWindowClosed(False)   # closing the orb must not quit Turtle
+
+    lock = QLockFile(str(config.DATA_DIR / "turtle.lock"))
+    if not lock.tryLock(100):
+        log.info("Turtle is already running.")
+        return 0
+
+    # Start with Windows: on unless you switched it off in the tray menu.
+    # (Re-registering every start also fixes the entry if you move the Turtle folder.)
+    opted_out = config.DATA_DIR / ".autostart_off"
+    if config.START_WITH_WINDOWS and not opted_out.exists():
+        startup.enable()
+
+    def toggle_startup(on):
+        if on:
+            startup.enable()
+            opted_out.unlink(missing_ok=True)
+        else:
+            startup.disable()
+            opted_out.write_text("Turtle won't start with Windows. Tick the tray menu option to undo.")
+
+    class Bridge(QObject):
+        state = Signal(str)
+        level = Signal(float)
+        caption = Signal(object, object)
+        status = Signal(str)
+        notify = Signal(str, str)
+
+    bridge = Bridge()
+    orb = OrbWindow()
+    tray = TrayIcon(startup_enabled=startup.is_enabled())
+    tray.show()
+
+    assistant = Assistant(bridge)
+    bridge.state.connect(orb.set_state)
+    bridge.level.connect(orb.set_level)
+    bridge.caption.connect(lambda you, turtle: orb.set_caption(you, turtle))
+    bridge.status.connect(tray.set_status)
+    bridge.notify.connect(lambda title, text: tray.showMessage(title, text, QSystemTrayIcon.Information, 8000))
+
+    tray.talk_requested.connect(assistant.wake_event.set)
+    tray.teach_requested.connect(assistant.teach_event.set)
+    tray.pause_toggled.connect(lambda paused: setattr(assistant, "paused", paused))
+    tray.startup_toggled.connect(toggle_startup)
+    tray.settings_requested.connect(lambda: subprocess.Popen(["notepad", str(config.PROJECT_DIR / "config.py")]))
+    tray.log_requested.connect(lambda: os.startfile(config.LOG_FILE))
+
+    def quit_turtle():
+        assistant.stop()
+        tray.hide()
+        app.quit()
+    tray.quit_requested.connect(quit_turtle)
+
+    try:
+        import keyboard
+        keyboard.add_hotkey(config.HOTKEY, assistant.hotkey_pressed)
+    except Exception as error:
+        log.warning("Hotkey unavailable: %s", error)
+
+    assistant.start()
+    return app.exec()
+
+
+def run_text_mode(mute=False):
+    """Chat by typing. Handy for testing the brain and the voice without a microphone."""
+    import brain
+    import tools
+
+    reminders = tools.Reminders()
+    turtle = brain.Brain(reminders)
+    voice = None
+    if not mute:
+        from voice import Voice
+        voice = Voice()
+    print("Type to Turtle (empty line to quit).")
+    while True:
+        for reminder in reminders.pop_due():
+            print(f"\n[Reminder] {reminder['text']}")
+        text = input("\nYou: ").strip()
+        if not text:
+            break
+
+        def say(sentence):
+            print(f"Turtle: {sentence}")
+            if voice:
+                voice.speak(sentence)
+
+        started = time.time()
+        reply, _sleep = turtle.handle(text, say_now=say)
+        say(reply)
+        print(f"        [{turtle.last_source}, {time.time() - started:.1f}s]")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Turtle, your voice assistant.")
+    parser.add_argument("--text", action="store_true", help="type instead of talking")
+    parser.add_argument("--mute", action="store_true", help="with --text: don't speak out loud")
+    args = parser.parse_args()
+    setup_logging()
+    os.chdir(config.PROJECT_DIR)
+    if args.text:
+        return run_text_mode(args.mute)
+    return run_gui()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
