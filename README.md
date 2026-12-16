@@ -99,7 +99,7 @@ it much more reliable:
 python train_wake_word.py --record
 ```
 
-If Turtle wakes up too often, raise `WAKE_THRESHOLD` in `config.py` (for example to `0.7`).
+Every "Hey Turtle" is double-checked by speech recognition before Turtle wakes, so videos and music can't wake it. Say "turn off", "shut up" or "stop" to send it back to sleep; it also goes back to sleep on its own after 3 follow-up questions. If it still wakes up too often, raise `WAKE_THRESHOLD` in `config.py` (for example to `0.95`).
 If it's hard to wake, lower it.
 
 ## Settings

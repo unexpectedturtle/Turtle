@@ -48,6 +48,10 @@ def setup_logging():
         logging.getLogger(noisy).setLevel(logging.WARNING)
 
 
+# Ways speech recognition might write "Turtle" (accents and quick speech included).
+WAKE_SOUNDS = r"t[eiu]r+t+l|tur?d+le|tuttle|tottle|turtel|turt|hurtle|myrtle"
+
+
 def strip_wake_words(text: str) -> str:
     """'Hey Turtle, what time is it?' -> 'what time is it?'"""
     return re.sub(r"^\s*(hey|hi|okay|ok)?[\s,]*turtle[\s,.!?]*", "", text, flags=re.IGNORECASE).strip()
@@ -112,14 +116,18 @@ class Assistant(threading.Thread):
 
     # ------------------------------------------------------------- main loop
     def loop(self):
+        from collections import deque
+
         from audio import loudness
         last_report, loudest = time.time(), 0.0
+        recent = deque(maxlen=30)   # the last ~2.4 s of sound, to double-check a "Hey Turtle"
         while self.running:
             for reminder in self.reminders.pop_due():
                 self.announce_reminder(reminder["text"])
             frame = self.mic.read(timeout=0.5)
             if frame is not None:
                 loudest = max(loudest, loudness(frame))
+                recent.append(frame)
             # Every 2 s, if someone spoke, write how close it came to "Hey Turtle" in the log.
             if time.time() - last_report > 2:
                 peak = getattr(self.detector, "peak", 0.0) if self.detector else 0.0
@@ -137,13 +145,30 @@ class Assistant(threading.Thread):
                     self.wake_event.clear()
                     self.conversation()
                 elif frame is not None and not self.paused and self.detector and self.detector.process(frame):
-                    log.info("Wake word heard")
-                    self.conversation()
+                    if self.really_said_hey_turtle(list(recent)):
+                        log.info("Wake word heard")
+                        recent.clear()
+                        self.conversation()
+                    recent.clear()
             except Exception:
                 # One bad moment (a glitchy mic, a brain hiccup) must never stop Turtle for good.
                 log.exception("Something went wrong - Turtle carries on")
                 self.bridge.state.emit("sleeping")
                 self.mic.clear()
+
+    def really_said_hey_turtle(self, frames) -> bool:
+        """
+        The wake-word model is quick but sometimes fooled (by videos, music, other people).
+        So before waking up, Whisper listens to the same 2 seconds and checks that the
+        word "Turtle" (or something close to it) was actually said.
+        """
+        if not config.VERIFY_WAKE_WORD or not frames:
+            return True
+        import numpy as np
+        heard = self.transcriber.transcribe(np.concatenate(frames), prompt=None).lower()
+        ok = bool(re.search(WAKE_SOUNDS, heard))
+        log.info("Wake check: heard %r -> %s", heard, "yes" if ok else "no, ignoring it")
+        return ok
 
     def teach_voice(self, count=12):
         """
@@ -216,6 +241,7 @@ class Assistant(threading.Thread):
         play_chime("wake")
         self.mic.clear()
         timeout = config.NO_SPEECH_TIMEOUT
+        follow_ups = 0
         while self.running:
             audio = record_utterance(self.mic, timeout=timeout, on_level=self.bridge.level.emit,
                                      should_stop=lambda: not self.running)
@@ -236,7 +262,11 @@ class Assistant(threading.Thread):
                 self.say(reply)
             if sleep:
                 break
-            # Stay awake a few seconds for a follow-up question.
+            # Stay awake a few seconds for a follow-up question (but not forever, so a video
+            # or a conversation in the room can't keep Turtle talking).
+            follow_ups += 1
+            if follow_ups > config.MAX_FOLLOW_UPS:
+                break
             timeout = config.FOLLOW_UP_SECONDS
             self.bridge.state.emit("listening")
         self.bridge.state.emit("sleeping")

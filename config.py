@@ -39,6 +39,8 @@ SILENCE_TO_STOP = 0.8      # seconds of silence that mean "I'm done talking"
 NO_SPEECH_TIMEOUT = 6.0    # give up if you say nothing for this long
 MAX_RECORD_SECONDS = 20.0
 FOLLOW_UP_SECONDS = 5.0    # after answering, listen this long for a follow-up question
+MAX_FOLLOW_UPS = 3         # at most this many follow-ups per wake-up, then sleep again
+VERIFY_WAKE_WORD = True    # double-check each "Hey Turtle" with speech recognition (stops videos waking Turtle)
 
 # ---------------------------------------------------------------- brain
 def _find_claude() -> str:
