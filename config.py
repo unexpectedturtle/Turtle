@@ -39,6 +39,9 @@ SILENCE_TO_STOP = 0.8      # seconds of silence that mean "I'm done talking"
 NO_SPEECH_TIMEOUT = 6.0    # give up if you say nothing for this long
 MAX_RECORD_SECONDS = 20.0
 FOLLOW_UP_SECONDS = 5.0    # after answering, listen this long for a follow-up question
+ONLY_MY_VOICE = True       # after "Teach Turtle my voice", ignore everyone else's voice
+VOICE_MATCH = 0.5          # 0..1: how close a voice must sound to yours (higher = stricter)
+FOLLOW_UPS_NEED_NAME = True  # follow-up questions must include "Turtle" too (stops answering other people)
 MAX_FOLLOW_UPS = 3         # at most this many follow-ups per wake-up, then sleep again
 VERIFY_WAKE_WORD = True    # double-check each "Hey Turtle" with speech recognition (stops videos waking Turtle)
 
@@ -61,7 +64,7 @@ CLAUDE_MODEL = "sonnet"    # "haiku" = fastest, "sonnet" = balanced, "opus" = sm
 CLAUDE_TIMEOUT = 45        # seconds before giving up and using Ollama instead
 
 OLLAMA_URL = "http://localhost:11434"
-OLLAMA_MODEL = "llama3.2:3b"
+OLLAMA_MODEL = "qwen3:8b"     # free local model (Qwen3 8B); smaller/faster: "llama3.2:3b"
 OLLAMA_TIMEOUT = 60
 
 HISTORY_TURNS = 6          # how many past question/answer pairs Turtle remembers
@@ -74,24 +77,11 @@ SPEAKING_RATE = 1.0                 # below 1 = faster, above 1 = slower
 
 # ---------------------------------------------------------------- apps Turtle can open
 # "what you say": "what Windows runs". Add your own!
-APPS = {
-    "browser": "https://www.google.com",
-    "chrome": "chrome",
-    "edge": "msedge",
-    "notion": "notion:",
-    "vs code": "code",
-    "visual studio code": "code",
-    "code": "code",
-    "sticky notes": "shell:AppsFolder\\Microsoft.MicrosoftStickyNotes_8wekyb3d8bbwe!App",
-    "notepad": "notepad",
-    "calculator": "calc",
-    "file explorer": "explorer",
-    "explorer": "explorer",
-    "settings": "ms-settings:",
-    "spotify": "spotify:",
-    "terminal": "wt",
-    "task manager": "taskmgr",
-}
+# Turtle can open any app in your Start menu (see apps.py). Add names here to block more:
+BLOCKED_APPS = []          # e.g. ["Steam", "Discord"]
+
+# ---------------------------------------------------------------- the window
+USER_NAME = ""             # your name, for "How can I help you, <name>?" (leave empty for no name)
 
 # ---------------------------------------------------------------- background
 START_WITH_WINDOWS = True   # Turtle adds itself to Windows startup on first run

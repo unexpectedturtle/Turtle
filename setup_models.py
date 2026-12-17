@@ -53,6 +53,14 @@ def download_whisper():
     print("ok")
 
 
+def download_voice_id():
+    step("Voice ID model (WeSpeaker ResNet34, recognises your voice)")
+    from huggingface_hub import hf_hub_download
+    hf_hub_download("Wespeaker/wespeaker-voxceleb-resnet34-LM", "voxceleb_resnet34_LM.onnx",
+                    local_dir=str(config.MODELS_DIR / "speaker"))
+    print("ok")
+
+
 def find_ollama():
     found = shutil.which("ollama")
     default = Path.home() / "AppData" / "Local" / "Programs" / "Ollama" / "ollama.exe"
@@ -80,6 +88,7 @@ if __name__ == "__main__":
     download_piper_voices()
     download_openwakeword()
     download_whisper()
+    download_voice_id()
     pull_ollama_model()
     train_wake_word()
     print("\nAll set! Next:  python check_setup.py")

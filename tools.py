@@ -3,7 +3,8 @@ tools.py - the things Turtle can actually DO.
 
   * time and date
   * web search (DuckDuckGo: free, no key)
-  * open apps and websites
+  * open apps and websites (Chrome), Google and YouTube searches
+  * music: play songs on Spotify or YouTube, pause, skip, volume (see media.py)
   * reminders (saved in data/reminders.json, so they survive a restart)
 
 The brain decides which tool to use; this file just does the work.
@@ -15,13 +16,12 @@ import datetime as dt
 import json
 import os
 import re
-import shutil
 import subprocess
 import threading
 import time
-import webbrowser
 
 import config
+import media
 
 
 # ------------------------------------------------------------------ time & date
@@ -46,37 +46,44 @@ def web_search(query: str, max_results: int = 5) -> str:
 
 
 # ------------------------------------------------------------------ apps & websites
-def _launch(target: str):
-    """Start a program, a shell: link or a URL the way the Run box (Win+R) would."""
-    if target.startswith(("http://", "https://")):
-        webbrowser.open(target)
-    elif re.match(r"^[a-z][a-z0-9+.-]*:", target) and not re.match(r"^[a-zA-Z]:\\", target):
-        os.startfile(target)                               # notion:, ms-settings:, shell:...
-    elif shutil.which(target):
-        subprocess.Popen([shutil.which(target)], creationflags=subprocess.CREATE_NO_WINDOW)
-    else:
-        os.startfile(target)                               # let Windows figure it out
-
-
 def open_app(name: str) -> str:
-    """Open an app by its everyday name. Returns a short result for Turtle to say."""
+    """Open an installed app (or a well-known website) by its everyday name. See apps.py for the safety rules."""
+    import apps
     key = name.lower().strip().removesuffix(" app")
-    target = config.APPS.get(key)
-    if target is None:
-        # Try the name itself: "open paint" -> mspaint might not work, "open spotify" might.
-        target = key.replace(" ", "")
-    try:
-        _launch(target)
-        return f"Opened {name}."
-    except OSError:
-        return f"Sorry, I couldn't find an app called {name}."
+    if key in media.SITES and not apps.find(key)[0]:
+        media.open_site(key)                     # "open youtube" -> the website
+        return f"Opening {name}."
+    return apps.open_app(name)
+
+
+def safe_url(url: str):
+    """Return a cleaned-up https/http address, or None if it isn't a normal web page.
+    Blocks file:, javascript:, data:, app links and anything that looks like a program option."""
+    import urllib.parse
+    url = str(url).strip()
+    if url == "chrome://newtab":
+        return url
+    if not re.match(r"^https?://", url, re.IGNORECASE):
+        if re.match(r"^[a-z][a-z0-9+.-]*:", url, re.IGNORECASE) and not re.match(r"^[\w.-]+:\d+", url):
+            return None                          # some other kind of link (file:, javascript:, ...)
+        url = "https://" + url
+    parts = urllib.parse.urlsplit(url)
+    host = parts.hostname or ""
+    if parts.scheme.lower() not in ("http", "https") or parts.username or parts.password:
+        return None
+    if not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", host.lower()) or re.search(r"\s", url):
+        return None
+    if host.lower() in ("localhost",) or re.fullmatch(r"[\d.]+", host):
+        return None                              # no local/IP addresses (your router, other devices...)
+    return url
 
 
 def open_website(url: str) -> str:
-    if not url.startswith(("http://", "https://")):
-        url = "https://" + url
-    webbrowser.open(url)
-    return f"Opened {url}."
+    clean = safe_url(url)
+    if not clean:
+        return "Sorry, that doesn't look like a safe web address, so I didn't open it."
+    media.open_in_browser(clean)
+    return f"Opened {clean}."
 
 
 # ------------------------------------------------------------------ reminders
@@ -90,6 +97,10 @@ class Reminders:
 
     def _save(self):
         self.path.write_text(json.dumps(self.items, indent=2), "utf-8")
+
+    def any_due(self) -> bool:
+        now = time.time()
+        return any(item["due"] <= now for item in self.items)
 
     def add(self, text: str, minutes: float = None, at: str = None) -> str:
         """Add a reminder `minutes` from now, or at a clock time like '15:30' or '3:30 PM'."""
@@ -148,22 +159,31 @@ def _parse_clock_time(text: str):
 
 
 # ------------------------------------------------------------------ instant answers
+def _installed(name: str) -> bool:
+    import apps
+    return apps.find(name)[0] is not None
+
+
 def quick_reply(text: str):
     """
     Answer the simplest requests instantly, without asking the AI (saves a few seconds).
     Returns (spoken_reply, actions) or None if the brain should handle it.
     """
-    t = re.sub(r"[,.!?]", "", text.lower()).strip()
+    t = re.sub(r"[,!?]|\.(?!\w)", "", text.lower()).strip()   # keep dots inside "github.com"
     t = re.sub(r"^(hey )?turtle ", "", t)
     if re.fullmatch(r"(what('s| is) the )?time( is it)?( now)?|what time is it( now)?", t):
         return f"It's {dt.datetime.now().strftime('%I:%M %p').lstrip('0')}.", []
     if re.fullmatch(r"(what('s| is) )?(today'?s |the )?date( today)?|what day is (it|today)( today)?", t):
         return f"Today is {now_text().rsplit(',', 1)[0]}.", []
     m = re.fullmatch(r"(?:please )?(?:open|launch|start) (?:the |my )?(.+?)(?: app)?(?: please)?", t)
-    if m and m.group(1) in config.APPS:
+    if m and m.group(1) not in media.SITES and _installed(m.group(1)):
         return f"Opening {m.group(1)}.", [{"type": "open_app", "name": m.group(1)}]
     if re.fullmatch(r"(that's all|never ?mind|go to sleep|stop|goodbye|bye|thanks?|thank you)( turtle)?", t):
         return "Okay.", [{"type": "sleep"}]
+    # Laptop and music commands come first, so "turn off the keyboard light" isn't "turn off" = sleep.
+    early = parse_laptop(t) or parse_music_or_web(t)
+    if early and early["type"] in ("laptop", "media"):
+        return "", [early]
     # "Turn off", "shut up", "be quiet", "stop listening"... anywhere in a short sentence = go to sleep.
     if len(t.split()) <= 8 and re.search(
             r"\b(turn (it )?off|shut up|be quiet|go away|stop (it|talking|listening)|leave me alone|"
@@ -172,6 +192,144 @@ def quick_reply(text: str):
     reminder = parse_reminder(t)
     if reminder:
         return "", [reminder]
+    action = parse_laptop(t) or parse_music_or_web(t)
+    if action:
+        say = ""
+        if action["type"] == "open_website":
+            name = next((k for k, v in media.SITES.items() if v == action["url"]), action["url"])
+            say = "Opening a new tab." if "newtab" in action["url"] else f"Opening {name}."
+        return say, [action]
+    return None
+
+
+WORD_NUMBERS = {"zero": 0, "ten": 10, "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60,
+                "seventy": 70, "eighty": 80, "ninety": 90, "hundred": 100, "a hundred": 100, "max": 100,
+                "maximum": 100, "full": 100, "half": 50, "minimum": 5}
+
+
+def parse_laptop(t: str):
+    """
+    Laptop controls, understood exactly:
+      "volume 40", "set the volume to 70 percent", "mute", "brightness 50", "make the screen brighter",
+      "turbo mode", "switch to silent mode", "turn off the keyboard light", "keyboard light high"
+    """
+    t = re.sub(r"\b(please|for me|on my laptop|of my laptop|my laptop's|the laptop's)\b", "", t)
+    t = re.sub(r"\s+", " ", t).strip()
+    number = re.search(r"\b(\d{1,3})\s*(?:%|percent)?|\b(a hundred|zero|ten|twenty|thirty|forty|fifty|sixty|"
+                       r"seventy|eighty|ninety|hundred|max(?:imum)?|full|half|minimum)\b", t)
+    value = None
+    if number:
+        value = int(number.group(1)) if number.group(1) else WORD_NUMBERS[number.group(2)]
+    # --- desktop widgets: "make me a Claude widget", "close all widgets"
+    m = re.search(r"\b(claude|cloud|clod|notion|clock|time|system|stats|usage|music|spotify|all|the)?\s*widgets?\b", t)
+    if m:
+        kind = {"cloud": "claude", "clod": "claude", "time": "clock", "stats": "system", "usage": "system",
+                "spotify": "music", "the": None}.get(m.group(1), m.group(1))
+        if re.search(r"\b(close|remove|delete|hide|get rid of)\b", t):
+            return {"type": "widget", "kind": kind or "all", "show": False}
+        if kind and kind != "all":
+            return {"type": "widget", "kind": kind, "show": True}
+    # --- the dashboard (laptop usage screen)
+    if re.search(r"\b(close|hide)\b.*\b(dashboard|monitor|stats|usage)\b", t):
+        return {"type": "dashboard", "show": False}
+    if re.search(r"\b(usage|dashboard|system (monitor|status|stats)|stats|statistics|percentages?|"
+                 r"how('s| is) my (laptop|computer|pc) doing|(cpu|gpu|ram|memory|processor) (usage|load)|"
+                 r"how much (ram|memory|cpu))\b", t):
+        return {"type": "dashboard", "show": True}
+    # --- performance modes (ASUS Armoury Crate modes)
+    m = re.search(r"\b(turbo|silent|quiet|performance|balanced)\b(?: mode| profile)?", t)
+    if m and re.search(r"\bmode|profile|switch|turn on|put|set|activate|enable|go\b", t):
+        mode = {"quiet": "silent", "balanced": "performance"}.get(m.group(1), m.group(1))
+        return {"type": "laptop", "do": "mode", "value": mode}
+    # --- keyboard light
+    if re.search(r"\bkeyboard\b.*\b(light|lights|lighting|backlight|led|leds|rgb)\b|\bbacklight\b|"
+                 r"\b(light|lights|lighting|led|leds|rgb) (on|of|in) (the |my )?keyboard\b", t):
+        if re.search(r"\b(off|disable|no)\b", t):
+            return {"type": "laptop", "do": "keyboard", "value": 0}
+        level = 1 if re.search(r"\b(low|dim|lowest)\b", t) else 2 if re.search(r"\b(medium|middle|mid)\b", t) else 3
+        return {"type": "laptop", "do": "keyboard", "value": level}
+    # --- screen brightness
+    if re.search(r"\b(brightness|bright|brighter|dimmer|dim|darker|screen)\b", t) and "keyboard" not in t:
+        if value is not None and "brightness" in t or (value is not None and "screen" in t):
+            return {"type": "laptop", "do": "brightness", "value": value}
+        if re.search(r"\b(up|brighter|more|increase|raise)\b", t):
+            return {"type": "laptop", "do": "brightness_change", "value": 20}
+        if re.search(r"\b(down|dimmer|dim|darker|less|decrease|lower)\b", t):
+            return {"type": "laptop", "do": "brightness_change", "value": -20}
+    # --- volume (sound)
+    if re.search(r"\b(volume|sound)\b", t) and value is not None:
+        return {"type": "laptop", "do": "volume", "value": value}
+    if re.fullmatch(r"(mute|unmute)( the)?( sound| volume| laptop)?", t):
+        return {"type": "laptop", "do": "mute"}
+    return None
+
+
+WEB_VERBS = r"(?:can you |could you |please |just )*(?:open|go to|launch|start|turn on|show me|bring up|take me to)"
+
+
+def parse_music_or_web(t: str):
+    """
+    Music and browser requests, understood exactly (no AI needed):
+      "play music", "play believer on spotify", "play lofi on youtube", "next song", "pause",
+      "louder", "open youtube", "open a new tab", "search google for pizza", "youtube cat videos"
+    Returns an action dict, or None.
+    """
+    t = re.sub(r"\b(please|for me|right now)\b", "", t)
+    t = re.sub(r"^(so|okay|ok|and|now|um|uh|hey|yeah|well|then)\b ?", "", t.strip())
+    t = re.sub(r" (com|org|net|io|ai|co|dev|uk|edu|gov)\b", r".\1", t)    # "github com" -> "github.com"
+    t = re.sub(r"\s+", " ", t).strip()
+    # --- music controls
+    if re.fullmatch(r"(pause|stop|turn off|mute)( the| my)? (music|song|spotify|video)|pause( it)?", t):
+        return {"type": "media", "key": "play_pause_off"}
+    if re.fullmatch(r"(resume|continue|unpause)( the| my)?( music| song| spotify)?", t):
+        return {"type": "play_music", "query": ""}
+    if re.fullmatch(r"(next|skip)( this)?( song| track| one)?|play the next (song|track|one)", t):
+        return {"type": "media", "key": "next"}
+    if re.fullmatch(r"(previous|last|go back( to the)?( previous)?)( song| track)", t):
+        return {"type": "media", "key": "previous"}
+    if re.fullmatch(r"(turn (it |the volume |the music )?up|(volume|sound) up|louder|make it louder)", t):
+        return {"type": "media", "key": "volume_up"}
+    if re.fullmatch(r"(turn (it |the volume |the music )?down|(volume|sound) down|quieter|make it quieter)", t):
+        return {"type": "media", "key": "volume_down"}
+    # --- play something
+    if re.fullmatch(r"(play|put on|turn on|start)( it)? again|play it", t):
+        return {"type": "play_music", "query": ""}
+    if re.search(r"\b(?:play|put on|turn on|open|start)(?: the| some| my)? music\b|\bput (?:the |some |my )?music on\b", t) \
+            and not re.search(r"\bmusic (?:by|from|of)\b", t):
+        app = "youtube" if "youtube" in t else "spotify"
+        return {"type": "play_music", "query": "popular music mix" if app == "youtube" else "", "app": app}
+    m = re.fullmatch(r"(?:can you |could you |please |just )*(?:play|put on|turn on|start)"
+                     r"(?: me)?(?: some| the| my| a)? ?(music|songs?|spotify|something|playlist)?"
+                     r"(?: (?:in|on|from|with) (?:the )?(spotify|youtube)(?: app)?)?", t)
+    if m and (m.group(1) or m.group(2)):
+        if m.group(2) == "youtube":
+            return {"type": "play_music", "query": "popular music mix", "app": "youtube"}
+        return {"type": "play_music", "query": ""}
+    m = re.fullmatch(r"(?:can you |could you |please |just )*(?:play|put on)(?: me)? (?:the song |the video )?(.+?)"
+                     r"(?: (?:in|on|from|with) (?:the )?(spotify|youtube)(?: app)?)?", t)
+    if m and m.group(1) not in ("it", "that", "this", "again", "something"):
+        app = m.group(2) or ("youtube" if re.search(r"\bvideos?\b", m.group(1)) else "spotify")
+        return {"type": "play_music", "query": m.group(1), "app": app}
+    m = re.fullmatch(r"(?:i want to|i wanna|let me) (?:watch|see) (.+?)(?: on youtube)?", t)
+    if m:
+        return {"type": "play_music", "query": m.group(1), "app": "youtube"}
+    # --- searches in the browser
+    m = re.fullmatch(r"(?:search|look up|find)(?: on)? youtube(?: for)? (.+)|(?:search|look up|find) (.+?) on youtube|youtube (.+)", t)
+    if m:
+        return {"type": "youtube_search", "query": re.sub(r"^for ", "", next(g for g in m.groups() if g))}
+    m = re.fullmatch(r"(?:search|look up)(?: on)? google(?: for)? (.+)|(?:search|look up|find) (.+?) on google|google (.+)", t)
+    if m:
+        return {"type": "google_search", "query": re.sub(r"^for ", "", next(g for g in m.groups() if g))}
+    # --- websites: "open youtube", "go to github", "open a new tab", "turn on the youtube"
+    m = re.fullmatch(rf"{WEB_VERBS} (?:the |my )?(.+?)(?: website| site| page)?(?: in (?:chrome|the browser))?", t)
+    if m:
+        name = m.group(1)
+        if name in media.SITES or re.fullmatch(r"[\w-]+(\.[\w-]+)+", name):
+            return {"type": "open_website", "url": media.SITES.get(name, name)}
+        if name in ("chrome", "google chrome", "the browser", "browser", "a tab", "tab", "new tab"):
+            return {"type": "open_website", "url": "chrome://newtab"}
+    if re.fullmatch(r"(?:search|open) (?:on )?(youtube|google)", t):
+        return {"type": "open_website", "url": media.SITES[t.split()[-1]]}
     return None
 
 
@@ -204,9 +362,9 @@ def parse_reminder(t: str):
             unit = m.group(2)
             minutes = amount * 60 if unit.startswith(("hour", "hr")) else amount / 60 if unit.startswith("sec") else amount
             label = what or ("Your timer is done" if "timer" in t else "Your reminder")
-            return {"type": "set_reminder", "text": label, "minutes": minutes}
+            return {"type": "set_reminder", "text": label, "minutes": minutes, "timer": "timer" in t}
     # "at 9 am" / "for 7:30" / "at noon"
-    m = re.search(rf"\b(?:at|for) {CLOCK}(?!\s*(?:minute|min|hour|second))", t)
+    m = re.search(rf"\b(?:at|for|to|on) {CLOCK}(?!\s*(?:minute|min|hour|second))", t)
     if m:
         clock = m.group(1).replace("a m", "am").replace("p m", "pm")
         clock = {"noon": "12:00 pm", "midnight": "12:00 am"}.get(clock, clock)
@@ -217,6 +375,20 @@ def parse_reminder(t: str):
 
 
 # ------------------------------------------------------------------ run what the brain asked for
+def _say_duration(minutes: float) -> str:
+    if minutes < 1:
+        return f"{round(minutes * 60)} seconds"
+    if minutes >= 60 and minutes % 60 == 0:
+        hours = int(minutes // 60)
+        return f"{hours} hour" + ("s" if hours > 1 else "")
+    minutes = round(minutes)
+    return f"{minutes} minute" + ("s" if minutes != 1 else "")
+
+
+# main.py fills this in: things only the window side can do (like opening the dashboard).
+UI_HOOKS = {}
+
+
 def run_actions(actions, reminders: Reminders):
     """
     Carry out the actions from the brain's reply.
@@ -234,10 +406,74 @@ def run_actions(actions, reminders: Reminders):
                 result = open_app(str(action["name"]))
                 if result.startswith("Sorry"):
                     notes.append(result)
+                    replace = True
             elif kind == "open_website" and action.get("url"):
-                open_website(str(action["url"]))
+                result = open_website(str(action["url"]))
+                if result.startswith("Sorry"):
+                    notes.append(result)
+                    replace = True
             elif kind == "set_reminder" and action.get("text"):
-                notes.append(reminders.add(str(action["text"]), action.get("minutes"), action.get("at")))
+                result = reminders.add(str(action["text"]), action.get("minutes"), action.get("at"))
+                if action.get("timer") and action.get("minutes") and not result.startswith("Sorry"):
+                    result = f"Timer set for {_say_duration(float(action['minutes']))}."
+                notes.append(result)
+                replace = True
+            elif kind == "play_music":
+                notes.append(media.play_music(str(action.get("query") or ""), str(action.get("app") or "spotify")))
+                replace = sleep = True          # go quiet: otherwise Turtle would "hear" the song
+            elif kind == "media" and action.get("key"):
+                key = str(action["key"])
+                if key == "play_pause_off":     # pause only if something is playing in Spotify
+                    if media.spotify_title() is None or media.spotify_playing():
+                        media.media_key("play_pause")
+                    notes.append("Paused.")
+                elif key in media.KEYS:
+                    media.media_key(key, times=5 if key.startswith("volume") else 1)
+                    notes.append({"next": "Next song.", "previous": "Previous song.", "volume_up": "Louder.",
+                                  "volume_down": "Quieter.", "mute": "Muted."}.get(key, "Done."))
+                replace = sleep = True
+            elif kind == "widget":
+                hook = UI_HOOKS.get("widget")
+                what = str(action.get("kind") or "all")
+                if hook:
+                    hook(what, bool(action.get("show", True)))
+                notes.append(f"Here's your {what} widget." if action.get("show", True) else "Widgets closed.")
+                replace = True
+            elif kind == "dashboard":
+                hook = UI_HOOKS.get("dashboard")
+                if hook:
+                    hook(bool(action.get("show", True)))
+                if action.get("show", True):
+                    import sysstats
+                    stats = sysstats.SystemStats()
+                    stats.refresh()
+                    time.sleep(0.6)
+                    stats.refresh()
+                    notes.append(sysstats.summary_sentence(stats.snapshot()[0]))
+                else:
+                    notes.append("Closed.")
+                replace = True
+            elif kind == "laptop":
+                import laptop
+                do, value = action.get("do"), action.get("value")
+                if do == "mode":
+                    notes.append(laptop.set_performance_mode(str(value)))
+                elif do == "keyboard":
+                    notes.append(laptop.keyboard_light(int(value)))
+                elif do == "brightness":
+                    notes.append(laptop.set_brightness(int(value)))
+                elif do == "brightness_change":
+                    notes.append(laptop.change_brightness(int(value)))
+                elif do == "volume":
+                    notes.append(laptop.set_volume(int(value)))
+                elif do == "mute":
+                    notes.append(laptop.mute())
+                replace = True
+            elif kind == "google_search" and action.get("query"):
+                notes.append(media.google(str(action["query"])))
+                replace = True
+            elif kind == "youtube_search" and action.get("query"):
+                notes.append(media.youtube(str(action["query"])))
                 replace = True
             elif kind == "clear_reminders":
                 notes.append(reminders.clear())

@@ -96,11 +96,21 @@ class Assistant(threading.Thread):
             self.detector = WakeWordDetector()
         except FileNotFoundError as error:
             log.warning("%s - only the hotkey will wake Turtle.", error)
+        self.voice_id = None
+        if config.ONLY_MY_VOICE:
+            try:
+                from speaker import VoiceID
+                self.voice_id = VoiceID()
+                log.info("Voice ID: %s", "on (only your voice)" if self.voice_id.voiceprint is not None
+                         else "waiting for 'Teach Turtle my voice'")
+            except Exception as error:
+                log.warning("Voice ID unavailable: %s", error)
         self.reminders = tools.Reminders()
         self.brain = brain.Brain(self.reminders)
         self.mic = Microphone()
         self.mic.start()
         threading.Thread(target=self.check_brains, daemon=True).start()
+        threading.Thread(target=__import__("apps").installed_apps, daemon=True).start()  # read the Start menu
         self.bridge.status.emit("Ready - say \"Hey Turtle\"" if self.detector else f"Ready - press {config.HOTKEY}")
         log.info("Turtle is ready.")
 
@@ -168,6 +178,18 @@ class Assistant(threading.Thread):
         heard = self.transcriber.transcribe(np.concatenate(frames), prompt=None).lower()
         ok = bool(re.search(WAKE_SOUNDS, heard))
         log.info("Wake check: heard %r -> %s", heard, "yes" if ok else "no, ignoring it")
+        if ok and not self.is_my_voice(np.concatenate(frames)):
+            return False
+        return ok
+
+    def is_my_voice(self, audio) -> bool:
+        """True if this sounds like you (or if Turtle hasn't learned your voice yet)."""
+        if not self.voice_id or self.voice_id.voiceprint is None:
+            return True
+        score = self.voice_id.similarity(audio)
+        ok = score >= config.VOICE_MATCH
+        log.info("Voice check: %.2f (needs %.2f) -> %s", score, config.VOICE_MATCH,
+                 "it's you" if ok else "someone else, ignoring it")
         return ok
 
     def teach_voice(self, count=12):
@@ -223,10 +245,13 @@ class Assistant(threading.Thread):
         self.bridge.caption.emit("", "Learning your voice. This takes a minute or two...")
         self.say("Thank you! Give me a minute or two to learn your voice.")
         self.bridge.state.emit("thinking")
+        if self.voice_id:
+            used = self.voice_id.enroll_from_folder(train_wake_word.USER_DIR / "positive")
+            log.info("Voiceprint made from %d recordings", used)
         train_wake_word.retrain()
         from wake_word import WakeWordDetector
         self.detector = WakeWordDetector()
-        self.say("All done! Try saying Hey Turtle.")
+        self.say("All done! From now on I only answer to your voice. Try saying Hey Turtle.")
         self.bridge.state.emit("sleeping")
         self.bridge.status.emit("Ready - say \"Hey Turtle\"")
         self.mic.clear()
@@ -243,16 +268,34 @@ class Assistant(threading.Thread):
         timeout = config.NO_SPEECH_TIMEOUT
         follow_ups = 0
         while self.running:
+            # A timer or alarm that comes due mid-conversation is announced right away.
+            due = self.reminders.pop_due()
+            for reminder in due:
+                self.announce_reminder(reminder["text"])
+            if due:
+                self.bridge.state.emit("listening")
+                self.mic.clear()
             audio = record_utterance(self.mic, timeout=timeout, on_level=self.bridge.level.emit,
-                                     should_stop=lambda: not self.running)
+                                     should_stop=lambda: not self.running or self.reminders.any_due())
             if audio is None:
+                if self.reminders.any_due():
+                    continue
                 break
             self.bridge.state.emit("thinking")
             self.bridge.level.emit(0.0)
             started = time.time()
-            text = strip_wake_words(self.transcriber.transcribe(audio))
-            log.info("Heard (%.1fs): %r", time.time() - started, text)
+            # No "Hey Turtle." hint for follow-ups: the hint must not make Whisper "hear" the name.
+            raw = self.transcriber.transcribe(audio, prompt=None if follow_ups else "Hey Turtle.")
+            text = strip_wake_words(raw)
+            log.info("Heard (%.1fs): %r", time.time() - started, raw)
             if not text:
+                break
+            # Follow-ups must also say "Turtle", so a friend on Discord, a video or someone in the
+            # room can't talk to Turtle. (The first request right after "Hey Turtle" doesn't need it.)
+            if follow_ups and config.FOLLOW_UPS_NEED_NAME and not re.search(WAKE_SOUNDS, raw.lower()):
+                log.info("Not for Turtle (no 'Turtle' in a follow-up) - going back to sleep")
+                break
+            if follow_ups and not self.is_my_voice(audio):
                 break
             self.bridge.caption.emit(text, "")
             started = time.time()
@@ -342,9 +385,19 @@ def run_gui():
         caption = Signal(object, object)
         status = Signal(str)
         notify = Signal(str, str)
+        dashboard = Signal(bool)
+        widget = Signal(str, bool)
+
+    import tools
+    from dashboard import Dashboard
 
     bridge = Bridge()
     orb = OrbWindow()
+    orb.user_name = config.USER_NAME
+    board = Dashboard()
+    from widgets import WidgetManager
+    widget_manager = WidgetManager()
+    widget_manager.restore()                                # bring back last time's widgets
     tray = TrayIcon(startup_enabled=startup.is_enabled())
     tray.show()
 
@@ -354,6 +407,17 @@ def run_gui():
     bridge.caption.connect(lambda you, turtle: orb.set_caption(you, turtle))
     bridge.status.connect(tray.set_status)
     bridge.notify.connect(lambda title, text: tray.showMessage(title, text, QSystemTrayIcon.Information, 8000))
+
+    bridge.dashboard.connect(lambda show: board.open() if show else board.hide())
+    tools.UI_HOOKS["dashboard"] = bridge.dashboard.emit     # lets "show my laptop usage" open it
+    bridge.widget.connect(lambda kind, show: widget_manager.create(kind) if show else widget_manager.close(kind))
+    tools.UI_HOOKS["widget"] = bridge.widget.emit           # "make me a Notion widget"
+
+    # Buttons on the Turtle window
+    orb.mic_clicked.connect(assistant.wake_event.set)
+    orb.dashboard_clicked.connect(board.open)
+    orb.settings_clicked.connect(lambda: subprocess.Popen(["notepad", str(config.PROJECT_DIR / "config.py")]))
+    orb.log_clicked.connect(lambda: os.startfile(config.LOG_FILE))
 
     tray.talk_requested.connect(assistant.wake_event.set)
     tray.teach_requested.connect(assistant.teach_event.set)
