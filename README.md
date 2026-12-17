@@ -3,7 +3,19 @@
 Say **"Hey Turtle"**. A glowing orb fades in, Turtle listens, thinks, and answers out
 loud. Then it fades away and waits for you again.
 
-![Turtle's orb: listening, thinking, speaking](docs/orb.png)
+![Turtle's window: a glass sphere with a glowing turtle, orbit rings and voice bars](docs/orb.png)
+
+Quick questions (the time, "open Spotify") get a small window; long answers get the big one (click the sphere to grow it yourself):
+
+![Turtle's small window](docs/orb_small.png)
+
+Say *"Hey Turtle, show me my laptop usage"* for the system dashboard:
+
+![Turtle's system dashboard: processor, graphics card, memory, disk, battery, network](docs/dashboard.png)
+
+Desktop widgets:
+
+![Claude, Notion, clock, system and music widgets](docs/widgets.png)
 
 **100% free.** No API keys and no paid services. Everything runs on your laptop,
 except the smart brain, which uses the Claude subscription you already have through
@@ -25,7 +37,13 @@ Claude Code.
 - **Search the web**: *"Hey Turtle, who won the game last night?"*
 - Tell the **time and date**
 - **Open apps and websites**: browser, Notion, VS Code, Sticky Notes, Spotify, and anything you add in `config.py`
-- **Reminders**: *"remind me to stretch in 20 minutes"* or *"...at 3:30 pm"*. Turtle speaks them and shows a notification.
+- **Reminders, alarms and timers**: *"remind me to stretch in 20 minutes"*, *"set an alarm for 9 am"*, *"put a timer for 5 minutes"*. Turtle speaks them and shows a notification (while Turtle is running).
+- **Music**: *"play music"* (carries on in Spotify), *"play Believer by Imagine Dragons"* (Spotify), *"play lofi on YouTube"*, *"next song"*, *"pause the music"*, *"louder"*. Songs are found with a free web search, with no Spotify key.
+- **Laptop**: *"show me my laptop usage"* (live dashboard), *"volume 40"*, *"brightness 70"*, *"turbo mode"*, *"turn off the keyboard light"* (ASUS ROG).
+- **Desktop widgets**: *"make me a Claude widget"* (mini chat), *"Notion widget"* (page shortcuts), *"clock widget"*, *"system widget"*, *"music widget"*. *"Close all widgets"* removes them.
+- **Only your voice**: after *Teach Turtle my voice* (tray menu), Turtle ignores other people, even when they say "Hey Turtle" (offline voice ID with the free WeSpeaker model).
+- **Any app**: *"open Discord"*, *"open Notion"*, *"open Steam"*: anything in your Start menu. System tools (Command Prompt, Registry Editor...) are locked for safety.
+- **Chrome**: *"open YouTube"*, *"open a new tab"*, *"go to github.com"*, *"google best pizza near me"*, *"search YouTube for cat videos"*.
 - Run quietly in the **background**, start with **Windows**, and give you a **tray icon** to pause it, open settings, or quit
 
 ## Install
@@ -123,6 +141,7 @@ wake_word.py        "Hey Turtle" detection (openWakeWord)
 listener.py         voice activity detection + faster-whisper speech-to-text
 brain.py            claude -p, with Ollama as the offline fallback; JSON replies; web search loop
 tools.py            time, DuckDuckGo search, open apps/websites, reminders, instant answers
+media.py            music (Spotify / YouTube), media keys, Chrome, Google and YouTube searches
 voice.py            Piper text-to-speech, streamed, with loudness for the orb
 ui.py               the animated orb window and the tray icon
 startup.py          start-with-Windows on/off (per-user registry Run key)

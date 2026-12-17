@@ -86,7 +86,7 @@ def build_audio():
     rng = np.random.default_rng(0)
     quiet = lambda s: rng.standard_normal(int(s * config.SAMPLE_RATE)) * 40  # noqa: E731
     parts = [quiet(2.0), say("Hey Turtle"), quiet(2.0), say("What time is it?"), quiet(4.5),
-             say("Remind me to stretch in five minutes."), quiet(14.0)]
+             say("Turtle, remind me to stretch in five minutes."), quiet(14.0)]
     return np.clip(np.concatenate(parts), -32768, 32767).astype(np.int16)
 
 
