@@ -1,0 +1,113 @@
+"""
+settings.py - the choices you make in Turtle's Settings window, saved in data/settings.json.
+
+config.py has the defaults; whatever you save here is applied on top of them every time
+Turtle starts. Only the settings listed in SCHEMA can be changed this way, and every value is
+checked (type and range) before it is used, so a broken or edited file can't do anything odd.
+"""
+
+import json
+import re
+from pathlib import Path
+
+FILE = Path(__file__).resolve().parent / "data" / "settings.json"
+
+# key: (kind, low, high) for numbers, (kind, choices) for choices
+SCHEMA = {
+    "GREET_ON_WAKE": ("bool",),
+    "ONLY_MY_VOICE": ("bool",),
+    "VOICE_MATCH": ("float", 0.25, 0.85),
+    "FOLLOW_UPS_NEED_NAME": ("bool",),
+    "FOLLOW_UP_SECONDS": ("float", 3.0, 20.0),
+    "MAX_FOLLOW_UPS": ("int", 0, 12),
+    "WAKE_THRESHOLD": ("float", 0.5, 0.99),
+    "VERIFY_WAKE_WORD": ("bool",),
+    "PIPER_VOICE": ("name",),            # a voice file name, e.g. en_GB-alan-medium
+    "SPEAKING_RATE": ("float", 0.65, 1.5),   # below 1 = faster
+    "CLAUDE_MODEL": ("choice", ("haiku", "sonnet", "opus")),
+    "OLLAMA_MODEL": ("name",),           # e.g. qwen3:8b
+    "START_WITH_WINDOWS": ("bool",),
+    "SPEAKING_VOLUME": ("float", 0.1, 1.0),
+    "MIC_DEVICE": ("device",),           # None = Windows' default, or a microphone number
+    "BLOCKED_APPS": ("list", r"[A-Za-z0-9][\w .+&'-]{0,39}"),
+    "BLOCKED_SITES": ("list", r"[a-z0-9][a-z0-9.-]{1,59}\.[a-z]{2,}"),
+}
+
+_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:\-]{0,60}$")
+
+
+def clean(key, value):
+    """Return the value if it is allowed for this setting, otherwise raise ValueError."""
+    rule = SCHEMA.get(key)
+    if rule is None:
+        raise ValueError(f"unknown setting {key}")
+    kind = rule[0]
+    if kind == "bool":
+        if not isinstance(value, bool):
+            raise ValueError(key)
+        return value
+    if kind in ("int", "float"):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(key)
+        value = int(value) if kind == "int" else float(value)
+        if not rule[1] <= value <= rule[2]:
+            raise ValueError(key)
+        return value
+    if kind == "choice":
+        if value not in rule[1]:
+            raise ValueError(key)
+        return value
+    if kind == "device":
+        if value is None:
+            return None
+        if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 255:
+            raise ValueError(key)
+        return value
+    if kind == "list":
+        if not isinstance(value, list) or len(value) > 60:
+            raise ValueError(key)
+        items = []
+        for item in value:
+            if not isinstance(item, str) or not re.fullmatch(rule[1], item.strip().lower() if key == "BLOCKED_SITES" else item.strip()):
+                raise ValueError(key)
+            items.append(item.strip().lower() if key == "BLOCKED_SITES" else item.strip())
+        return items
+    if kind == "name":
+        if not isinstance(value, str) or not _NAME.match(value):
+            raise ValueError(key)
+        return value
+    raise ValueError(key)
+
+
+def load() -> dict:
+    """The saved settings (only the valid ones)."""
+    try:
+        raw = json.loads(FILE.read_text("utf-8"))
+    except (OSError, ValueError):
+        return {}
+    good = {}
+    for key, value in (raw.items() if isinstance(raw, dict) else []):
+        try:
+            good[key] = clean(key, value)
+        except ValueError:
+            pass
+    return good
+
+
+def save(values: dict) -> dict:
+    """Check and save settings (adds to what is already saved). Returns what was saved."""
+    saved = load()
+    for key, value in values.items():
+        saved[key] = clean(key, value)
+    FILE.parent.mkdir(parents=True, exist_ok=True)
+    FILE.write_text(json.dumps(saved, indent=2), "utf-8")
+    return saved
+
+
+def reset():
+    FILE.unlink(missing_ok=True)
+
+
+def apply_to(namespace):
+    """Copy the saved settings on top of config.py's defaults. `namespace` is config's globals()."""
+    namespace.update(load())

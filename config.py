@@ -22,7 +22,7 @@ REMINDERS_FILE = DATA_DIR / "reminders.json"
 # ---------------------------------------------------------------- audio
 SAMPLE_RATE = 16000        # 16,000 samples per second: what speech models expect
 FRAME_SAMPLES = 1280       # 80 ms per audio frame (what openWakeWord likes)
-MIC_DEVICE = None          # None = Windows' default microphone
+MIC_DEVICE = None          # None = Windows' default microphone (or pick one in Settings)
 
 # ---------------------------------------------------------------- wake word
 WAKE_MODEL = MODELS_DIR / "openwakeword" / "hey_turtle.onnx"
@@ -38,11 +38,13 @@ VAD_AGGRESSIVENESS = 2     # 0..3. Higher = stricter about what counts as speech
 SILENCE_TO_STOP = 0.8      # seconds of silence that mean "I'm done talking"
 NO_SPEECH_TIMEOUT = 6.0    # give up if you say nothing for this long
 MAX_RECORD_SECONDS = 20.0
-FOLLOW_UP_SECONDS = 5.0    # after answering, listen this long for a follow-up question
+FOLLOW_UP_SECONDS = 8.0    # after answering, listen this long for a follow-up question
 ONLY_MY_VOICE = True       # after "Teach Turtle my voice", ignore everyone else's voice
 VOICE_MATCH = 0.5          # 0..1: how close a voice must sound to yours (higher = stricter)
-FOLLOW_UPS_NEED_NAME = True  # follow-up questions must include "Turtle" too (stops answering other people)
-MAX_FOLLOW_UPS = 3         # at most this many follow-ups per wake-up, then sleep again
+FOLLOW_UPS_NEED_NAME = True  # until Turtle knows your voice, follow-ups must include "Turtle" too
+                            # (once it knows your voice, the voice check does this job instead)
+GREET_ON_WAKE = True       # say hello (with your name) every time Turtle wakes up
+MAX_FOLLOW_UPS = 6         # at most this many follow-ups per wake-up, then sleep again
 VERIFY_WAKE_WORD = True    # double-check each "Hey Turtle" with speech recognition (stops videos waking Turtle)
 
 # ---------------------------------------------------------------- brain
@@ -72,16 +74,24 @@ FORGET_AFTER_MINUTES = 5   # start a fresh conversation after this much quiet
 
 # ---------------------------------------------------------------- voice
 PIPER_DIR = MODELS_DIR / "piper"
-PIPER_VOICE = "en_US-lessac-high"   # try "en_US-ryan-high" or "en_GB-alan-medium"
+PIPER_VOICE = "en_GB-alan-medium"   # also installed: "en_US-lessac-high", "en_US-ryan-high", "en_US-amy-medium"
+SPEAKING_VOLUME = 1.0               # 0.1 (quiet) .. 1.0 (full)
 SPEAKING_RATE = 1.0                 # below 1 = faster, above 1 = slower
 
 # ---------------------------------------------------------------- apps Turtle can open
 # "what you say": "what Windows runs". Add your own!
 # Turtle can open any app in your Start menu (see apps.py). Add names here to block more:
 BLOCKED_APPS = []          # e.g. ["Steam", "Discord"]
+BLOCKED_SITES = []         # websites Turtle must never open, e.g. ["tiktok.com"] (also blocks subdomains)
 
 # ---------------------------------------------------------------- the window
 USER_NAME = ""             # your name, for "How can I help you, <name>?" (leave empty for no name)
 
 # ---------------------------------------------------------------- background
 START_WITH_WINDOWS = True   # Turtle adds itself to Windows startup on first run
+
+# ---------------------------------------------------------------- your saved choices
+# Whatever you pick in Turtle's Settings window (data/settings.json) overrides the defaults above.
+import settings as _settings  # noqa: E402
+
+_settings.apply_to(globals())

@@ -41,6 +41,11 @@ Claude Code.
 - **Music**: *"play music"* (carries on in Spotify), *"play Believer by Imagine Dragons"* (Spotify), *"play lofi on YouTube"*, *"next song"*, *"pause the music"*, *"louder"*. Songs are found with a free web search, with no Spotify key.
 - **Laptop**: *"show me my laptop usage"* (live dashboard), *"volume 40"*, *"brightness 70"*, *"turbo mode"*, *"turn off the keyboard light"* (ASUS ROG).
 - **Desktop widgets**: *"make me a Claude widget"* (mini chat), *"Notion widget"* (page shortcuts), *"clock widget"*, *"system widget"*, *"music widget"*. *"Close all widgets"* removes them.
+- **Keyboard lights and modes** (ASUS ROG): *"make my keyboard purple"*, *"keyboard rainbow"*, *"keyboard brightness 50 percent"*, *"turn off the keyboard light"*, *"game mode"* (turbo), *"silent mode"*, *"balanced mode"*.
+- **Settings window**: click the gear on Turtle's window or say *"open your settings"*: your name, Turtle's voice (with a test button), how strict the voice check is, wake sensitivity, how long it waits for follow-ups, the AI models, widgets. Saved in `data/settings.json`.
+
+![Turtle's settings window](docs/settings.png)
+
 - **Only your voice**: after *Teach Turtle my voice* (tray menu), Turtle ignores other people, even when they say "Hey Turtle" (offline voice ID with the free WeSpeaker model).
 - **Any app**: *"open Discord"*, *"open Notion"*, *"open Steam"*: anything in your Start menu. System tools (Command Prompt, Registry Editor...) are locked for safety.
 - **Chrome**: *"open YouTube"*, *"open a new tab"*, *"go to github.com"*, *"google best pizza near me"*, *"search YouTube for cat videos"*.

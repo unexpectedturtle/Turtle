@@ -30,17 +30,22 @@ def clean_for_speech(text: str) -> str:
 
 
 class Voice:
-    def __init__(self, voice_name=config.PIPER_VOICE):
+    def __init__(self, voice_name=None, rate=None):
+        self._stop = threading.Event()
+        self.speaking = False
+        self.load(voice_name or config.PIPER_VOICE, rate or config.SPEAKING_RATE)
+
+    def load(self, voice_name, rate):
+        """Load a voice (also used to switch voice from the Settings window without restarting)."""
         from piper_tts import PiperVoice, SynthesisConfig
 
         path = config.PIPER_DIR / f"{voice_name}.onnx"
         if not path.exists():
             raise FileNotFoundError(f"Piper voice not found: {path}. Run:  python setup_models.py")
-        self.piper = PiperVoice.load(str(path))
-        self.sample_rate = self.piper.config.sample_rate
-        self.settings = SynthesisConfig(length_scale=config.SPEAKING_RATE)
-        self._stop = threading.Event()
-        self.speaking = False
+        piper = PiperVoice.load(str(path))
+        self.sample_rate = piper.config.sample_rate
+        self.settings = SynthesisConfig(length_scale=rate)
+        self.piper = piper
 
     def stop(self):
         """Interrupt Turtle mid-sentence."""
@@ -74,6 +79,8 @@ class Voice:
                         if self._stop.is_set():
                             break
                         block = audio[start:start + BLOCK]
+                        if config.SPEAKING_VOLUME < 0.999:
+                            block = (block.astype(np.float32) * config.SPEAKING_VOLUME).astype(np.int16)
                         if on_level:
                             rms = np.sqrt(np.mean((block.astype(np.float32) / 32768) ** 2))
                             on_level(float(min(1.0, rms * 3)))

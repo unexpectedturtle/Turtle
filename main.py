@@ -33,6 +33,20 @@ import config  # noqa: E402
 log = logging.getLogger("turtle")
 
 
+def greeting() -> str:
+    """A short hello when Turtle wakes up: "Good evening, Boss." """
+    import random
+    import memory
+    hour = time.localtime().tm_hour
+    part = ("Good morning" if 5 <= hour < 12 else "Good afternoon" if 12 <= hour < 18
+            else "Good evening" if 18 <= hour < 23 else "Hello")
+    name = memory.name()
+    return random.choice([f"{part}{', ' + name if name else ''}. How can I help?",
+                          f"Yes{', ' + name if name else ''}?",
+                          f"Hi{' ' + name if name else ''}, I'm listening.",
+                          f"{part}{', ' + name if name else ''}."])
+
+
 def setup_logging():
     # If Python itself crashes hard (inside a C library), write where it happened here.
     import faulthandler
@@ -182,12 +196,20 @@ class Assistant(threading.Thread):
             return False
         return ok
 
-    def is_my_voice(self, audio) -> bool:
+    def is_my_voice(self, audio, follow_up=False) -> bool:
         """True if this sounds like you (or if Turtle hasn't learned your voice yet)."""
         if not self.voice_id or self.voice_id.voiceprint is None:
             return True
-        score = self.voice_id.similarity(audio)
-        ok = score >= config.VOICE_MATCH
+        import numpy as np
+        vector = self.voice_id.embed(audio)
+        score = float(np.dot(vector, self.voice_id.voiceprint))
+        if follow_up and getattr(self, "waker_voice", None) is not None:
+            # Short answers ("Boss", "yes") are hard to recognise, so a follow-up may also match
+            # the voice that just woke Turtle (same person, same microphone, seconds ago).
+            score = max(score, float(np.dot(vector, self.waker_voice)) - 0.1)
+        elif not follow_up:
+            self.waker_voice = vector
+        ok = score >= (config.VOICE_MATCH - 0.08 if follow_up else config.VOICE_MATCH)
         log.info("Voice check: %.2f (needs %.2f) -> %s", score, config.VOICE_MATCH,
                  "it's you" if ok else "someone else, ignoring it")
         return ok
@@ -264,9 +286,13 @@ class Assistant(threading.Thread):
         self.bridge.state.emit("listening")
         self.bridge.caption.emit("", "")
         play_chime("wake")
+        if config.GREET_ON_WAKE:
+            self.say(greeting())
+            self.bridge.state.emit("listening")
         self.mic.clear()
         timeout = config.NO_SPEECH_TIMEOUT
         follow_ups = 0
+        ignored = 0
         while self.running:
             # A timer or alarm that comes due mid-conversation is announced right away.
             due = self.reminders.pop_due()
@@ -289,14 +315,26 @@ class Assistant(threading.Thread):
             text = strip_wake_words(raw)
             log.info("Heard (%.1fs): %r", time.time() - started, raw)
             if not text:
+                if follow_ups == 0 and raw.strip():          # just "Turtle." - wait for the question
+                    self.bridge.state.emit("listening")
+                    follow_ups = 0
+                    timeout = config.FOLLOW_UP_SECONDS
+                    continue
                 break
             # Follow-ups must also say "Turtle", so a friend on Discord, a video or someone in the
             # room can't talk to Turtle. (The first request right after "Hey Turtle" doesn't need it.)
-            if follow_ups and config.FOLLOW_UPS_NEED_NAME and not re.search(WAKE_SOUNDS, raw.lower()):
+            knows_voice = bool(self.voice_id and self.voice_id.voiceprint is not None)
+            if follow_ups and config.FOLLOW_UPS_NEED_NAME and not knows_voice \
+                    and not re.search(WAKE_SOUNDS, raw.lower()):
                 log.info("Not for Turtle (no 'Turtle' in a follow-up) - going back to sleep")
                 break
-            if follow_ups and not self.is_my_voice(audio):
-                break
+            if follow_ups and not self.is_my_voice(audio, follow_up=True):
+                # Someone else talking: ignore it but keep listening for you (a few times at most).
+                ignored += 1
+                if ignored >= 3:
+                    break
+                self.bridge.state.emit("listening")
+                continue
             self.bridge.caption.emit(text, "")
             started = time.time()
             reply, sleep = self.brain.handle(text, say_now=self.say)
@@ -387,17 +425,22 @@ def run_gui():
         notify = Signal(str, str)
         dashboard = Signal(bool)
         widget = Signal(str, bool)
+        name = Signal(str)
+        settings = Signal()
 
     import tools
     from dashboard import Dashboard
 
     bridge = Bridge()
     orb = OrbWindow()
-    orb.user_name = config.USER_NAME
+    import memory
+    orb.user_name = memory.name()
     board = Dashboard()
     from widgets import WidgetManager
     widget_manager = WidgetManager()
     widget_manager.restore()                                # bring back last time's widgets
+    from settings_ui import SettingsWindow
+    settings_window = SettingsWindow()
     tray = TrayIcon(startup_enabled=startup.is_enabled())
     tray.show()
 
@@ -411,19 +454,50 @@ def run_gui():
     bridge.dashboard.connect(lambda show: board.open() if show else board.hide())
     tools.UI_HOOKS["dashboard"] = bridge.dashboard.emit     # lets "show my laptop usage" open it
     bridge.widget.connect(lambda kind, show: widget_manager.create(kind) if show else widget_manager.close(kind))
+    bridge.name.connect(lambda name: setattr(orb, "user_name", name))
+    tools.UI_HOOKS["name"] = bridge.name.emit                # "my name is..." updates the greeting
     tools.UI_HOOKS["widget"] = bridge.widget.emit           # "make me a Notion widget"
 
     # Buttons on the Turtle window
     orb.mic_clicked.connect(assistant.wake_event.set)
     orb.dashboard_clicked.connect(board.open)
-    orb.settings_clicked.connect(lambda: subprocess.Popen(["notepad", str(config.PROJECT_DIR / "config.py")]))
+    orb.settings_clicked.connect(settings_window.open)
     orb.log_clicked.connect(lambda: os.startfile(config.LOG_FILE))
 
     tray.talk_requested.connect(assistant.wake_event.set)
     tray.teach_requested.connect(assistant.teach_event.set)
     tray.pause_toggled.connect(lambda paused: setattr(assistant, "paused", paused))
     tray.startup_toggled.connect(toggle_startup)
-    tray.settings_requested.connect(lambda: subprocess.Popen(["notepad", str(config.PROJECT_DIR / "config.py")]))
+    tray.settings_requested.connect(settings_window.open)
+    tools.UI_HOOKS["settings"] = bridge.settings.emit        # "open your settings"
+    bridge.settings.connect(settings_window.open)
+
+    def apply_settings(changed):
+        """Settings saved in the window: most work straight away, a few need a quick re-load."""
+        if assistant.voice and ("PIPER_VOICE" in changed or "SPEAKING_RATE" in changed):
+            threading.Thread(target=lambda: assistant.voice.load(config.PIPER_VOICE, config.SPEAKING_RATE),
+                             daemon=True).start()
+        if assistant.detector and "WAKE_THRESHOLD" in changed:
+            assistant.detector.threshold = config.WAKE_THRESHOLD
+        if "MIC_DEVICE" in changed:
+            assistant.bridge.notify.emit("Turtle", "Restart Turtle to use the new microphone.")
+        if "START_WITH_WINDOWS" in changed:
+            toggle_startup(config.START_WITH_WINDOWS)
+
+    def test_voice(name, rate):
+        def run():
+            try:
+                from voice import Voice
+                Voice(name, rate).speak("Hello, this is how I sound.")
+            except Exception as error:
+                log.warning("Voice test failed: %s", error)
+        threading.Thread(target=run, daemon=True).start()
+
+    settings_window.saved.connect(apply_settings)
+    settings_window.test_voice.connect(test_voice)
+    settings_window.teach_requested.connect(assistant.teach_event.set)
+    settings_window.widget_requested.connect(lambda kind: widget_manager.create(kind))
+    settings_window.name_changed.connect(lambda name: setattr(orb, "user_name", name))
     tray.log_requested.connect(lambda: os.startfile(config.LOG_FILE))
 
     def quit_turtle():

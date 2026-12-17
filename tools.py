@@ -164,6 +164,41 @@ def _installed(name: str) -> bool:
     return apps.find(name)[0] is not None
 
 
+def memory_reply(t: str):
+    """'My name is Sam', 'remember that...', 'what's my name?', 'forget everything about me'."""
+    import memory
+    m = (re.search(r"\bcall me ([a-z][a-z'-]{1,20})\b", t)
+         or re.search(r"^(?:my name is|my name's|i am called|i'm called) ([a-z][a-z'-]{1,20})(?: [a-z'-]{1,20})?$", t))
+    if m and not re.search(r"\b(don't|do not|never|stop) call me\b", t):
+        name = memory.set_name(m.group(1))
+        hook = UI_HOOKS.get("name")
+        if hook:
+            hook(name)
+        return f"Nice to meet you, {name}. I'll remember that.", []
+    if re.fullmatch(r"what('s| is) my name|do you (know|remember) my name|who am i", t):
+        name = memory.name()
+        return (f"Your name is {name}." if name else "I don't know your name yet. Tell me: my name is..."), []
+    m = re.fullmatch(r"(?:please )?remember (?:that )?(.{3,200})", t)
+    if m and not re.match(r"(?:to|me to) ", m.group(1)):        # "remind me to..." style goes to reminders
+        swap = {"i": "you", "i'm": "you're", "am": "are", "my": "your", "me": "you", "mine": "yours", "myself": "yourself"}
+        fact = " ".join(swap.get(word, word) for word in m.group(1).split())
+        memory.add_fact(fact[:1].upper() + fact[1:])                  # "I study IT" -> "You study IT"
+        return "Okay, I'll remember that.", []
+    if re.fullmatch(r"what do you (know|remember) about me|what do you remember", t):
+        data = memory.load()
+        if not data["name"] and not data["facts"]:
+            return "I don't know anything about you yet.", []
+        parts = ([f"Your name is {data['name']}."] if data["name"] else []) + data["facts"][-5:]
+        return " ".join(p if p.endswith(".") else p + "." for p in parts), []
+    if re.fullmatch(r"forget (everything|all)( about me)?|forget my name|delete (my|your) memory", t):
+        memory.forget_all()
+        hook = UI_HOOKS.get("name")
+        if hook:
+            hook("")
+        return "Okay, I've forgotten everything about you.", []
+    return None
+
+
 def quick_reply(text: str):
     """
     Answer the simplest requests instantly, without asking the AI (saves a few seconds).
@@ -171,6 +206,9 @@ def quick_reply(text: str):
     """
     t = re.sub(r"[,!?]|\.(?!\w)", "", text.lower()).strip()   # keep dots inside "github.com"
     t = re.sub(r"^(hey )?turtle ", "", t)
+    remembered = memory_reply(t)
+    if remembered is not None:
+        return remembered
     if re.fullmatch(r"(what('s| is) the )?time( is it)?( now)?|what time is it( now)?", t):
         return f"It's {dt.datetime.now().strftime('%I:%M %p').lstrip('0')}.", []
     if re.fullmatch(r"(what('s| is) )?(today'?s |the )?date( today)?|what day is (it|today)( today)?", t):
@@ -220,6 +258,10 @@ def parse_laptop(t: str):
     value = None
     if number:
         value = int(number.group(1)) if number.group(1) else WORD_NUMBERS[number.group(2)]
+    # --- Turtle's own settings page
+    if re.search(r"\b(turtle'?s? settings|settings (of|for) turtle|(your|the) (turtle )?settings|settings page|"
+                 r"change (your|turtle'?s?) settings)\b", t) and not re.search(r"\b(windows|system|display|sound)\b", t):
+        return {"type": "laptop", "do": "settings", "value": 0}
     # --- desktop widgets: "make me a Claude widget", "close all widgets"
     m = re.search(r"\b(claude|cloud|clod|notion|clock|time|system|stats|usage|music|spotify|all|the)?\s*widgets?\b", t)
     if m:
@@ -237,16 +279,32 @@ def parse_laptop(t: str):
                  r"how much (ram|memory|cpu))\b", t):
         return {"type": "dashboard", "show": True}
     # --- performance modes (ASUS Armoury Crate modes)
-    m = re.search(r"\b(turbo|silent|quiet|performance|balanced)\b(?: mode| profile)?", t)
-    if m and re.search(r"\bmode|profile|switch|turn on|put|set|activate|enable|go\b", t):
-        mode = {"quiet": "silent", "balanced": "performance"}.get(m.group(1), m.group(1))
-        return {"type": "laptop", "do": "mode", "value": mode}
-    # --- keyboard light
-    if re.search(r"\bkeyboard\b.*\b(light|lights|lighting|backlight|led|leds|rgb)\b|\bbacklight\b|"
-                 r"\b(light|lights|lighting|led|leds|rgb) (on|of|in) (the |my )?keyboard\b", t):
-        if re.search(r"\b(off|disable|no)\b", t):
+    m = re.search(r"\b(turbo|game|gaming|silent|quiet|performance|balanced)\b(?: mode| profile)?", t)
+    if m and re.search(r"\bmode|profile|switch|turn on|put|set|activate|enable|go\b", t) and "keyboard" not in t:
+        return {"type": "laptop", "do": "mode", "value": m.group(1)}
+    # --- keyboard lights (ASUS Aura): colour, effects, brightness
+    if re.search(r"\bkeyboard\b|\bbacklight\b|\brgb\b", t) and re.search(
+            r"\b(light|lights|lighting|backlight|led|leds|rgb|brightness|bright|brighter|dim|dimmer|colou?rs?|"
+            r"rainbow|breathing|breathe|strobe|flash|cycle|effect|off|red|blue|green|purple|pink|white|yellow|"
+            r"orange|cyan|teal|magenta|violet|lime|gold|turquoise)\b", t):
+        import aura
+        names = sorted(aura.COLOURS, key=len, reverse=True)                       # "light blue" before "blue"
+        colour = next((n for n in names if re.search(rf"\b{n}\b", t)), None)
+        effect = ("rainbow" if "rainbow" in t else "breathing" if re.search(r"\bbreath(e|ing)\b", t)
+                  else "colour cycle" if re.search(r"\b(colou?r )?cycle\b", t)
+                  else "strobe" if re.search(r"\b(strobe|flash(ing)?)\b", t) else None)
+        if effect:
+            return {"type": "laptop", "do": "keyboard_effect", "value": effect}
+        if colour:
+            return {"type": "laptop", "do": "keyboard_colour", "value": colour}
+        if re.search(r"\bcolou?rs?\b", t):
+            return {"type": "laptop", "do": "keyboard_colour", "value": "ask"}
+        if re.search(r"\b(off|disable)\b", t):
             return {"type": "laptop", "do": "keyboard", "value": 0}
-        level = 1 if re.search(r"\b(low|dim|lowest)\b", t) else 2 if re.search(r"\b(medium|middle|mid)\b", t) else 3
+        if value is not None and re.search(r"\bbrightness|bright|percent|%|light|lights|backlight\b", t):
+            return {"type": "laptop", "do": "keyboard", "value": max(0, min(3, round(min(value, 100) / 100 * 3)))}
+        level = (1 if re.search(r"\b(low|dim|dimmer|lowest|darker)\b", t) else
+                 2 if re.search(r"\b(medium|middle|mid|half)\b", t) else 3)
         return {"type": "laptop", "do": "keyboard", "value": level}
     # --- screen brightness
     if re.search(r"\b(brightness|bright|brighter|dimmer|dim|darker|screen)\b", t) and "keyboard" not in t:
@@ -432,6 +490,9 @@ def run_actions(actions, reminders: Reminders):
                     notes.append({"next": "Next song.", "previous": "Previous song.", "volume_up": "Louder.",
                                   "volume_down": "Quieter.", "mute": "Muted."}.get(key, "Done."))
                 replace = sleep = True
+            elif kind == "remember":
+                import memory
+                memory.add_fact(str(action.get("fact", "")))
             elif kind == "widget":
                 hook = UI_HOOKS.get("widget")
                 what = str(action.get("kind") or "all")
@@ -458,6 +519,17 @@ def run_actions(actions, reminders: Reminders):
                 do, value = action.get("do"), action.get("value")
                 if do == "mode":
                     notes.append(laptop.set_performance_mode(str(value)))
+                elif do == "settings":
+                    hook = UI_HOOKS.get("settings")
+                    if hook:
+                        hook()
+                    notes.append("Here are my settings.")
+                    replace = True
+                elif do == "keyboard_colour":
+                    notes.append(laptop.keyboard_colour(str(value)) if value != "ask"
+                                 else "Which colour? For example red, blue, green, purple, pink, white or rainbow.")
+                elif do == "keyboard_effect":
+                    notes.append(laptop.keyboard_effect(str(value)))
                 elif do == "keyboard":
                     notes.append(laptop.keyboard_light(int(value)))
                 elif do == "brightness":

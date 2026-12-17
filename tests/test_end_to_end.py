@@ -19,6 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import compat  # noqa: F401,E402
 import config  # noqa: E402
+config.ONLY_MY_VOICE = False   # the test uses a synthetic voice, not yours
+config.GREET_ON_WAKE = False
 
 
 class RealTimeFakeMic:

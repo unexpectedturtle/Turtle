@@ -108,20 +108,100 @@ def get_performance_mode():
     return None if value is None else value & 0xFFFF
 
 
+# Windows' own "Power mode" (Settings > System > Power & battery). Switching it is a documented
+# Windows call, and unlike the ASUS call we can read it back to check it worked.
+OVERLAYS = {
+    "silent": "961cc777-2547-4f9d-8174-7d86181b8a7a",       # Best power efficiency
+    "balanced": "00000000-0000-0000-0000-000000000000",     # Balanced
+    "performance": "3af9b8d9-7c97-431d-ad78-34a8bfea439f",  # Better performance
+    "turbo": "ded574b5-45a0-4f42-8737-46345c09c238",        # Best performance
+}
+
+
+class _GUID(ctypes.Structure):
+    _fields_ = [("bytes", ctypes.c_ubyte * 16)]
+
+
+def _guid(text: str) -> "_GUID":
+    import uuid
+    value = _GUID()
+    value.bytes[:] = uuid.UUID(text).bytes_le
+    return value
+
+
+def get_power_overlay():
+    """Which Windows power mode is on: 'silent' / 'balanced' / 'performance' / 'turbo' (or None)."""
+    try:
+        import uuid
+        powrprof = ctypes.WinDLL("powrprof")
+        current = _GUID()
+        powrprof.PowerGetActualOverlayScheme.argtypes = [ctypes.c_void_p]
+        if powrprof.PowerGetActualOverlayScheme(ctypes.byref(current)) != 0:
+            return None
+        text = str(uuid.UUID(bytes_le=bytes(current.bytes)))
+        return next((name for name, guid in OVERLAYS.items() if guid == text), None)
+    except Exception:
+        return None
+
+
+def set_power_overlay(name: str) -> bool:
+    try:
+        powrprof = ctypes.WinDLL("powrprof")
+        powrprof.PowerSetActiveOverlayScheme.argtypes = [_GUID]
+        return powrprof.PowerSetActiveOverlayScheme(_guid(OVERLAYS[name])) == 0 and get_power_overlay() == name
+    except Exception:
+        return False
+
+
+MODE_NAMES = {"game": "turbo", "gaming": "turbo", "turbo": "turbo", "silent": "silent", "quiet": "silent",
+              "performance": "performance", "balanced": "balanced", "windows": "balanced"}
+
+
 def set_performance_mode(name: str) -> str:
-    name = name.lower().strip()
-    if name not in MODES:
-        return "I can switch to silent, performance or turbo mode."
-    if _asus(_DEVS, PERFORMANCE, MODES[name]) is None:
-        return "Sorry, I can't change performance modes on this laptop."
-    return f"{name.title()} mode on."
+    """Armoury Crate style modes: turbo (= game mode), performance, balanced, silent."""
+    name = MODE_NAMES.get(name.lower().strip())
+    if not name:
+        return "I can switch to game (turbo), performance, balanced or silent mode."
+    asus = _asus(_DEVS, PERFORMANCE, MODES[name]) is not None      # the ASUS fan/power profile
+    windows = set_power_overlay(name)                               # Windows' power mode (checked)
+    if windows:
+        return f"{'Game (turbo)' if name == 'turbo' else name.title()} mode on."
+    if asus:
+        return (f"I sent the {name} mode to your ASUS laptop, but I can't confirm it took effect. "
+                "Check Armoury Crate.")
+    return "Sorry, I can't change performance modes on this laptop."
 
 
 def keyboard_light(level: int) -> str:
+    """Keyboard backlight brightness: 0 = off .. 3 = high."""
     level = max(0, min(3, int(level)))
-    if _asus(_DEVS, KEYBOARD_LIGHT, 0x80 | level) is None:
+    try:
+        import aura
+        done = aura.brightness(level)
+    except Exception:
+        done = False
+    if not done:
+        done = _asus(_DEVS, KEYBOARD_LIGHT, 0x80 | level) is not None      # older ASUS laptops
+    if not done:
         return "Sorry, I can't control the keyboard light on this laptop."
     return "Keyboard light off." if level == 0 else f"Keyboard light {['', 'low', 'medium', 'high'][level]}."
+
+
+def keyboard_colour(name: str) -> str:
+    import aura
+    rgb = aura.COLOURS.get(name)
+    if rgb is None:
+        return "I know these keyboard colours: " + ", ".join(sorted(aura.COLOURS)) + "."
+    if aura.set_colour(rgb):
+        return f"Keyboard {name}."
+    return "Sorry, I couldn't change the keyboard colour."
+
+
+def keyboard_effect(name: str) -> str:
+    import aura
+    if aura.set_effect(name):
+        return f"Keyboard {name}."
+    return "Sorry, I couldn't change the keyboard lights."
 
 
 if __name__ == "__main__":

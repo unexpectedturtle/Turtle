@@ -24,6 +24,8 @@ import webbrowser
 
 import requests
 
+import config
+
 # --------------------------------------------------------------------------- the browser
 CHROME_PATHS = [
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
@@ -71,6 +73,10 @@ def open_in_browser(url: str):
     """Open a web address in Chrome (a new tab if Chrome is already open), else the default browser."""
     if not (url.startswith(("https://", "http://")) or url == "chrome://newtab"):
         raise ValueError("Only normal web addresses can be opened.")   # never a Chrome option like --flag
+    import urllib.parse
+    host = (urllib.parse.urlsplit(url).hostname or "").lower()
+    if any(host == site or host.endswith("." + site) for site in getattr(config, "BLOCKED_SITES", [])):
+        raise ValueError("That website is on your blocked list.")
     chrome = next((p for p in CHROME_PATHS if os.path.exists(p)), None) or shutil.which("chrome")
     if chrome:
         subprocess.Popen([chrome, url], creationflags=subprocess.CREATE_NO_WINDOW)

@@ -80,7 +80,8 @@ def installed_apps(max_age=600) -> dict:
 
 def is_blocked(start_name: str) -> bool:
     name = start_name.lower()
-    return any(name == b or name.startswith(b + " ") or (len(b) > 6 and b in name) for b in BLOCKED)
+    blocked = BLOCKED + [x.lower() for x in getattr(config, "BLOCKED_APPS", [])]     # includes what you add in Settings
+    return any(name == b or name.startswith(b + " ") or (len(b) > 6 and b in name) for b in blocked)
 
 
 def find(spoken: str):

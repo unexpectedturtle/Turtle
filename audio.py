@@ -15,7 +15,8 @@ import config
 
 
 class Microphone:
-    def __init__(self, device=config.MIC_DEVICE):
+    def __init__(self, device=None):
+        device = config.MIC_DEVICE if device is None else device
         self.frames = queue.Queue(maxsize=500)  # ~40 s of audio before old frames are dropped
         self.stream = sd.InputStream(
             samplerate=config.SAMPLE_RATE,
