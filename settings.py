@@ -7,10 +7,11 @@ checked (type and range) before it is used, so a broken or edited file can't do 
 """
 
 import json
+import os
 import re
 from pathlib import Path
 
-FILE = Path(__file__).resolve().parent / "data" / "settings.json"
+FILE = Path(os.environ.get("TURTLE_DATA_DIR") or Path(__file__).resolve().parent / "data") / "settings.json"
 
 # key: (kind, low, high) for numbers, (kind, choices) for choices
 SCHEMA = {
@@ -27,6 +28,9 @@ SCHEMA = {
     "CLAUDE_MODEL": ("choice", ("haiku", "sonnet", "opus")),
     "OLLAMA_MODEL": ("name",),           # e.g. qwen3:8b
     "START_WITH_WINDOWS": ("bool",),
+    "SHOW_MASCOT": ("bool",),
+    "INTERRUPT_BY_VOICE": ("bool",),
+    "WEATHER_CITY": ("city",),
     "SPEAKING_VOLUME": ("float", 0.1, 1.0),
     "MIC_DEVICE": ("device",),           # None = Windows' default, or a microphone number
     "BLOCKED_APPS": ("list", r"[A-Za-z0-9][\w .+&'-]{0,39}"),
@@ -72,6 +76,10 @@ def clean(key, value):
                 raise ValueError(key)
             items.append(item.strip().lower() if key == "BLOCKED_SITES" else item.strip())
         return items
+    if kind == "city":
+        if not isinstance(value, str) or not re.fullmatch(r"([^\W\d_](?:[^\W\d_]|[ .'\-]){0,59})?", value.strip()):
+            raise ValueError(key)
+        return value.strip()
     if kind == "name":
         if not isinstance(value, str) or not _NAME.match(value):
             raise ValueError(key)
@@ -108,6 +116,10 @@ def reset():
     FILE.unlink(missing_ok=True)
 
 
+DEFAULTS = {}     # config.py's own values, kept so "Reset to defaults" can bring them back
+
+
 def apply_to(namespace):
     """Copy the saved settings on top of config.py's defaults. `namespace` is config's globals()."""
+    DEFAULTS.update({key: namespace[key] for key in SCHEMA if key in namespace})
     namespace.update(load())

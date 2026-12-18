@@ -12,7 +12,8 @@ from pathlib import Path
 # ---------------------------------------------------------------- folders
 PROJECT_DIR = Path(__file__).resolve().parent
 MODELS_DIR = PROJECT_DIR / "models"   # downloaded AI models (ignored by git)
-DATA_DIR = PROJECT_DIR / "data"       # your reminders + the log file (ignored by git)
+# your reminders + the log file (ignored by git). The tests point TURTLE_DATA_DIR somewhere else.
+DATA_DIR = Path(os.environ.get("TURTLE_DATA_DIR") or PROJECT_DIR / "data")
 MODELS_DIR.mkdir(exist_ok=True)
 DATA_DIR.mkdir(exist_ok=True)
 
@@ -88,6 +89,9 @@ BLOCKED_SITES = []         # websites Turtle must never open, e.g. ["tiktok.com"
 USER_NAME = ""             # your name, for "How can I help you, <name>?" (leave empty for no name)
 
 # ---------------------------------------------------------------- background
+WEATHER_CITY = ""          # for the weather, e.g. "London" (empty = don't look it up)
+INTERRUPT_BY_VOICE = True  # say "Hey Turtle" while Turtle is talking to stop it
+SHOW_MASCOT = True         # the little turtle that lives on your desktop
 START_WITH_WINDOWS = True   # Turtle adds itself to Windows startup on first run
 
 # ---------------------------------------------------------------- your saved choices

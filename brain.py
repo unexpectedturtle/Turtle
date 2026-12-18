@@ -49,8 +49,12 @@ Actions you can use:
 - {"type": "widget", "kind": "claude" | "notion" | "clock" | "system" | "music" | "all", "show": true or false}   Creates (or closes) a desktop widget.
 - {"type": "google_search", "query": "<terms>"}   Opens a Google search in Chrome (when they want to SEE results).
 - {"type": "youtube_search", "query": "<terms>"}   Opens a YouTube search in Chrome.
-- {"type": "set_reminder", "text": "<what to remind>", "at": "<HH:MM, 24-hour>"}   for a clock time (9 am = "09:00", 9 pm = "21:00"). For "in 10 minutes" use "minutes": 10 instead of "at". If the time is unclear, ask instead of guessing.
+- {"type": "set_reminder", "text": "<what to remind>", "at": "<HH:MM, 24-hour>"}   for a clock time (9 am = "09:00", 9 pm = "21:00"). For "in 10 minutes" use "minutes": 10 instead of "at". With "at" you may add "day": "tomorrow" or "repeat": "daily". If the time is unclear, ask instead of guessing.
 - {"type": "clear_reminders"}
+- {"type": "briefing"}   The time, today's reminders, battery and weather.
+- {"type": "routine", "name": "work" | "study" | "relax"}   Runs a routine (several jobs at once).
+- {"type": "close_app", "name": "<app name>"}   Closes an app's windows.
+- {"type": "laptop", "do": "battery" | "lock" | "screenshot"}   Battery level, lock the laptop, save a screenshot.
 - {"type": "web_search", "query": "<search terms>"}   Use it for news, weather, sports, prices, recent events, or facts you're not sure about. When you search, "say" must be a very short filler like "Let me check."
 - {"type": "sleep"}   When the user is finished (thanks, bye, that's all, never mind).
 When you open something or set a reminder, "say" is a short confirmation.
@@ -79,6 +83,7 @@ class Brain:
             self.history = []        # long pause: start a fresh conversation
         self.last_talk = time.time()
 
+        text = tools.fix_misheard(text)
         quick = tools.quick_reply(text)
         if quick is not None:
             say, actions = quick

@@ -17,6 +17,8 @@ from scipy.signal import resample_poly
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import isolate  # noqa: F401,E402  (must come before any Turtle module)
 import compat  # noqa: F401,E402
 import config  # noqa: E402
 config.ONLY_MY_VOICE = False   # the test uses a synthetic voice, not yours
@@ -39,6 +41,8 @@ class RealTimeFakeMic:
 
     def read(self, timeout=1.0):
         while self.next_index >= self._now_index():
+            if timeout == 0:                 # like the real microphone: nothing new yet
+                return None
             time.sleep(0.01)
         start = self.next_index * config.FRAME_SAMPLES
         self.next_index += 1

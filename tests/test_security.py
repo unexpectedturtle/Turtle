@@ -12,6 +12,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import isolate  # noqa: F401,E402  (must come before any Turtle module)
 
 import apps   # noqa: E402
 import main   # noqa: E402

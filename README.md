@@ -39,9 +39,15 @@ Claude Code.
 - **Open apps and websites**: browser, Notion, VS Code, Sticky Notes, Spotify, and anything you add in `config.py`
 - **Reminders, alarms and timers**: *"remind me to stretch in 20 minutes"*, *"set an alarm for 9 am"*, *"put a timer for 5 minutes"*. Turtle speaks them and shows a notification (while Turtle is running).
 - **Music**: *"play music"* (carries on in Spotify), *"play Believer by Imagine Dragons"* (Spotify), *"play lofi on YouTube"*, *"next song"*, *"pause the music"*, *"louder"*. Songs are found with a free web search, with no Spotify key.
-- **Laptop**: *"show me my laptop usage"* (live dashboard), *"volume 40"*, *"brightness 70"*, *"turbo mode"*, *"turn off the keyboard light"* (ASUS ROG).
+- **Laptop**: *"show me my laptop usage"* (live dashboard), *"volume 40"*, *"brightness 70"*, *"turbo mode"* (ASUS ROG).
 - **Desktop widgets**: *"make me a Claude widget"* (mini chat), *"Notion widget"* (page shortcuts), *"clock widget"*, *"system widget"*, *"music widget"*. *"Close all widgets"* removes them.
-- **Keyboard lights and modes** (ASUS ROG): *"make my keyboard purple"*, *"keyboard rainbow"*, *"keyboard brightness 50 percent"*, *"turn off the keyboard light"*, *"game mode"* (turbo), *"silent mode"*, *"balanced mode"*.
+- **Keyboard lights** (ASUS ROG, experimental): the commands exist, but they don't yet change the lights on every laptop (not on the ROG Strix G16 G614FM).
+- **Routines**: *"work mode"*, *"study mode"*, *"relax mode"* do several jobs at once. Add your own in `data/routines.json`.
+- **Briefing and weather**: *"good morning"* or *"brief me"*. Say *"my city is London"* to include the weather (from Open-Meteo, free).
+- **Stop it mid-sentence**: say *"Hey Turtle"* while it's talking.
+- **Everyday jobs**: *"how much battery do I have"*, *"lock my laptop"*, *"take a screenshot"*, *"close Notion"* (the app can still ask you to save).
+- **Desktop mascot**: a little turtle that sleeps in the corner. Click to pet it, double-click to talk, drag it anywhere. *"Hide the mascot"* / *"show the mascot"*.
+- **Modes** (ASUS ROG): *"game mode"* (turbo), *"silent mode"*, *"balanced mode"*.
 - **Settings window**: click the gear on Turtle's window or say *"open your settings"*: your name, Turtle's voice (with a test button), how strict the voice check is, wake sensitivity, how long it waits for follow-ups, the AI models, widgets. Saved in `data/settings.json`.
 
 ![Turtle's settings window](docs/settings.png)

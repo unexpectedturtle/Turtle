@@ -207,9 +207,9 @@ class Assistant(threading.Thread):
             # Short answers ("Boss", "yes") are hard to recognise, so a follow-up may also match
             # the voice that just woke Turtle (same person, same microphone, seconds ago).
             score = max(score, float(np.dot(vector, self.waker_voice)) - 0.1)
-        elif not follow_up:
-            self.waker_voice = vector
         ok = score >= (config.VOICE_MATCH - 0.08 if follow_up else config.VOICE_MATCH)
+        if not follow_up:
+            self.waker_voice = vector if ok else None       # never remember a voice that was turned away
         log.info("Voice check: %.2f (needs %.2f) -> %s", score, config.VOICE_MATCH,
                  "it's you" if ok else "someone else, ignoring it")
         return ok
@@ -287,12 +287,16 @@ class Assistant(threading.Thread):
         self.bridge.caption.emit("", "")
         play_chime("wake")
         if config.GREET_ON_WAKE:
-            self.say(greeting())
+            cut = self.say(greeting())
             self.bridge.state.emit("listening")
-        self.mic.clear()
+            if not cut:
+                self.mic.clear()
+        else:
+            self.mic.clear()
         timeout = config.NO_SPEECH_TIMEOUT
         follow_ups = 0
         ignored = 0
+        cut_in = False          # you just stopped Turtle with a checked "Hey Turtle"
         while self.running:
             # A timer or alarm that comes due mid-conversation is announced right away.
             due = self.reminders.pop_due()
@@ -324,7 +328,7 @@ class Assistant(threading.Thread):
             # Follow-ups must also say "Turtle", so a friend on Discord, a video or someone in the
             # room can't talk to Turtle. (The first request right after "Hey Turtle" doesn't need it.)
             knows_voice = bool(self.voice_id and self.voice_id.voiceprint is not None)
-            if follow_ups and config.FOLLOW_UPS_NEED_NAME and not knows_voice \
+            if follow_ups and config.FOLLOW_UPS_NEED_NAME and not knows_voice and not cut_in \
                     and not re.search(WAKE_SOUNDS, raw.lower()):
                 log.info("Not for Turtle (no 'Turtle' in a follow-up) - going back to sleep")
                 break
@@ -339,8 +343,13 @@ class Assistant(threading.Thread):
             started = time.time()
             reply, sleep = self.brain.handle(text, say_now=self.say)
             log.info("Reply from %s (%.1fs): %r", self.brain.last_source, time.time() - started, reply)
-            if reply:
-                self.say(reply)
+            cut_in = False
+            if reply and self.say(reply):
+                cut_in = True
+                self.bridge.state.emit("listening")
+                timeout = config.FOLLOW_UP_SECONDS
+                follow_ups = max(follow_ups, 1)      # still check it's your voice; doesn't use up a follow-up
+                continue
             if sleep:
                 break
             # Stay awake a few seconds for a follow-up question (but not forever, so a video
@@ -350,6 +359,7 @@ class Assistant(threading.Thread):
                 break
             timeout = config.FOLLOW_UP_SECONDS
             self.bridge.state.emit("listening")
+        self.waker_voice = None      # the next wake-up (maybe by hotkey) starts fresh
         self.bridge.state.emit("sleeping")
         play_chime("sleep")
         self.mic.clear()
@@ -357,10 +367,45 @@ class Assistant(threading.Thread):
             self.detector.reset()
 
     def say(self, text):
+        """Speak. Returns True if you stopped it by saying "Hey Turtle"."""
         self.bridge.caption.emit(None, text)
         self.bridge.state.emit("speaking")
-        self.voice.speak(text, on_level=self.bridge.level.emit)
-        self.mic.clear()   # don't let Turtle hear its own voice
+        self.interrupted = False
+        heard = []                     # the sound while speaking, to double-check a "Hey Turtle"
+        # Not while the sentence itself says "Turtle", or it would stop itself.
+        listen = bool(config.INTERRUPT_BY_VOICE and config.VERIFY_WAKE_WORD and self.detector and self.mic
+                      and not re.search(WAKE_SOUNDS, text.lower()))
+        if listen:
+            self.mic.clear()
+            self.detector.reset()
+
+        def while_speaking(level):
+            self.bridge.level.emit(level)
+            while listen and not self.interrupted:
+                frame = self.mic.read(timeout=0)
+                if frame is None:
+                    break
+                heard.append(frame)
+                del heard[:-30]
+                if self.detector.process(frame):
+                    # Check BEFORE stopping (playback pauses a moment): the detector can be
+                    # fooled, even by Turtle's own voice, and that mustn't silence an alarm.
+                    waker = getattr(self, "waker_voice", None)
+                    if self.really_said_hey_turtle(list(heard)):
+                        log.info("Interrupted by 'Hey Turtle'")
+                        self.interrupted = True
+                        self.voice.stop()
+                    else:
+                        self.waker_voice = waker
+                        heard.clear()
+                        self.detector.reset()
+
+        self.voice.speak(text, on_level=while_speaking)
+        if listen:
+            self.detector.reset()
+        if not self.interrupted:       # otherwise keep it: it's the rest of your sentence
+            self.mic.clear()           # don't let Turtle hear its own voice
+        return self.interrupted
 
     def announce_reminder(self, text):
         log.info("Reminder: %s", text)
@@ -371,7 +416,8 @@ class Assistant(threading.Thread):
         repeats = 3 if re.search(r"alarm|wake up", text, re.IGNORECASE) else 1
         for _ in range(repeats):
             play_chime("wake")
-            self.say(f"Reminder: {text}")
+            if self.say(f"Reminder: {text}"):
+                break                                # "Hey Turtle" also silences an alarm
         self.bridge.state.emit("sleeping")
 
     # ------------------------------------------------------------- controls
@@ -427,6 +473,7 @@ def run_gui():
         widget = Signal(str, bool)
         name = Signal(str)
         settings = Signal()
+        mascot = Signal(bool)
 
     import tools
     from dashboard import Dashboard
@@ -445,6 +492,21 @@ def run_gui():
     tray.show()
 
     assistant = Assistant(bridge)
+    from mascot import Mascot
+    pet = Mascot()
+    pet.setVisible(config.SHOW_MASCOT)
+    bridge.state.connect(pet.set_state)
+    pet.talk_requested.connect(assistant.wake_event.set)
+
+    def show_mascot(on):
+        import settings
+        config.SHOW_MASCOT = on
+        settings.save({"SHOW_MASCOT": on})          # remembered next time
+        pet.setVisible(on)
+
+    pet.hidden_by_user.connect(lambda: show_mascot(False))
+    bridge.mascot.connect(show_mascot)
+    tools.UI_HOOKS["mascot"] = bridge.mascot.emit        # "hide the mascot"
     bridge.state.connect(orb.set_state)
     bridge.level.connect(orb.set_level)
     bridge.caption.connect(lambda you, turtle: orb.set_caption(you, turtle))
@@ -481,6 +543,8 @@ def run_gui():
             assistant.detector.threshold = config.WAKE_THRESHOLD
         if "MIC_DEVICE" in changed:
             assistant.bridge.notify.emit("Turtle", "Restart Turtle to use the new microphone.")
+        if "SHOW_MASCOT" in changed:
+            pet.setVisible(config.SHOW_MASCOT)
         if "START_WITH_WINDOWS" in changed:
             toggle_startup(config.START_WITH_WINDOWS)
 

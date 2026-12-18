@@ -40,6 +40,20 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 """
 
 
+class Slider(QSlider):
+    """A slider the mouse wheel can't move, so scrolling the page never changes a setting by accident."""
+
+    def wheelEvent(self, event):
+        event.ignore()                   # pass the wheel on to the page, which scrolls
+
+
+class Combo(QComboBox):
+    """A drop-down list the mouse wheel can't change."""
+
+    def wheelEvent(self, event):
+        event.ignore()
+
+
 def installed_voices():
     return sorted(p.stem for p in config.PIPER_DIR.glob("*.onnx"))
 
@@ -63,22 +77,13 @@ class SettingsWindow(HudWidget):
         super().__init__("settings", "Settings", 520, 660)
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.Tool | Qt.WindowStaysOnTopHint)
         self.setStyleSheet(self.styleSheet() + EXTRA_STYLE)
-        self.fields = {}
-        scroll = QScrollArea()
+        scroll = self.scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
-        inner = QWidget()
-        self.form = QVBoxLayout(inner)
-        self.form.setContentsMargins(0, 0, 8, 0)
-        self.form.setSpacing(8)
-        inner.setObjectName("inner")
-        inner.setStyleSheet("#inner { background: transparent; }")
         scroll.viewport().setAutoFillBackground(False)
         scroll.viewport().setStyleSheet("background: transparent;")
-        scroll.setWidget(inner)
         self.body.addWidget(scroll)
-        self._build()
-        self.form.addStretch()
+        self._fill()
         bottom = QHBoxLayout()
         self.status = QLabel("")
         self.status.setObjectName("hint")
@@ -91,6 +96,19 @@ class SettingsWindow(HudWidget):
         save.clicked.connect(self.save)
         bottom.addWidget(save)
         self.body.addLayout(bottom)
+
+    def _fill(self):
+        """(Re)build the page from the current settings."""
+        self.fields = {}
+        inner = QWidget()
+        self.form = QVBoxLayout(inner)
+        self.form.setContentsMargins(0, 0, 8, 0)
+        self.form.setSpacing(8)
+        inner.setObjectName("inner")
+        inner.setStyleSheet("#inner { background: transparent; }")
+        self._build()
+        self.form.addStretch()
+        self.scroll.setWidget(inner)          # also throws away the old page
 
     # ------------------------------------------------------------ building the page
     def section(self, text):
@@ -117,7 +135,7 @@ class SettingsWindow(HudWidget):
         label = QLabel(text)
         label.setMinimumWidth(190)
         row.addWidget(label)
-        bar = QSlider(Qt.Horizontal)
+        bar = Slider(Qt.Horizontal)
         bar.setRange(int(round(low / step)), int(round(high / step)))
         current = getattr(config, key)
         bar.setValue(int(round((show(current) if show else current) / step)))
@@ -137,7 +155,7 @@ class SettingsWindow(HudWidget):
         label = QLabel(text)
         label.setMinimumWidth(190)
         row.addWidget(label)
-        box = QComboBox()
+        box = Combo()
         box.addItems(options)
         if current in options:
             box.setCurrentText(current)
@@ -159,7 +177,7 @@ class SettingsWindow(HudWidget):
         label = QLabel("Microphone")
         label.setMinimumWidth(190)
         row.addWidget(label)
-        box = QComboBox()
+        box = Combo()
         box.addItems(names)
         current = config.MIC_DEVICE
         for position, (i, _) in enumerate(devices, start=1):
@@ -196,6 +214,15 @@ class SettingsWindow(HudWidget):
         forget.clicked.connect(self.forget)
         self.form.addWidget(forget)
 
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Your city (for weather)"))
+        city = QLineEdit(config.WEATHER_CITY)
+        city.setPlaceholderText("e.g. London - leave empty for no weather")
+        city.setMaxLength(60)
+        row.addWidget(city, 1)
+        self.form.addLayout(row)
+        self.fields["WEATHER_CITY"] = lambda: city.text().strip()
+
         self.section("Turtle's voice")
         voices = installed_voices()
         row, box = self.combo("PIPER_VOICE", "Voice", voices, config.PIPER_VOICE)
@@ -208,6 +235,7 @@ class SettingsWindow(HudWidget):
         self.slider("SPEAKING_VOLUME", "Volume", 0.1, 1.0, 0.05, lambda v: f"{v * 100:.0f}%")
 
         self.section("Listening")
+        self.check("INTERRUPT_BY_VOICE", "Say \"Hey Turtle\" to stop me while I'm talking")
         self.mic_row()
         self.check("ONLY_MY_VOICE", "Only answer to my voice (after \"Teach Turtle my voice\")")
         self.slider("VOICE_MATCH", "Voice strictness", 0.30, 0.80, 0.01, lambda v: f"{v:.2f}")
@@ -243,6 +271,9 @@ class SettingsWindow(HudWidget):
         clear = QPushButton("Clear Turtle's log")
         clear.clicked.connect(self.clear_log)
         self.form.addWidget(clear)
+
+        self.section("Mascot")
+        self.check("SHOW_MASCOT", "Show the little turtle on my desktop")
 
         self.section("Windows")
         self.check("START_WITH_WINDOWS", "Start Turtle when I log in to Windows")
@@ -292,7 +323,12 @@ class SettingsWindow(HudWidget):
 
     def reset_defaults(self):
         settings.reset()
-        self.status.setText("Defaults restored. Restart Turtle to apply them everywhere.")
+        changed = {k: v for k, v in settings.DEFAULTS.items() if getattr(config, k) != v}
+        for key, value in changed.items():
+            setattr(config, key, value)
+        self.saved.emit(changed)                  # apply them now, like Save does
+        self._fill()
+        self.status.setText("Defaults restored.")
 
     def forget(self):
         memory.forget_all()
