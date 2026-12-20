@@ -1,5 +1,7 @@
 # 🐢 Turtle: a free, Jarvis-style voice assistant for Windows
 
+**T.U.R.T.L.E.**: Technological Unified Responsive Thinking Learning Entity.
+
 Say **"Hey Turtle"**. A glowing window fades in, Turtle listens, thinks, and answers out
 loud. Then it fades away and waits for you again.
 
