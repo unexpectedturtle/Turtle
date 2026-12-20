@@ -1,30 +1,39 @@
 """
-dashboard.py - the big sci-fi "HUD" screen that shows how your laptop is doing.
+dashboard.py - Turtle's big screen: your laptop, Turtle, and your day.
 
 Opens when you say "Hey Turtle, show me my laptop usage" (or click the bar-chart button).
-In the middle: a reactor-style gauge for the processor. Around it: graphics card, memory,
-disk, battery, network, the apps using the most memory, and live history graphs.
+  left    processor, memory, graphics card, battery, disk, network and the hungriest apps
+  middle  the T.U.R.T.L.E. emblem (it shows what Turtle is doing), today's timeline and buttons
+  right   warnings, to-do list, weather, focus time this week and Turtle today
+Everything shown is real; a panel with nothing to show says so.
 Close it with the X, the Esc key, or "Hey Turtle, close the dashboard".
 
 Try it:   python dashboard.py
 """
 
+import datetime as dt
 import math
+import os
 import sys
+import threading
 import time
 
-from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import (QColor, QConicalGradient, QFont, QFontMetricsF, QImage, QPainter, QPen, QPixmap,
+                           QPolygonF, QRadialGradient)
 from PySide6.QtWidgets import QApplication, QWidget
 
 import config
 from sysstats import SystemStats
 
-BLUE = QColor(0, 170, 255)
-TEAL = QColor(0, 235, 190)
-WHITE = QColor(228, 242, 252)
-DIM = QColor(135, 178, 205)
-HOT = QColor(255, 80, 140)          # pink, for anything above 85%
+BLUE, CYAN = QColor(47, 180, 255), QColor(90, 225, 255)
+WHITE, DIM = QColor(232, 244, 255), QColor(127, 155, 181)
+LINE, PANEL = QColor(23, 64, 94), QColor(11, 27, 43, 225)
+RED, GREEN, AMBER = QColor(255, 92, 92), QColor(46, 230, 197), QColor(255, 183, 40)
+
+# Buttons: what is shown, and the sentence it says for you (None = the listening switch).
+BUTTONS = (("Game mode", "turbo mode"), ("Study mode", "start study mode"), ("Work mode", "start work mode"),
+           ("Silent", "silent mode"), ("Pause music", "pause the music"), ("Stop listening", None))
 
 
 def a(color, alpha):
@@ -33,23 +42,82 @@ def a(color, alpha):
     return c
 
 
-def level_color(percent):
-    return HOT if percent >= 85 else (QColor(255, 200, 60) if percent >= 65 else BLUE)
+def dotted(name: str) -> str:
+    return ".".join(name.upper()) + "."
+
+
+class Day:
+    """Your day (to-do, calendar, weather, focus time, talks), read in the background so nothing freezes."""
+
+    def __init__(self):
+        self.data = {}
+        self.next_reminders = lambda: []          # main.py fills this in
+        self._weather = (0.0, "")
+        self._running = None
+
+    def refresh(self):
+        import agenda
+        import brain
+        import briefing
+        import diary
+        import store
+        import todo
+        today = dt.date.today()
+        if time.time() - self._weather[0] > 600:
+            self._weather = (time.time(), briefing.weather())
+        log = store.read_json(config.DATA_DIR / "focus_log.json", dict)
+        week = [today - dt.timedelta(days=back) for back in range(6, -1, -1)]
+        line = [(e["time"], e["text"]) for e in agenda.on_day(today) if e["time"]]
+        for item in list(self.next_reminders()):
+            when = dt.datetime.fromtimestamp(item["due"])
+            if when.date() == today:
+                line.append((f"{when:%H:%M}", item["text"]))
+        talks, last = diary.today()
+        self.data = {"todo": todo.open_tasks(), "weather": self._weather[1], "line": sorted(line),
+                     "week": [(day.strftime("%a"), int(log.get(day.isoformat(), 0) or 0)) for day in week],
+                     "talks": talks, "last": last, "online": brain.internet_available()}
+
+    def start(self):
+        if self._running:
+            return
+        stop = self._running = threading.Event()
+
+        def loop():
+            while not stop.is_set():
+                try:
+                    self.refresh()
+                except Exception:
+                    pass                    # one unreadable file must not empty the screen for good
+                stop.wait(15)
+        threading.Thread(target=loop, daemon=True, name="dashboard-day").start()
+
+    def stop(self):
+        if self._running:
+            self._running.set()
+            self._running = None
 
 
 class Dashboard(QWidget):
-    W, H = 1180, 680
+    W, H = 1600, 920                       # drawn at this size, then shrunk to fit your screen
+    command = Signal(str)                  # a button: do it as if you had said this
+    listening_switched = Signal(bool)      # True = stop listening
 
-    def __init__(self, stats=None):
+    def __init__(self, stats=None, day=None):
         super().__init__()
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
         self.setAttribute(Qt.WA_TranslucentBackground)
+        self.scale = 1.0
         self.resize(self.W, self.H)
         self.stats = stats or SystemStats()
+        self.day = day or Day()
+        self.state = "sleeping"
+        self.source = ""
+        self.paused = False
         self.started = time.time()
-        self.shown_values = {}          # smoothly animated numbers
         self.drag_from = None
-        self.close_rect = QRectF()
+        self.close_rect = QRectF(1538, 18, 40, 36)
+        self.button_rects = [QRectF(418 + i * 129, 842, 119, 46) for i in range(len(BUTTONS))]
+        self._shell = None
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update)
         self.auto_close = QTimer(self)
@@ -59,27 +127,52 @@ class Dashboard(QWidget):
     # -------------------------------------------------------------- show / hide
     def open(self, seconds=90):
         self.stats.start()
+        self.day.start()
         screen = QApplication.primaryScreen().availableGeometry()
+        self.scale = min(1.0, (screen.width() - 24) / self.W, (screen.height() - 24) / self.H)
+        self.resize(round(self.W * self.scale), round(self.H * self.scale))
         self.move(screen.center().x() - self.width() // 2, screen.center().y() - self.height() // 2)
         self.started = time.time()
         self.show()
         self.raise_()
-        self.timer.start(33)
+        self.timer.start(50)
         self.auto_close.start(seconds * 1000)
 
     def hideEvent(self, event):
         self.timer.stop()
         self.stats.stop()
+        self.day.stop()
+
+    def set_state(self, state):
+        self.state = state
+        self.update()
+
+    def set_source(self, source):
+        self.source = {"claude": "Claude", "ollama": "Offline AI", "instant": "Instant", "quiz": "Quiz"}.get(source, "")
+
+    def set_paused(self, paused):
+        self.paused = paused
+        self.update()
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key_Escape:
             self.hide()
 
     def mousePressEvent(self, event):
-        if self.close_rect.contains(event.position()):
+        spot = event.position() / self.scale
+        if self.close_rect.contains(spot):
             self.hide()
-        else:
-            self.drag_from = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+            return
+        for (label, sentence), rect in zip(BUTTONS, self.button_rects):
+            if rect.contains(spot):
+                if sentence:
+                    self.command.emit(sentence)
+                else:
+                    self.set_paused(not self.paused)
+                    self.listening_switched.emit(self.paused)
+                self.auto_close.start(90_000)          # still in use
+                return
+        self.drag_from = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
 
     def mouseMoveEvent(self, event):
         if self.drag_from is not None and event.buttons() & Qt.LeftButton:
@@ -88,264 +181,255 @@ class Dashboard(QWidget):
     def mouseReleaseEvent(self, event):
         self.drag_from = None
 
-    def _smooth(self, key, value):
-        old = self.shown_values.get(key, 0.0)
-        new = old + ((value or 0.0) - old) * 0.12
-        self.shown_values[key] = new
-        return new
-
     # -------------------------------------------------------------- drawing helpers
-    def _frame(self, p, rect, title=None, cut=14):
-        """A panel with cut corners, like a sci-fi HUD."""
-        x, y, w, h = rect.x(), rect.y(), rect.width(), rect.height()
-        path = QPainterPath()
-        path.moveTo(x + cut, y)
-        path.lineTo(x + w, y)
-        path.lineTo(x + w, y + h - cut)
-        path.lineTo(x + w - cut, y + h)
-        path.lineTo(x, y + h)
-        path.lineTo(x, y + cut)
-        path.closeSubpath()
-        fill = QLinearGradient(x, y, x, y + h)
-        fill.setColorAt(0, QColor(5, 22, 36, 210))
-        fill.setColorAt(1, QColor(3, 11, 20, 210))
-        p.setBrush(fill)
-        p.setPen(QPen(a(BLUE, 70), 1))
-        p.drawPath(path)
-        p.setPen(QPen(a(BLUE, 230), 2))                 # bright corner accents
-        p.drawLine(QPointF(x + cut, y), QPointF(x + cut + 34, y))
-        p.drawLine(QPointF(x + w, y + h - cut), QPointF(x + w, y + h - cut - 26))
-        if title:
-            font = QFont("Bahnschrift", 8, QFont.DemiBold)
-            font.setLetterSpacing(QFont.AbsoluteSpacing, 2.5)
-            p.setFont(font)
-            p.setPen(a(BLUE, 220))
-            p.drawText(QRectF(x + 16, y + 8, w - 32, 16), Qt.AlignLeft | Qt.AlignVCenter, title.upper())
-
-    def _text(self, p, rect, text, size=10, color=WHITE, align=Qt.AlignLeft | Qt.AlignVCenter, weight=QFont.Normal,
-              spacing=0.0):
-        font = QFont("Bahnschrift", size, weight)
+    def _font(self, size, bold=False, spacing=0.0):
+        font = QFont("Segoe UI")
+        font.setPixelSize(size)
+        font.setBold(bold)
         if spacing:
             font.setLetterSpacing(QFont.AbsoluteSpacing, spacing)
+        return font
+
+    def _text(self, p, x, y, words, size=15, color=WHITE, bold=False, centre=False, wide=0, spacing=0.0):
+        """One line; `wide` cuts long words off with "..." instead of running into the next panel."""
+        font = self._font(size, bold, spacing)
+        metrics = QFontMetricsF(font)
+        words = " ".join(str(words).split())
+        if wide:
+            words = metrics.elidedText(words, Qt.ElideRight, wide)
         p.setFont(font)
         p.setPen(color)
-        p.drawText(rect, align, text)
+        p.drawText(QPointF(x - metrics.horizontalAdvance(words) / 2 if centre else x, y), words)
 
-    def _ring(self, p, center, radius, percent, width=8, color=None):
-        color = color or level_color(percent)
-        rect = QRectF(center.x() - radius, center.y() - radius, radius * 2, radius * 2)
+    def _panel(self, p, x, y, w, h, title):
+        p.setPen(QPen(LINE, 1.2))
+        p.setBrush(PANEL)
+        p.drawRect(QRectF(x, y, w, h))
+        p.setPen(QPen(BLUE, 2))
+        p.drawLine(QPointF(x, y), QPointF(x + 46, y))
+        self._text(p, x + 16, y + 24, title, 13, BLUE, True)
+
+    def _spark(self, p, x, y, w, h, values, color, top=100.0):
+        if len(values) < 2:
+            return
+        top = max(top, max(values), 0.001)
+        points = [QPointF(x + i * w / (len(values) - 1), y + h - h * min(1.0, v / top)) for i, v in enumerate(values)]
+        p.setPen(QPen(color, 2))
         p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(a(color, 40), width, Qt.SolidLine, Qt.FlatCap))
-        p.drawArc(rect, 225 * 16, -270 * 16)
-        p.setPen(QPen(a(color, 60), width + 8, Qt.SolidLine, Qt.FlatCap))
-        p.drawArc(rect, 225 * 16, int(-270 * 16 * percent / 100))
-        p.setPen(QPen(color, width, Qt.SolidLine, Qt.FlatCap))
-        p.drawArc(rect, 225 * 16, int(-270 * 16 * percent / 100))
+        p.drawPolyline(QPolygonF(points))
 
-    def _bar(self, p, rect, percent, color=None):
-        color = color or level_color(percent)
+    def _dot(self, p, x, y, radius, color):
         p.setPen(Qt.NoPen)
-        p.setBrush(a(color, 35))
-        p.drawRect(rect)
         p.setBrush(color)
-        p.drawRect(QRectF(rect.x(), rect.y(), rect.width() * max(0, min(100, percent)) / 100, rect.height()))
-        p.setPen(QPen(QColor(0, 0, 0, 120), 1))
-        for k in range(1, 20):                            # segmented look
-            x = rect.x() + rect.width() * k / 20
-            p.drawLine(QPointF(x, rect.y()), QPointF(x, rect.bottom()))
+        p.drawEllipse(QPointF(x, y), radius, radius)
 
-    def _graph(self, p, rect, values, color, top=100.0):
-        top = max(top, max(values) if values else 1, 0.001)
-        p.setPen(QPen(a(color, 25), 1))
-        for k in range(1, 4):
-            y = rect.y() + rect.height() * k / 4
-            p.drawLine(QPointF(rect.x(), y), QPointF(rect.right(), y))
-        path = QPainterPath()
-        for k, value in enumerate(values):
-            point = QPointF(rect.x() + rect.width() * k / max(1, len(values) - 1),
-                            rect.bottom() - rect.height() * min(1.0, value / top))
-            path.moveTo(point) if k == 0 else path.lineTo(point)
-        area = QPainterPath(path)
-        area.lineTo(rect.right(), rect.bottom())
-        area.lineTo(rect.x(), rect.bottom())
-        area.closeSubpath()
-        fill = QLinearGradient(0, rect.y(), 0, rect.bottom())
-        fill.setColorAt(0, a(color, 90))
-        fill.setColorAt(1, a(color, 0))
+    # -------------------------------------------------------------- the emblem
+    def _emblem(self, p, t):
+        """The T.U.R.T.L.E. ring, in its own 1000 x 1000 space."""
+        def arc(radius, start, span, width, color):
+            p.setBrush(Qt.NoBrush)
+            p.setPen(QPen(color, width, Qt.SolidLine, Qt.FlatCap))
+            p.drawArc(QRectF(500 - radius, 500 - radius, 2 * radius, 2 * radius), int(start * 16), int(span * 16))
+
+        def glow(radius, start, span, width, color):
+            for extra, alpha in ((14, 18), (7, 40), (0, 255)):
+                arc(radius, start, span, width + extra, a(color, alpha))
+
+        def point(radius, degrees):
+            angle = math.radians(degrees)
+            return QPointF(500 + radius * math.cos(angle), 500 - radius * math.sin(angle))
+
+        busy = {"listening": 3.0, "thinking": 7.0, "speaking": 4.0}.get(self.state, 1.0)
+        halo = QRadialGradient(QPointF(500, 500), 470)
+        halo.setColorAt(0, a(CYAN, 70))
+        halo.setColorAt(0.6, a(CYAN, 28))
+        halo.setColorAt(1, a(CYAN, 0))
         p.setPen(Qt.NoPen)
-        p.setBrush(fill)
-        p.drawPath(area)
-        p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(a(color, 70), 5))
-        p.drawPath(path)
-        p.setPen(QPen(color, 1.6))
-        p.drawPath(path)
+        p.setBrush(halo)
+        p.drawEllipse(QPointF(500, 500), 470, 470)
+        turn = t * 4 * busy
+        for start, span in ((14, 118), (138, 34), (178, 126), (312, 52)):
+            glow(438, start + turn, span, 7, CYAN)
+        for start, span in ((40, 40), (205, 55)):
+            glow(455, start - turn * 0.6, span, 12, CYAN)
+        for degrees in range(0, 360, 3):                      # the fine scale
+            long = degrees % 15 == 0
+            p.setPen(QPen(a(CYAN, 200 if long else 110), 3 if long else 1.5))
+            p.drawLine(point(392, degrees), point(410 if long else 402, degrees))
+        sweep = QConicalGradient(QPointF(500, 500), 100 - turn * 2)     # thirteen plates, like a shell
+        sweep.setColorAt(0, a(CYAN, 235))
+        sweep.setColorAt(0.55, a(CYAN, 120))
+        sweep.setColorAt(1, a(CYAN, 25))
+        for i in range(13):
+            arc(348, i * 360 / 13 + 92, 360 / 13 - 2.5, 52, sweep)
+        glow(306, 205 + turn, 74, 6, AMBER)
+        for start, span in ((300, 150), (105, 80), (196, 90)):
+            glow(280, start - turn * 1.5, span, 12, CYAN)
+        arc(262, 0, 360, 2, a(CYAN, 130))
+        p.setPen(QPen(a(CYAN, 60), 1))
+        p.setBrush(QColor(4, 18, 26, 225))
+        p.drawEllipse(QPointF(500, 500), 240, 240)
+        if self._shell is None:
+            image = QImage(os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "shell.png"))
+            self._shell = QPixmap() if image.isNull() else QPixmap.fromImage(
+                image.scaledToWidth(286, Qt.SmoothTransformation))
+        if not self._shell.isNull():
+            p.drawPixmap(QPointF(500 - self._shell.width() / 2, 440 - self._shell.height() / 2), self._shell)
+        name = dotted(config.NAME)
+        self._text(p, 500, 602, name, 58 if len(name) <= 12 else 46, WHITE, True, True, spacing=4)
+        label = "NOT LISTENING" if self.paused else {"sleeping": "READY"}.get(self.state, self.state.upper())
+        self._text(p, 500, 644, label, 20, RED if self.paused else AMBER, False, True, spacing=9)
 
     # -------------------------------------------------------------- the screen
     def paintEvent(self, event):
         data, history = self.stats.snapshot()
-        t = time.time() - self.started
+        day = self.day.data
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        w, h = self.width(), self.height()
-
-        # Background: dark glass with a faint grid and a glow in the middle.
-        bg = QRadialGradient(QPointF(w / 2, h / 2), w * 0.6)
-        bg.setColorAt(0, QColor(5, 24, 40, 245))
-        bg.setColorAt(1, QColor(2, 7, 13, 248))
-        p.setPen(QPen(a(BLUE, 90), 1.2))
-        p.setBrush(bg)
-        p.drawRoundedRect(QRectF(1, 1, w - 2, h - 2), 18, 18)
-        p.setPen(QPen(a(BLUE, 12), 1))
-        for x in range(20, w, 40):
-            p.drawLine(x, 70, x, h - 20)
-        for y in range(70, h - 20, 40):
-            p.drawLine(20, y, w - 20, y)
-
-        # Header
-        self._text(p, QRectF(28, 18, 600, 30), f"{config.NAME.upper()}  //  SYSTEM MONITOR", 14, WHITE, weight=QFont.Light, spacing=5)
-        self._text(p, QRectF(30, 44, 600, 18), f"{data.get('cpu_name', '')}   •   {data.get('gpu_name', '')}",
-                   8, DIM, spacing=1)
-        now = time.localtime()
-        self._text(p, QRectF(w - 360, 16, 260, 32), time.strftime("%H:%M:%S", now), 18, WHITE,
-                   Qt.AlignRight | Qt.AlignVCenter, QFont.Light, 3)
-        self._text(p, QRectF(w - 360, 44, 260, 18), time.strftime("%A %d %B %Y", now).upper(), 8, DIM,
-                   Qt.AlignRight | Qt.AlignVCenter, spacing=2)
-        self.close_rect = QRectF(w - 70, 22, 40, 36)
-        p.setPen(QPen(a(BLUE, 120), 1))
-        p.setBrush(QColor(4, 24, 40, 180))
-        p.drawRoundedRect(self.close_rect, 6, 6)
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
+        p.scale(self.scale, self.scale)
+        p.setPen(QPen(a(BLUE, 90), 1.4))
+        p.setBrush(QColor(6, 16, 26, 248))
+        p.drawRoundedRect(QRectF(1, 1, self.W - 2, self.H - 2), 18, 18)
+        now = dt.datetime.now()
+        self._text(p, 24, 44, f"{dotted(config.NAME)}  //  DASHBOARD", 22, spacing=4)
+        self._text(p, 24, 68, f"{data.get('cpu_name', '')}   {data.get('gpu_name', '')}", 12, DIM, wide=700)
+        self._text(p, 1420, 42, f"{now:%H:%M}", 28)
+        self._text(p, 1330, 64, f"{now:%A} {now.day} {now:%B}", 13, DIM, wide=195)
+        p.setPen(QPen(WHITE, 1.8))
         c = self.close_rect.center()
-        p.setPen(QPen(WHITE, 1.6))
-        p.drawLine(QPointF(c.x() - 6, c.y() - 6), QPointF(c.x() + 6, c.y() + 6))
-        p.drawLine(QPointF(c.x() + 6, c.y() - 6), QPointF(c.x() - 6, c.y() + 6))
-        p.setPen(QPen(a(BLUE, 120), 1))
-        p.drawLine(QPointF(28, 70), QPointF(w - 28, 70))
-
-        cpu = self._smooth("cpu", data.get("cpu"))
-        gpu = self._smooth("gpu", data.get("gpu"))
-        ram = self._smooth("ram", data.get("ram"))
-        disk = self._smooth("disk", data.get("disk"))
-
-        # ---- centre: reactor gauge for the processor
-        center = QPointF(w / 2, 300)
-        glow = QRadialGradient(center, 190)
-        glow.setColorAt(0, a(level_color(cpu), 70))
-        glow.setColorAt(1, a(BLUE, 0))
-        p.setPen(Qt.NoPen)
-        p.setBrush(glow)
-        p.drawEllipse(center, 190, 190)
-        p.setBrush(Qt.NoBrush)
-        for radius, width, segments, speed, color, alpha_ in [(170, 2, 3, 12, BLUE, 160), (155, 1, 60, -4, TEAL, 90),
-                                                             (140, 6, 5, -20, BLUE, 120)]:
-            rect = QRectF(center.x() - radius, center.y() - radius, radius * 2, radius * 2)
-            span = 360 / segments
-            p.setPen(QPen(a(color, alpha_), width, Qt.SolidLine, Qt.FlatCap))
-            for s in range(segments):
-                start = t * speed + s * span
-                p.drawArc(rect, int(start * 16), int(span * (0.25 if segments > 20 else 0.6) * 16))
-        self._ring(p, center, 120, cpu, 12)
-        for k in range(54):                               # dial ticks
-            angle = math.radians(225 - 270 * k / 53)
-            r1, r2 = 104, 110 if k % 9 else 114
-            p.setPen(QPen(a(WHITE, 140 if k / 53 * 100 <= cpu else 40), 1.4))
-            p.drawLine(QPointF(center.x() + r1 * math.cos(angle), center.y() - r1 * math.sin(angle)),
-                       QPointF(center.x() + r2 * math.cos(angle), center.y() - r2 * math.sin(angle)))
-        core = QRadialGradient(center, 70)
-        core.setColorAt(0, QColor(240, 250, 255, 255))
-        core.setColorAt(0.25, a(level_color(cpu), 220))
-        core.setColorAt(1, a(BLUE, 0))
-        p.setPen(Qt.NoPen)
-        p.setBrush(core)
-        p.drawEllipse(center, 26 + 4 * math.sin(t * 3), 26 + 4 * math.sin(t * 3))
-        self._text(p, QRectF(center.x() - 100, center.y() + 34, 200, 46), f"{cpu:.0f}%", 28, WHITE,
-                   Qt.AlignCenter, QFont.Light)
-        self._text(p, QRectF(center.x() - 100, center.y() + 76, 200, 18), "PROCESSOR", 8, a(BLUE, 230),
-                   Qt.AlignCenter, spacing=4)
-        self._text(p, QRectF(center.x() - 140, center.y() - 82, 280, 18), f"{data.get('cores', '')} THREADS", 7,
-                   DIM, Qt.AlignCenter, spacing=3)
-
-        # ---- left column
-        left = QRectF(28, 88, 300, 170)
-        self._frame(p, left, "Memory")
-        self._ring(p, QPointF(left.x() + 74, left.y() + 96), 46, ram, 9)
-        self._text(p, QRectF(left.x() + 28, left.y() + 80, 92, 34), f"{ram:.0f}%", 17, WHITE, Qt.AlignCenter)
-        self._text(p, QRectF(left.x() + 140, left.y() + 60, 150, 22), f"{data.get('ram_used', 0):.1f} GB used", 11)
-        self._text(p, QRectF(left.x() + 140, left.y() + 84, 150, 20), f"of {data.get('ram_total', 0):.0f} GB", 9, DIM)
-        self._graph(p, QRectF(left.x() + 140, left.y() + 112, 140, 40), history["ram"][-45:], TEAL)
-
-        box = QRectF(28, 272, 300, 120)
-        self._frame(p, box, "Disk  C:")
-        self._text(p, QRectF(box.x() + 16, box.y() + 34, 140, 34), f"{disk:.0f}%", 22, WHITE, weight=QFont.Light)
-        self._text(p, QRectF(box.x() + 120, box.y() + 40, 170, 24),
-                   f"{data.get('disk_used', 0):.0f} / {data.get('disk_total', 0):.0f} GB", 10, DIM)
-        self._bar(p, QRectF(box.x() + 16, box.y() + 82, box.width() - 32, 12), disk)
-
-        box = QRectF(28, 406, 300, 120)
-        self._frame(p, box, "Battery")
-        battery = data.get("battery")
-        if battery is None:
-            self._text(p, QRectF(box.x() + 16, box.y() + 40, 260, 30), "No battery", 14, DIM)
-        else:
-            self._text(p, QRectF(box.x() + 16, box.y() + 34, 140, 34), f"{battery}%", 22, WHITE, weight=QFont.Light)
-            self._text(p, QRectF(box.x() + 120, box.y() + 40, 170, 24),
-                       "Plugged in" + (" • charging" if battery < 100 else "") if data.get("plugged") else "On battery",
-                       10, a(BLUE, 230) if data.get("plugged") else DIM)
-            self._bar(p, QRectF(box.x() + 16, box.y() + 82, box.width() - 32, 12), battery,
-                      HOT if battery < 20 else BLUE)
-
-        box = QRectF(28, 540, 300, 118)
-        self._frame(p, box, "Up time")
-        up = int(data.get("uptime", 0))
-        self._text(p, QRectF(box.x() + 16, box.y() + 36, 270, 40),
-                   f"{up // 86400}d {up % 86400 // 3600:02d}h {up % 3600 // 60:02d}m", 22, WHITE, weight=QFont.Light)
-        self._text(p, QRectF(box.x() + 16, box.y() + 78, 270, 20), "since the laptop was last restarted", 8, DIM)
-
-        # ---- right column
-        right = QRectF(w - 328, 88, 300, 220)
-        self._frame(p, right, "Graphics card")
-        self._ring(p, QPointF(right.x() + 74, right.y() + 100), 46, gpu, 9)
-        self._text(p, QRectF(right.x() + 28, right.y() + 84, 92, 34), f"{gpu:.0f}%", 17, WHITE, Qt.AlignCenter)
-        rows = [("Temperature", f"{data['gpu_temp']:.0f} °C" if data.get("gpu_temp") else "–"),
-                ("Power", f"{data['gpu_power']:.0f} W" if data.get("gpu_power") else "–"),
-                ("Video memory", f"{data.get('vram_used', 0):.1f} / {data.get('vram_total', 0):.0f} GB")]
-        for k, (label, value) in enumerate(rows):
-            y = right.y() + 46 + k * 34
-            self._text(p, QRectF(right.x() + 140, y, 150, 14), label.upper(), 7, DIM, spacing=1.5)
-            self._text(p, QRectF(right.x() + 140, y + 13, 150, 20), value, 11)
-        vram = 100 * data.get("vram_used", 0) / data["vram_total"] if data.get("vram_total") else 0
-        self._bar(p, QRectF(right.x() + 16, right.y() + 176, right.width() - 32, 10), vram, TEAL)
-        self._text(p, QRectF(right.x() + 16, right.y() + 192, 260, 16), "VIDEO MEMORY", 7, DIM, spacing=1.5)
-
-        box = QRectF(w - 328, 322, 300, 160)
-        self._frame(p, box, "Network")
-        self._text(p, QRectF(box.x() + 16, box.y() + 32, 135, 20), f"↓ {data.get('down', 0):.2f} Mb/s", 11, BLUE)
-        self._text(p, QRectF(box.x() + 150, box.y() + 32, 135, 20), f"↑ {data.get('up', 0):.2f} Mb/s", 11, TEAL)
-        top = max(1.0, max(history["down"] + history["up"]))
-        self._graph(p, QRectF(box.x() + 16, box.y() + 62, box.width() - 32, 80), history["down"][-60:], BLUE, top)
-        self._graph(p, QRectF(box.x() + 16, box.y() + 62, box.width() - 32, 80), history["up"][-60:], TEAL, top)
-
-        box = QRectF(w - 328, 496, 300, 162)
-        self._frame(p, box, "Top apps (memory)")
-        apps = data.get("top") or []
-        biggest = max([gb for _, gb in apps] or [1])
-        for k, (name, gb) in enumerate(apps[:5]):
-            y = box.y() + 34 + k * 25
-            self._text(p, QRectF(box.x() + 16, y, 120, 18), name[:16], 9)
-            self._bar(p, QRectF(box.x() + 136, y + 5, 92, 8), 100 * gb / biggest, TEAL)
-            self._text(p, QRectF(box.x() + 232, y, 54, 18), f"{gb:.1f} GB", 8, DIM, Qt.AlignRight | Qt.AlignVCenter)
-
-        # ---- bottom middle: history graphs
-        box = QRectF(342, 496, w - 684, 162)
-        self._frame(p, box, "Last 90 seconds")
-        graph = QRectF(box.x() + 16, box.y() + 34, box.width() - 32, 110)
-        self._graph(p, graph, history["cpu"], BLUE)
-        self._graph(p, graph, history["gpu"], TEAL)
-        self._text(p, QRectF(box.right() - 216, box.y() + 8, 100, 16), "■ PROCESSOR", 7, BLUE,
-                   Qt.AlignRight | Qt.AlignVCenter, spacing=1)
-        self._text(p, QRectF(box.right() - 116, box.y() + 8, 100, 16), "■ GRAPHICS", 7, TEAL,
-                   Qt.AlignRight | Qt.AlignVCenter, spacing=1)
+        p.drawLine(QPointF(c.x() - 7, c.y() - 7), QPointF(c.x() + 7, c.y() + 7))
+        p.drawLine(QPointF(c.x() + 7, c.y() - 7), QPointF(c.x() - 7, c.y() + 7))
+        self._laptop(p, data, history)
+        self._middle(p, day, time.time() - self.started, now)
+        self._your_day(p, data, day)
         p.end()
+
+    def _laptop(self, p, data, history):
+        self._text(p, 24, 100, "LAPTOP", 13, DIM, True)
+        battery = data.get("battery")
+        low = battery is not None and not data.get("plugged") and battery <= 20
+        temperature = data.get("gpu_temp")
+        rows = (
+            ("PROCESSOR", f"{data.get('cpu', 0):.0f}%", "", history["cpu"], GREEN, 100),
+            ("MEMORY", f"{data.get('ram', 0):.0f}%", f"{data.get('ram_used', 0):.1f} of {data.get('ram_total', 0):.0f} GB",
+             history["ram"], GREEN, 100),
+            ("GRAPHICS", f"{data.get('gpu', 0):.0f}%" if "gpu_name" in data else "–",
+             f"{temperature:.0f} °C" if temperature else "", history["gpu"], GREEN, 100),
+            ("BATTERY", "–" if battery is None else f"{battery}%",
+             "" if battery is None else "plugged in" if data.get("plugged") else "on battery", [],
+             RED if low else GREEN, 100),
+            ("DISK", f"{data.get('disk', 0):.0f}%", f"{data.get('disk_used', 0):.0f} of {data.get('disk_total', 0):.0f} GB",
+             [], GREEN, 100),
+            ("NETWORK", f"{data.get('down', 0):.1f}", f"Mb/s down, {data.get('up', 0):.1f} up", history["down"], BLUE, 1))
+        for i, (name, value, note, trend, color, top) in enumerate(rows):
+            y = 112 + i * 92
+            self._panel(p, 20, y, 360, 84, name)
+            self._text(p, 36, y + 62, value, 30, RED if color == RED else WHITE)
+            self._text(p, 36, y + 78, note, 11, DIM, wide=150)
+            self._spark(p, 196, y + 22, 168, 48, trend[-60:], color, top)
+        percent = {"BATTERY": battery or 0, "DISK": data.get("disk", 0)}
+        for i, name in ((3, "BATTERY"), (4, "DISK")):
+            y = 112 + i * 92 + 42
+            p.fillRect(QRectF(196, y, 168, 12), a(BLUE, 40))
+            p.fillRect(QRectF(196, y, 168 * min(100, percent[name]) / 100, 12), RED if name == "BATTERY" and low else BLUE)
+        self._panel(p, 20, 668, 360, 232, "TOP APPS  (MEMORY)")
+        apps = data.get("top") or []
+        biggest = max([gb for _, gb in apps] or [1]) or 1
+        for i, (name, gb) in enumerate(apps[:5]):
+            y = 726 + i * 36
+            self._text(p, 36, y, name, 15, wide=126)
+            p.fillRect(QRectF(170, y - 10, 135 * gb / biggest, 10), GREEN)
+            self._text(p, 316, y, f"{gb:.1f} GB", 13, DIM)
+
+    def _middle(self, p, day, t, now):
+        p.save()
+        p.translate(800 - 300, 360 - 300)
+        p.scale(0.6, 0.6)
+        self._emblem(p, t)
+        p.restore()
+        answered = f"Last answer: {self.source}" if self.source else "Say \"Hey " + config.NAME + "\""
+        internet = "" if "online" not in day else "   ·   Internet on" if day["online"] else "   ·   Offline"
+        self._text(p, 800, 670, answered + internet, 14, DIM, centre=True)
+
+        self._panel(p, 400, 690, 800, 122, "TIMELINE  -  TODAY")
+        p.setPen(QPen(LINE, 3))
+        p.drawLine(430, 764, 1170, 764)
+        place = lambda hour: 430 + (max(6.0, min(24.0, hour)) - 6) / 18 * 740
+        for hour in range(6, 25, 2):
+            self._text(p, place(hour), 800, f"{hour:02d}", 12, DIM, centre=True)
+        line = day.get("line") or []
+        for i, (clock, words) in enumerate(line[:8]):
+            x = place(int(clock[:2]) + int(clock[3:5]) / 60)
+            self._dot(p, x, 764, 7, BLUE)
+            self._text(p, x, 752 if i % 2 == 0 else 734, f"{clock} {words}", 12, WHITE, centre=True, wide=130)
+        if "line" in day and not line:
+            self._text(p, 800, 746, "Nothing planned today", 14, DIM, centre=True)
+        x = place(now.hour + now.minute / 60)
+        p.setPen(QPen(AMBER, 2))
+        p.drawLine(QPointF(x, 752), QPointF(x, 778))
+
+        for (label, sentence), rect in zip(BUTTONS, self.button_rects):
+            on = sentence is None and self.paused
+            p.setPen(QPen(RED if on else BLUE, 1.2))
+            p.setBrush(QColor(16, 39, 61))
+            p.drawRoundedRect(rect, 6, 6)
+            self._text(p, rect.center().x(), rect.center().y() + 5, "Listen again" if on else label, 14,
+                       WHITE, centre=True)
+
+    def _your_day(self, p, data, day):
+        self._text(p, 1220, 100, "YOUR DAY", 13, DIM, True)
+        warnings = []
+        if data.get("battery") is not None and not data.get("plugged") and data["battery"] <= 20:
+            warnings.append(f"Battery low: {data['battery']}%, plug in")
+        if data.get("disk", 0) >= 90:
+            warnings.append(f"Disk almost full: {data['disk']:.0f}%")
+        if data.get("ram", 0) >= 90:
+            warnings.append(f"Memory almost full: {data['ram']:.0f}%")
+        if (data.get("gpu_temp") or 0) >= 85:
+            warnings.append(f"Graphics card hot: {data['gpu_temp']:.0f} °C")
+        if day.get("online") is False:
+            warnings.append("No internet: using the offline AI")
+        self._panel(p, 1220, 112, 360, 120, "WARNINGS")
+        for i, words in enumerate(warnings[:3] or ["All good"]):
+            self._dot(p, 1242, 158 + i * 26, 6, RED if warnings else GREEN)
+            self._text(p, 1258, 163 + i * 26, words, 15, RED if warnings else WHITE, wide=306)
+
+        tasks = day.get("todo") or []
+        self._panel(p, 1220, 244, 360, 190, "TO DO")
+        for i, words in enumerate(tasks[:4]):
+            y = 298 + i * 32
+            p.setPen(QPen(BLUE, 1.5))
+            p.setBrush(Qt.NoBrush)
+            p.drawRect(QRectF(1238, y - 13, 14, 14))
+            self._text(p, 1264, y, words, 15, wide=300)
+        if len(tasks) > 4:
+            self._text(p, 1238, 424, f"and {len(tasks) - 4} more", 12, DIM)
+        if "todo" in day and not tasks:
+            self._text(p, 1238, 298, "Nothing to do", 15, DIM)
+
+        self._panel(p, 1220, 446, 360, 140, "WEATHER")
+        words = day.get("weather") if day.get("weather") is not None else ""
+        if "weather" in day and not words:
+            words = "Say \"my city is\" and the name to see the weather here."
+        p.setFont(self._font(15))
+        p.setPen(WHITE)
+        p.drawText(QRectF(1236, 482, 328, 96), Qt.TextWordWrap, words)
+
+        week = day.get("week") or []
+        total = sum(minutes for _, minutes in week)
+        self._panel(p, 1220, 598, 360, 176, "FOCUS THIS WEEK")
+        self._text(p, 1236, 656, f"{total // 60} h {total % 60:02d} min", 26)
+        for i, (name, minutes) in enumerate(week):
+            x = 1254 + i * 49
+            self._dot(p, x, 708, 4 + min(18, minutes / 8), BLUE if minutes else LINE)
+            self._text(p, x, 756, name, 12, DIM, centre=True)
+
+        self._panel(p, 1220, 786, 360, 114, "TURTLE TODAY")
+        talks = day.get("talks", 0)
+        self._text(p, 1236, 850, f"{talks} request{'' if talks == 1 else 's'}", 24)
+        if day.get("last"):
+            self._text(p, 1236, 882, f"Last heard: \"{day['last']}\"", 13, DIM, wide=328)
 
 
 if __name__ == "__main__":

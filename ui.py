@@ -421,10 +421,10 @@ class OrbWindow(QWidget):
         self._panel(p, QRectF(28, h - 176, PANEL, 148))      # the menu
 
     def _draw_name(self, p, cx, y):
-        font = face(25, 9, QFont.DemiBold)
+        font = face(25, 4, QFont.DemiBold)
         path = QPainterPath()
-        name = config.NAME.upper()
-        width = QFontMetricsF(font).horizontalAdvance(name) - 9
+        name = ".".join(config.NAME.upper()) + "."
+        width = QFontMetricsF(font).horizontalAdvance(name) - 4
         path.addText(QPointF(cx - width / 2, y + 12), font, name)
         path.setFillRule(Qt.WindingFill)         # this font's letters are made of overlapping strokes
         path = path.simplified()
@@ -460,7 +460,7 @@ class OrbWindow(QWidget):
     def _draw_states(self, p):
         """Left panel: the voice, and what it is doing right now."""
         self._panel(p, QRectF(0, 0, PANEL, 306))
-        self._text(p, QRectF(18, 14, PANEL - 30, 24), f"{config.NAME.upper()} AI ASSISTANT", 11, TEXT, spacing=0.6)
+        self._text(p, QRectF(18, 14, PANEL - 30, 24), f"{'.'.join(config.NAME.upper())}. AI ASSISTANT", 10, TEXT, spacing=0.6)
         p.setPen(QPen(alpha(BLUE, 120), 1))
         p.drawLine(18, 44, PANEL - 18, 44)
         p.drawLine(18, 122, PANEL - 18, 122)
@@ -650,7 +650,7 @@ class OrbWindow(QWidget):
         p.setPen(Qt.NoPen)
         p.setBrush(alpha(self.accent, 180 + 75 * math.sin(t * 4)))
         p.drawEllipse(QPointF(x0 + 4, 27), 4, 4)
-        self._text(p, QRectF(x0 + 16, 17, 300, 20), f"{config.NAME.upper()}  •  {STATUS_TEXT[self.state].upper()}", 8.5,
+        self._text(p, QRectF(x0 + 16, 17, 300, 20), f"{'.'.join(config.NAME.upper())}.  •  {STATUS_TEXT[self.state].upper()}", 8.5,
                    self.accent, spacing=1.6)
         box = QRectF(w - 48, 14, 28, 26)
         self.buttons["close"] = box

@@ -17,6 +17,7 @@ next number and the date.
 - Natural voices (Kokoro); the British butler is the new default
 - Notes, sums, focus timer and jokes
 - Pomodoro method: focus and break rounds
+- New dashboard: your laptop, the T.U.R.T.L.E. emblem and your day, with mode buttons
 - Mascot: sleeps inside its shell, waves, swims, stretches, celebrates
 - MIT license, contributing guide, version history and project to-do list
 

@@ -680,6 +680,10 @@ def run_gui():
     bridge.status.connect(tray.set_status)
     bridge.notify.connect(lambda title, text: tray.showMessage(title, text, QSystemTrayIcon.Information, 8000))
 
+    bridge.state.connect(board.set_state)
+    bridge.source.connect(board.set_source)
+    board.day.next_reminders = lambda: assistant.reminders.items if assistant.reminders else []
+    board.command.connect(assistant.commands.put)           # its buttons work like the mascot's menu
     bridge.dashboard.connect(lambda show: board.open() if show else board.hide())
     tools.UI_HOOKS["dashboard"] = bridge.dashboard.emit     # lets "show my laptop usage" open it
     bridge.widget.connect(lambda kind, show: widget_manager.create(kind) if show else widget_manager.close(kind))
@@ -696,6 +700,8 @@ def run_gui():
     tray.talk_requested.connect(assistant.wake_event.set)
     tray.teach_requested.connect(assistant.teach_event.set)
     tray.pause_toggled.connect(lambda paused: setattr(assistant, "paused", paused))
+    tray.pause_toggled.connect(board.set_paused)
+    board.listening_switched.connect(tray.pause_action.setChecked)
     tray.startup_toggled.connect(toggle_startup)
     tray.settings_requested.connect(settings_window.open)
     tools.UI_HOOKS["settings"] = bridge.settings.emit        # "open your settings"

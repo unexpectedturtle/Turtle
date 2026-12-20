@@ -125,6 +125,17 @@ def _back_up(db):
         copy.close()
 
 
+def today() -> tuple:
+    """(how many things you asked today, the last one) for the dashboard."""
+    start = dt.datetime.combine(dt.date.today(), dt.time()).timestamp()
+
+    def job(db):
+        count = db.execute("select count(*) from talks where at >= ?", (start,)).fetchone()[0]
+        row = db.execute("select said from talks where at >= ? order by at desc limit 1", (start,)).fetchone()
+        return count, row[0] if row else ""
+    return _use(job, (0, ""))
+
+
 # ------------------------------------------------------------------ saving and forgetting
 def keep(said: str, answer: str, kind="", at=None):
     if not config.KEEP_TALKS or not said.strip():
