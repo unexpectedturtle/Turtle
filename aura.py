@@ -23,8 +23,6 @@ ASUS_VID = 0x0B05
 PIDS = {0x1A30, 0x1854, 0x1869, 0x1866, 0x19B6, 0x1822, 0x1ABE, 0x1B2C, 0x1B6E, 0x1C7A, 0x4B42}
 INPUT_ID, AURA_ID = 0x5A, 0x5D
 
-# Newer keyboards ignore colours until they get this greeting (the same one G-Helper sends).
-HELLO = [[AURA_ID, 0xB9], [AURA_ID, *b"ASUS Tech.Inc."], [AURA_ID, 0x05, 0x20, 0x31, 0x00, 0x20]]
 EFFECTS = {"static": 0, "breathing": 1, "colour cycle": 2, "rainbow": 3, "strobe": 10}
 SPEEDS = {"slow": 0xE1, "normal": 0xEB, "fast": 0xF5}
 
@@ -79,6 +77,7 @@ _hid.HidD_GetAttributes.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
 _hid.HidD_GetPreparsedData.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
 _hid.HidD_FreePreparsedData.argtypes = [ctypes.c_void_p]
 _hid.HidD_SetFeature.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wintypes.ULONG]
+_hid.HidD_GetFeature.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wintypes.ULONG]
 _hid.HidD_GetHidGuid.argtypes = [ctypes.c_void_p]
 _hid.HidP_GetCaps.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
 _INVALID = ctypes.c_void_p(-1).value
@@ -190,13 +189,38 @@ def _aura(mode, colour, colour2=(0, 0, 0), speed="normal"):
     message[8] = 0x00
     message[9] = 0x01 if mode == EFFECTS["breathing"] else 0x00
     message[10:13] = bytes(colour2)
-    return _send(AURA_ID, HELLO + [message, [AURA_ID, 0xB5, 0, 0, 0], [AURA_ID, 0xB4]])
+    return _send(AURA_ID, [message, [AURA_ID, 0xB5, 0, 0, 0], [AURA_ID, 0xB4]])
+
+
+def _lamp_colour(colour) -> bool:
+    """Newer keyboards (ROG Strix G16 2025) take colours only through the standard USB lighting
+    interface (HID LampArray): take control from the keyboard's own effect, then paint every lamp."""
+    for path, _pid, page, length in interfaces():
+        handle = _open(path) if page == 0x59 else None
+        if handle is None:
+            continue
+        try:
+            def report(*data):
+                payload = bytearray(length)
+                payload[:len(data)] = bytes(data)
+                return (ctypes.c_ubyte * length).from_buffer(payload)
+
+            about = report(1)                                       # 1 = "how many lamps do you have?"
+            if not _hid.HidD_GetFeature(handle, about, length):
+                continue
+            last = (about[1] | about[2] << 8) - 1
+            if (last >= 0 and _hid.HidD_SetFeature(handle, report(6, 0), length)            # 6, 0 = we decide
+                    and _hid.HidD_SetFeature(handle, report(5, 1, 0, 0, last & 255, last >> 8, *colour, 255), length)):
+                return True
+        finally:
+            _kernel.CloseHandle(handle)
+    return False
 
 
 def set_colour(colour) -> bool:
     """One solid colour for the whole keyboard. `colour` is (red, green, blue), each 0-255."""
     r, g, b = (max(0, min(255, int(x))) for x in colour)
-    return _aura(EFFECTS["static"], (r, g, b))
+    return _lamp_colour((r, g, b)) or _aura(EFFECTS["static"], (r, g, b))
 
 
 def set_effect(name: str, colour=(0, 230, 160), speed="normal") -> bool:

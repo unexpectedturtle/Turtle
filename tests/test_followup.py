@@ -68,4 +68,24 @@ for said in ("nope", "No, nothing.", "cool"):
 assert done == [], done
 brain.Brain(tools.Reminders()).handle("it is too dark in here")
 assert done and done[0]["do"] == "brightness_change", done
+# Keyboard colour on lamp-array keyboards: the exact messages, with no real keyboard touched.
+import aura  # noqa: E402
+sent = []
+
+
+class FakeHid:
+    def HidD_GetFeature(self, handle, data, length):
+        data[1] = 8                                   # "I have 8 lamps"
+        return 1
+
+    def HidD_SetFeature(self, handle, data, length):
+        sent.append(list(data)[:10])
+        return 1
+
+
+aura._hid, aura._open = FakeHid(), lambda path: 1
+aura._kernel = type("K", (), {"CloseHandle": lambda self, handle: 1})()
+aura.interfaces = lambda: [("kb", 0x19B6, 0x59, 51)]
+assert aura.set_colour((0, 0, 255))
+assert sent == [[6, 0, 0, 0, 0, 0, 0, 0, 0, 0], [5, 1, 0, 0, 7, 0, 0, 0, 255, 255]], sent
 print("All follow-up tests passed.")

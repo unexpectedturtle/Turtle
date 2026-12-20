@@ -44,7 +44,7 @@ Claude Code.
 - **Music**: *"play music"* (carries on in Spotify), *"play Believer by Imagine Dragons"* (Spotify), *"play lofi on YouTube"*, *"next song"*, *"pause the music"*, *"louder"*. Songs are found with a free web search, with no Spotify key.
 - **Laptop**: *"show me my laptop usage"* (live dashboard), *"volume 40"*, *"brightness 70"*, *"turbo mode"* (ASUS ROG).
 - **Desktop widgets**: *"make me a Claude widget"* (mini chat), *"Notion widget"* (page shortcuts), *"clock widget"*, *"system widget"*, *"music widget"*. *"Close all widgets"* removes them.
-- **Keyboard lights** (ASUS ROG, experimental): the commands exist, but they don't yet change the lights on every laptop (not on the ROG Strix G16 G614FM).
+- **Keyboard lights** (ASUS ROG, experimental): colours work on the ROG Strix G16 G614FM; effects and other models aren't confirmed.
 - **Dictation**: click where you want the words, then *"type see you at five"*. It never presses Enter and won't type into a terminal.
 - **Voice**: *"talk slower"*, *"talk louder"*, *"use Emma's voice"*, *"use Jarvis voice"*. Natural voices: butler, George, Fable, Emma, Michael, Fenrir, Heart, Bella.
 - **To-do list**: *"add milk to my list"*, *"what's on my list"*, *"I finished the homework"*, *"make me a to-do widget"*.
@@ -85,7 +85,7 @@ Claude Code.
 | **Microphone and speakers** | the laptop's own are fine |
 | **Disk space** | about 10 GB, most of it for the offline AI |
 | **Memory** | 16 GB recommended. The offline AI is much faster with a graphics card with 8 GB; without one, choose a smaller model such as `llama3.2:3b` in Settings |
-| **Laptop modes and keyboard lights** | the ASUS fan profile and keyboard lights need an ASUS ROG laptop, and the lights are experimental. Modes also change Windows' power mode, which should work on any brand (not tested) |
+| **Laptop modes and keyboard lights** | the ASUS fan profile and keyboard lights need an ASUS ROG laptop, and the lights are experimental (colours work on the G614FM; effects are untested). Modes also change Windows' power mode, which should work on any brand (not tested) |
 | **Claude subscription** | optional: without it, the offline AI answers |
 
 ## Install
