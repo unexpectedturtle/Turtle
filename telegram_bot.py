@@ -1,0 +1,207 @@
+"""
+telegram_bot.py - write to Turtle from your phone, and get the answer on Telegram.
+
+  * You make the bot with Telegram's @BotFather and type its token into Turtle's own window.
+    Windows keeps the token (Credential Manager): it is never in a file, the code or the log.
+  * A one-time code links YOUR account. Everyone else is ignored.
+  * From far away only safe jobs work: questions, to-do list, calendar, reminders, notes,
+    the weather and how the laptop is doing. Nothing opens, types, reads the screen or changes settings.
+  * Every message is written in data/telegram_log.txt. "Stop the Telegram bot" switches it off.
+
+Say "set up the Telegram bot" on the laptop. The laptop must be on, awake and online.
+"""
+
+import ctypes
+import datetime as dt
+import logging
+import re
+import secrets
+import threading
+import time
+from ctypes import wintypes
+
+import requests
+
+import brain
+import config
+import store
+import tools
+
+log = logging.getLogger("turtle.telegram")
+
+API = "https://api.telegram.org"
+TOKEN = re.compile(r"\d{5,15}:[A-Za-z0-9_-]{30,60}")
+TARGET = "Turtle/TelegramBot"            # the name in Windows' Credential Manager
+OLD = 10 * 60                            # seconds: a message older than this is not carried out
+CODE_LIFE, CODE_TRIES = 10 * 60, 5
+NOT_FROM_HERE = "I can't do that from Telegram."
+# Forgetting and renaming happen while a sentence is being read, so they are stopped before that.
+MEMORY = re.compile(r"\b(forget|call me|my name is|my name's|i am called|i'm called|remember|delete (?:my|your) memory)\b", re.I)
+
+
+# ------------------------------------------------------------------ the token, kept by Windows
+class _Credential(ctypes.Structure):
+    _fields_ = [("Flags", wintypes.DWORD), ("Type", wintypes.DWORD), ("TargetName", wintypes.LPWSTR),
+                ("Comment", wintypes.LPWSTR), ("LastWritten", wintypes.FILETIME), ("CredentialBlobSize", wintypes.DWORD),
+                ("CredentialBlob", ctypes.POINTER(ctypes.c_char)), ("Persist", wintypes.DWORD),
+                ("AttributeCount", wintypes.DWORD), ("Attributes", ctypes.c_void_p), ("TargetAlias", wintypes.LPWSTR),
+                ("UserName", wintypes.LPWSTR)]
+
+
+def save_token(token: str) -> bool:
+    blob = token.encode("utf-16-le")
+    buffer = ctypes.create_string_buffer(blob, len(blob))
+    credential = _Credential(Type=1, TargetName=TARGET, CredentialBlobSize=len(blob), Persist=2, UserName="bot",
+                             CredentialBlob=ctypes.cast(buffer, ctypes.POINTER(ctypes.c_char)))
+    return bool(ctypes.windll.advapi32.CredWriteW(ctypes.byref(credential), 0))
+
+
+def load_token() -> str:
+    found = ctypes.POINTER(_Credential)()
+    if not ctypes.windll.advapi32.CredReadW(TARGET, 1, 0, ctypes.byref(found)):
+        return ""
+    try:
+        return ctypes.string_at(found.contents.CredentialBlob, found.contents.CredentialBlobSize).decode("utf-16-le")
+    finally:
+        ctypes.windll.advapi32.CredFree(found)
+
+
+def delete_token():
+    ctypes.windll.advapi32.CredDeleteW(TARGET, 1, 0)
+
+
+def scrub(text) -> str:
+    """The token is part of every address, so error messages must be cleaned before anyone reads them."""
+    return TOKEN.sub("<token>", str(text))
+
+
+# ------------------------------------------------------------------ settings on disk (no secrets)
+def settings() -> dict:
+    return store.read_json(config.DATA_DIR / "telegram.json", dict)
+
+
+def change(**values):
+    store.write_json(config.DATA_DIR / "telegram.json", {**settings(), **values})
+
+
+def write_log(line: str):
+    with open(config.DATA_DIR / "telegram_log.txt", "a", encoding="utf-8") as file:
+        file.write(f"{dt.datetime.now().isoformat(timespec='seconds')}  {scrub(' '.join(line.split()))[:600]}\n")
+
+
+# ------------------------------------------------------------------ the bot
+class Bot:
+    def __init__(self, reminders, notify=lambda title, words: None):
+        self.reminders = reminders
+        self.notify = notify
+        self.turtle = brain.Brain(reminders)
+        self.turtle.remote = True            # its own brain: nothing is shared with what you say at the laptop
+        self._stop = None
+        self.code = None                     # (the code, when it was made, tries left)
+
+    # -------------------------------------------------------- on and off
+    def start(self) -> bool:
+        self.stop()
+        token = load_token()
+        if not token:
+            return False
+        change(enabled=True)
+        stop = self._stop = threading.Event()
+        threading.Thread(target=self._loop, args=(token, stop), daemon=True, name="telegram").start()
+        return True
+
+    def stop(self, for_good=False):
+        if for_good:
+            change(enabled=False)
+        if self._stop:
+            self._stop.set()
+            self._stop = None
+
+    def new_code(self) -> str:
+        """A new owner: the old one is forgotten until this code arrives."""
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        self.code = (code, time.time(), CODE_TRIES)
+        change(owner=None)
+        return code
+
+    def call(self, token, method, **values):
+        answer = requests.post(f"{API}/bot{token}/{method}", json=values, timeout=values.get("timeout", 0) + 15)
+        data = answer.json()
+        if not data.get("ok"):
+            raise RuntimeError(f"{data.get('error_code', answer.status_code)} {data.get('description', '')}")
+        return data["result"]
+
+    def send(self, token, chat, words):
+        for start in range(0, len(words), 4000):             # Telegram takes at most 4096 letters at once
+            self.call(token, "sendMessage", chat_id=chat, text=words[start:start + 4000])
+
+    def _loop(self, token, stop):
+        offset, wait = 0, 2
+        while not stop.is_set():
+            try:
+                updates = self.call(token, "getUpdates", offset=offset, timeout=25, allowed_updates=["message"])
+                wait = 2
+                for update in updates:
+                    offset = update["update_id"] + 1
+                    if stop.is_set():
+                        break
+                    self.handle(token, update.get("message") or {})
+                if stop.is_set() and offset:                 # tell Telegram these are done
+                    self.call(token, "getUpdates", offset=offset, timeout=0)
+            except Exception as error:                       # offline, Telegram trouble: try again later
+                words = scrub(error)
+                if words.startswith(("401", "404")):
+                    log.warning("Telegram refused the token")
+                    self.notify("Telegram bot", "Telegram refused the token. Say \"set up the Telegram bot\".")
+                    return
+                log.warning("Telegram: %s", words[:200])     # 409 means another Turtle is already running
+                stop.wait(wait)
+                wait = min(60, wait * 2)
+
+    # -------------------------------------------------------- one message
+    def handle(self, token, message: dict):
+        sender, chat = message.get("from") or {}, message.get("chat") or {}
+        text = (message.get("text") or "").strip()[:500]
+        if chat.get("type") != "private" or not text or sender.get("is_bot"):
+            return
+        who, owner = sender.get("id"), settings().get("owner")
+        if owner is None:
+            return self._link(token, who, chat.get("id"), text)
+        if who != owner:
+            write_log(f"ignored a message from someone else (id {who})")
+            return
+        if time.time() - message.get("date", 0) > OLD:
+            write_log(f"too old, not done: {text}")
+            return self.send(token, chat["id"], "I was offline when you sent that. Please send it again.")
+        write_log(f"you: {text}")
+        reply = self.answer(text)
+        write_log(f"turtle: {reply}")
+        self.send(token, chat["id"], reply)
+
+    def _link(self, token, who, chat, text):
+        if not self.code or time.time() - self.code[1] > CODE_LIFE:
+            return
+        code, made, tries = self.code
+        if secrets.compare_digest(text.removeprefix("/start").strip().encode(), code.encode()):
+            self.code = None
+            change(owner=who)
+            write_log(f"linked to your account (id {who})")
+            self.notify("Telegram bot", "Your phone is linked.")
+            self.send(token, chat, "Linked. Ask me anything, or tell me to add a task or a reminder.")
+        elif text != "/start":                               # the Start button is not a guess
+            self.code = (code, made, tries - 1) if tries > 1 else None
+            write_log(f"wrong link code from id {who}")
+
+    def answer(self, text: str) -> str:
+        if re.fullmatch(r"(?:please )?(?:stop|turn off|switch off)(?: the)? telegram(?: bot)?[.!]?", text, re.I):
+            self.stop(for_good=True)
+            return "The Telegram bot is off. Turn it on again at the laptop."
+        if text == "/start":
+            return "Hello! Ask me anything, or tell me to add a task or a reminder."
+        if MEMORY.search(text) and not re.search(r"\bremind", text, re.I):
+            return "Changing what I remember only works at the laptop."
+        try:
+            return self.turtle.handle(text)[0] or "Done."
+        except Exception as error:
+            log.error("Telegram request failed: %s", scrub(error))
+            return "Sorry, that didn't work."

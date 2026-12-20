@@ -400,7 +400,7 @@ def fix_misheard(text: str) -> str:
 CALLED = f"(?:turtle|{config.NAME.lower()})"       # it always answers to Turtle too
 
 
-def quick_reply(text: str):
+def quick_reply(text: str, remote=False):
     """
     Answer the simplest requests instantly, without asking the AI (saves a few seconds).
     Returns (spoken_reply, actions) or None if the brain should handle it.
@@ -417,6 +417,10 @@ def quick_reply(text: str):
     import screen
     import study
     import webcheck
+    if re.fullmatch(r"(?:please )?(?:set ?up|start|turn on|connect|open)(?: the| my)? telegram(?: bot)?", t):
+        return "", [{"type": "telegram", "do": "setup" if re.search(r"\bset ?up\b", t) else "start"}]
+    if re.fullmatch(r"(?:please )?(?:stop|turn off|switch off|disconnect)(?: the| my)? telegram(?: bot)?", t):
+        return "", [{"type": "telegram", "do": "stop"}]
     job = webcheck.parse(t) or pcsec.parse(t)
     if job:
         return "", [job]
@@ -427,7 +431,7 @@ def quick_reply(text: str):
     daily = parse_daily(t)
     if daily:
         return "", [daily]
-    remembered = memory_reply(t)
+    remembered = None if remote else memory_reply(t)       # it changes things while reading them
     if remembered is not None:
         return remembered
     if re.fullmatch(r"(who|what) are you|introduce yourself|what('s| is) your name", t):
@@ -1204,6 +1208,10 @@ def run_actions(actions, reminders: Reminders):
                 replace = True
             elif kind == "clear_reminders":
                 notes.append(reminders.clear())
+            elif kind == "telegram":
+                hook = UI_HOOKS.get("telegram")
+                notes.append(hook(str(action.get("do"))) if hook else "The Telegram bot only works with my window open.")
+                replace = True
             elif kind == "sleep":
                 sleep = True
         except Exception as error:

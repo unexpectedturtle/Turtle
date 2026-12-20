@@ -1,0 +1,162 @@
+"""The Telegram bot, against a pretend Telegram: who may talk to it, and what it may do."""
+
+import isolate  # noqa: F401  (keeps your real data safe; must come first)
+
+import logging
+import os
+import sys
+import time
+
+import requests
+
+import brain
+import config
+import memory
+import pc
+import telegram_bot
+import todo
+import tools
+
+telegram_bot.TARGET = "Turtle/TelegramBot-test"          # never your real token
+TOKEN = "123456789:" + "A" * 35                          # made up
+sent, updates = [], []
+
+
+class Answer:
+    status_code = 200
+
+    def __init__(self, data):
+        self.data = data
+
+    def json(self):
+        return self.data
+
+
+def fake_post(url, json, timeout):
+    assert url.startswith(f"https://api.telegram.org/bot{TOKEN}/")
+    if url.endswith("/sendMessage"):
+        sent.append((json["chat_id"], json["text"]))
+        return Answer({"ok": True, "result": {}})
+    time.sleep(0.05)
+    out = [u for u in updates if u["update_id"] >= json["offset"]]
+    return Answer({"ok": True, "result": out})
+
+
+telegram_bot.requests.post = fake_post
+brain.internet_available = lambda timeout=1.5: False
+ai = {"say": "Opening Notion.", "actions": [{"type": "open_app", "name": "notion"}]}
+brain.Brain.ask = lambda self, prompt, system=None: (setattr(self, "last_source", "claude"), dict(ai))[1]
+brain.laptop_status = lambda: "Processor at 3 percent."
+
+# ---------------------------------------------------------------- the token
+try:
+    assert telegram_bot.save_token(TOKEN) and telegram_bot.load_token() == TOKEN
+    assert telegram_bot.scrub(f"for url: https://api.telegram.org/bot{TOKEN}/getMe") == \
+        "for url: https://api.telegram.org/bot<token>/getMe"
+
+    bot = telegram_bot.Bot(tools.Reminders())
+    opened = []
+    for hook in ("dashboard", "widget", "report", "settings", "trick", "mascot", "telegram", "name"):
+        tools.UI_HOOKS[hook] = lambda *a, hook=hook: opened.append(hook) or ""
+
+    def message(text, who=1, kind="private", age=0):
+        before = len(sent)
+        bot.handle(TOKEN, {"from": {"id": who}, "chat": {"id": who, "type": kind}, "text": text, "date": time.time() - age})
+        return sent[-1][1] if len(sent) > before else None
+
+    # ------------------------------------------------------------ linking
+    assert message("hello") is None and message("000000") is None            # no code made yet: silence
+    code = bot.new_code()
+    wrong = "111111" if code != "111111" else "222222"
+    assert message(wrong, who=2) is None and message("/start", who=2) is None
+    assert message(code, kind="group") is None
+    assert message(code).startswith("Linked") and telegram_bot.settings()["owner"] == 1
+    assert message("what time is it", who=2) is None                          # a stranger: ignored
+    code = bot.new_code()
+    for _ in range(telegram_bot.CODE_TRIES):
+        message(wrong, who=3)
+    assert message(code, who=3) is None                                       # too many wrong guesses
+    code = bot.new_code()
+    bot.code = (code, time.time() - 3600, 5)
+    assert message(code) is None                                              # too late
+    telegram_bot.change(owner=1)
+
+    # ------------------------------------------------------------ safe jobs work
+    assert "buy milk" in message("add buy milk to my to-do list").lower()
+    assert "buy milk" in message("what's on my to-do list").lower() and todo.open_tasks()
+    assert "remind you" in message("remind me to stretch in 20 minutes")
+    assert "stretch" in message("what are my reminders")
+    assert message("how is my laptop doing") == "Processor at 3 percent."
+
+    # ------------------------------------------------------------ everything else is refused
+    pc.front_is_mine = lambda: True
+    memory.add_fact("You study IT")
+    tools.run_actions = (lambda real: lambda actions, reminders: (
+        [a for a in actions if not brain.from_phone(a)] and sys.exit("a blocked action ran"), real(actions, reminders))[1])(tools.run_actions)
+    for words in ("open notion", "type hello", "explain my screen", "find my CV", "check the security of example.com",
+                  "is my laptop safe", "what devices are on my network", "lock the laptop", "turbo mode",
+                  "set up the telegram bot", "start study mode", "start study mode every day at 7 pm", "take a screenshot",
+                  "delete all my notes", "cancel all reminders", "play some music", "something only the AI understands"):
+        assert message(words) == brain.NOT_FROM_PHONE, (words, sent[-1])
+    for words in ("forget everything about me", "call me Bob", "remember that I like tea"):
+        assert "only works at the laptop" in message(words), words
+    assert memory.load()["facts"] == ["You study IT"] and memory.name() != "Bob"
+    assert not opened and bot.turtle.pending is None, opened
+    assert message("yes") == brain.NOT_FROM_PHONE
+
+    # Saved facts stay on the laptop: Telegram can read bot chats.
+    assert "You study IT" not in bot.turtle._build_prompt("what do I study")
+
+    # ------------------------------------------------------------ old, long, and off
+    count = len(todo.open_tasks())
+    assert "offline" in message("add old thing to my to-do list", age=3600) and len(todo.open_tasks()) == count
+    bot.send(TOKEN, 1, "x" * 9000)
+    assert [len(t) for _, t in sent[-3:]] == [4000, 4000, 1000]
+    log_text = (config.DATA_DIR / "telegram_log.txt").read_text(encoding="utf-8")
+    assert "buy milk" in log_text and "ignored a message from someone else" in log_text and TOKEN not in log_text
+
+    assert bot.start()
+    updates.append({"update_id": 7, "message": {"from": {"id": 1}, "chat": {"id": 1, "type": "private"},
+                                                "text": "stop the telegram bot", "date": time.time()}})
+    for _ in range(100):
+        if not telegram_bot.settings().get("enabled"):
+            break
+        time.sleep(0.05)
+    assert telegram_bot.settings()["enabled"] is False and "off" in sent[-1][1]
+
+    # ------------------------------------------------------------ errors never show the token
+    lines = []
+    handler = logging.Handler()
+    handler.emit = lambda record: lines.append(record.getMessage())
+    logging.getLogger("turtle.telegram").addHandler(handler)
+
+    def broken(url, json, timeout):
+        raise requests.ConnectionError(f"Max retries exceeded with url: {url}")
+    telegram_bot.requests.post = broken
+    bot.start()
+    time.sleep(0.5)
+    bot.stop()
+    assert lines and TOKEN not in " ".join(lines), lines
+
+    # ------------------------------------------------------------ only at the laptop can it be turned on
+    assert tools.quick_reply("set up the telegram bot")[1][0] == {"type": "telegram", "do": "setup"}
+    assert tools.quick_reply("start the telegram bot")[1][0]["do"] == "start"
+    assert not brain.allowed({"type": "telegram", "do": "start"})
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    app = QApplication(sys.argv)
+    from telegram_setup import TelegramSetup
+    window = TelegramSetup(lambda: bot)
+    window.open()
+    window.token.setText("nonsense")
+    window.link()
+    assert "doesn't look like" in window.status.text() and not window.token.text()
+    telegram_bot.requests.post = fake_post
+    window.link()
+    assert bot.code[0] in window.status.text()
+    window.remove()
+    assert telegram_bot.load_token() == "" and telegram_bot.settings()["owner"] is None
+finally:
+    telegram_bot.delete_token()
+print("Telegram bot: all good")

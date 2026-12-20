@@ -19,6 +19,7 @@ next number and the date.
 - Pomodoro method: focus and break rounds
 - Website security checker: asks for permission, reports protections and possible known weaknesses
 - Laptop security: "is my laptop safe?", vulnerability check, nearby Wi-Fi, devices on your network
+- Telegram bot: ask Turtle from your phone, safe jobs only
 - New dashboard: your laptop, the T.U.R.T.L.E. emblem and your day, with mode buttons
 - Mascot: sleeps inside its shell, waves, swims, stretches, celebrates
 - MIT license, contributing guide, version history and project to-do list

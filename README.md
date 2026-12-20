@@ -101,6 +101,21 @@ The full report opens in a window and is saved in `data/reports/` as text and as
 
 This product uses data from the NVD API but is not endorsed or certified by the NVD.
 
+## Telegram bot
+
+Write to Turtle from your phone when you're not at home. Free.
+
+1. In Telegram, open **@BotFather**, send `/newbot`, and pick a name. It gives you a token.
+2. On the laptop say *"set up the Telegram bot"* (or use the tray menu). Paste the token there. Windows keeps it;
+   it is never in a file, the code or GitHub.
+3. Send the 6-digit code from that window to your bot. From then on it answers only your account.
+
+From your phone: questions, to-do list, calendar, reminders, notes, weather, battery and how the laptop is doing.
+It can't open anything, type, read your screen or files, run security checks or change settings.
+Every message is written in `data/telegram_log.txt`. *"Stop the Telegram bot"* switches it off (also from the phone);
+only the laptop can switch it on. The laptop must be on, awake and online. Telegram can read bot chats, because
+they aren't end-to-end encrypted, so Turtle's saved facts about you and old talks are not sent with phone questions.
+
 ## Requirements
 
 | | |
@@ -257,6 +272,7 @@ speaker.py          voice ID: recognises your voice
 mascot.py           the little robot turtle on your desktop
 widgets.py, dashboard.py, sysstats.py   desktop widgets and the system monitor
 webcheck.py, pcsec.py, report_window.py   the security checks and their report window
+telegram_bot.py, telegram_setup.py        the Telegram bot and its setup window
 memory.py, diary.py          facts about you, and the long-term memory of your conversations
 routines.py, briefing.py     "work mode", the morning briefing
 settings.py, settings_ui.py             the Settings window

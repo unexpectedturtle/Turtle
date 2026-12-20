@@ -554,7 +554,7 @@ class Assistant(threading.Thread):
 
 # ======================================================================= the window side
 def run_gui():
-    from PySide6.QtCore import QLockFile, QObject, Signal
+    from PySide6.QtCore import QLockFile, QObject, QTimer, Signal
     from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
     import startup
@@ -597,6 +597,7 @@ def run_gui():
         reminder = Signal(str)
         source = Signal(str)
         report = Signal(str, str)
+        telegram = Signal()
 
     import tools
     from dashboard import Dashboard
@@ -637,6 +638,36 @@ def run_gui():
     reports = ReportWindow()
     bridge.report.connect(reports.show_report)
     tools.UI_HOOKS["report"] = bridge.report.emit          # security checks show their full report
+    import telegram_bot
+    from telegram_setup import TelegramSetup
+    bot = []                                                # made once Turtle has loaded its reminders
+
+    def the_bot():
+        if not bot and assistant.reminders:
+            bot.append(telegram_bot.Bot(assistant.reminders, notify=bridge.notify.emit))
+        return bot[0] if bot else None
+    telegram_window = TelegramSetup(the_bot)
+    bridge.telegram.connect(telegram_window.open)
+
+    def telegram(do):
+        if do == "stop":
+            if the_bot():
+                the_bot().stop(for_good=True)
+            return "The Telegram bot is off."
+        if do == "start" and telegram_bot.settings().get("owner") and the_bot() and the_bot().start():
+            return "The Telegram bot is on."
+        bridge.telegram.emit()
+        return "Here's the Telegram setup."
+    tools.UI_HOOKS["telegram"] = telegram
+
+    def start_telegram():
+        """Carry on after a restart, once the rest of Turtle is ready."""
+        if not assistant.reminders:
+            return QTimer.singleShot(2000, start_telegram)
+        saved = telegram_bot.settings()
+        if saved.get("enabled") and saved.get("owner") and the_bot():
+            the_bot().start()
+    QTimer.singleShot(2000, start_telegram)
     pet.next_due = lambda: assistant.reminders.items[0] if assistant.reminders and assistant.reminders.items else None
 
     def battery_low():
@@ -709,6 +740,7 @@ def run_gui():
     board.listening_switched.connect(tray.pause_action.setChecked)
     tray.startup_toggled.connect(toggle_startup)
     tray.settings_requested.connect(settings_window.open)
+    tray.telegram_requested.connect(telegram_window.open)
     tools.UI_HOOKS["settings"] = bridge.settings.emit        # "open your settings"
     bridge.settings.connect(settings_window.open)
 
