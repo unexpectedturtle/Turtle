@@ -336,7 +336,10 @@ def fix_misheard(text: str) -> str:
     widget is meant, so "the laws of motion" stays as it is."""
     text = re.sub(r"\b(open|launch|start|close|show( me)?|go to)( the| my| a)? motion\b", r"\1\3 notion", text,
                   flags=re.IGNORECASE)
-    return re.sub(r"\bmotion(?= (app|widget|page|shortcuts?)\b)", "notion", text, flags=re.IGNORECASE)
+    text = re.sub(r"\bmotion(?= (app|widget|page|shortcuts?)\b)", "notion", text, flags=re.IGNORECASE)
+    # "notes" comes out as "nodes": only at the end of a notes command, so networking "nodes" stay.
+    return re.sub(r"^((?:read|show( me)?|delete|remove|clear|add to)( all)? (?:my|the)) nodes(?=[\s.!?]*$)", r"\1 notes",
+                  text, flags=re.IGNORECASE)
 
 
 CALLED = f"(?:turtle|{config.NAME.lower()})"       # it always answers to Turtle too
@@ -620,6 +623,8 @@ def parse_extras(text: str):
         return {"type": "note", "do": "delete_last"}
     if re.fullmatch(r"(delete|clear|remove) all( my| the)? notes", low):
         return {"type": "note", "do": "delete_all"}
+    if re.fullmatch(r"(delete|clear|remove)( my| the)? notes", low):     # which ones? Ask, don't guess
+        return {"type": "answer", "text": "Say: delete my last note, or delete all my notes."}
     if re.fullmatch(r"(say (that|it) again|repeat( that)?|what did you (just )?say|pardon|come again)", low):
         return {"type": "repeat"}
     m = re.fullmatch(r"(?:start|begin|set)(?: a| the| my)?(?: (\d{1,3}).?minute)? (?:focus|pomodoro)(?: session| timer| time)?"
