@@ -413,8 +413,13 @@ def quick_reply(text: str):
         return "", [extra]
     import clip
     import files
+    import pcsec
     import screen
     import study
+    import webcheck
+    job = webcheck.parse(t) or pcsec.parse(t)
+    if job:
+        return "", [job]
     # "explain this error", "quiz me on...", "read this", "find my CV"
     job = screen.parse(t) or study.parse(t) or clip.parse(t) or files.parse(t)
     if job:
@@ -438,7 +443,8 @@ def quick_reply(text: str):
         return ("I can open and close apps, play music, set reminders, give you a morning briefing, change volume, "
                 "brightness and laptop modes, take screenshots, take notes, do sums, type what you dictate, "
                 "keep your to-do list and calendar, find your files, read text you copied, explain what's on your screen, "
-                "translate, quiz you, run a focus timer, lock the laptop and search the web."), []
+                "translate, quiz you, run a focus or Pomodoro timer, check the security of your laptop or website, "
+                "lock the laptop and search the web."), []
     if re.fullmatch(r"(?:(?:can|could) you )?(?:please )?(?:tell me )?(?:(what('s| is) )?(the )?time( is it)?|what time (is it|it is))"
                     r"( now)?(?: please)?", t):
         return f"It's {dt.datetime.now().strftime('%I:%M %p').lstrip('0')}.", []

@@ -13,7 +13,7 @@ Quick questions (the time, "open Spotify") get a small window; long answers get 
 
 Say *"Hey Turtle, show me my laptop usage"* for the system dashboard:
 
-![Turtle's system dashboard: processor, graphics card, memory, disk, battery, network](docs/dashboard.png)
+![Turtle's dashboard: the laptop on the left, the T.U.R.T.L.E. emblem in the middle, your day on the right](docs/dashboard.png)
 
 Desktop widgets:
 
@@ -78,6 +78,28 @@ Claude Code.
 - **Any app**: *"open Discord"*, *"open Notion"*, *"open Steam"*: anything in your Start menu. System tools (Command Prompt, Registry Editor...) are locked for safety.
 - **Chrome**: *"open YouTube"*, *"open a new tab"*, *"go to github.com"*, *"google best pizza near me"*, *"search YouTube for cat videos"*.
 - Run quietly in the **background**, start with **Windows**, and give you a **tray icon** to pause it, open settings, or quit
+
+## Security checks
+
+Turtle only **looks**. It never attacks, logs in, guesses passwords or changes settings.
+
+**Your website** (only one you own, or have written permission to check): *"check the security of example dot com"*.
+Turtle first asks whether you have permission, and keeps a record of your answer. Then it loads the front page over
+HTTPS and HTTP, slowly, and reports redirects, the certificate and TLS version, HSTS, Content-Security-Policy,
+clickjacking protection, X-Content-Type-Options, Referrer-Policy, cookie flags, and what the site seems to be built with.
+Versions are looked up in the free [NVD](https://nvd.nist.gov) database. Those are only *candidates*: a version number
+alone doesn't prove a weakness.
+
+**Your laptop and home network**
+
+- *"is my laptop safe?"*: firewall, antivirus, updates, programs that start with Windows
+- *"check my laptop for vulnerabilities"*: installed programs, open ports, candidates from NVD (only a program's name and version are sent)
+- *"check the Wi-Fi networks near me"*: names, signal and protection (Windows may ask you to turn Location on)
+- *"what devices are on my network?"*: asks first, and only on a network Windows marks as private
+
+The full report opens in a window and is saved in `data/reports/` as text and as JSON with a `schema_version`.
+
+This product uses data from the NVD API but is not endorsed or certified by the NVD.
 
 ## Requirements
 

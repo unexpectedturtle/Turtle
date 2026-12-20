@@ -378,7 +378,7 @@ assert len(reminders.items) == 1 and 24 * 60 < reminders.items[0]["due"] - time.
 junk = (None, "", "25 minutes", -5, 10**30, float("inf"), [1], {"a": 1}, True, "x" * 5000)
 pc.front_window, pc.front_is_mine = (lambda: ("Notepad", "x")), (lambda: False)
 config.MASCOT_WALKS = True
-for kind in ("focus", "pomodoro", "note", "fun", "voice", "mascot", "own_windows", "dictate", "answer", "repeat"):
+for kind in ("focus", "pomodoro", "webcheck", "pccheck", "note", "fun", "voice", "mascot", "own_windows", "dictate", "answer", "repeat"):
     for value in junk:
         odd = {"type": kind, "minutes": value, "do": value, "text": value, "what": value, "change": value, "name": value}
         tools.run_actions([odd], reminders)

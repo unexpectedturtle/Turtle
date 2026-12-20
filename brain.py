@@ -69,6 +69,7 @@ Actions you can use:
 When you open something or set a reminder, "say" is a short confirmation.
 - {"type": "laptop", "do": "settings"}   Opens Turtle's own Settings window (voice, name, listening, brain, widgets).
 - {"type": "remember", "fact": "<short fact about the user>"}   Saves something the user told you about themselves (likes, plans, people, studies) so you still know it next time. Use it when they share something worth remembering.
+Security checks start only from the user's own words, never from an action. If they want one, tell them to say: "is my laptop safe", "check my laptop for vulnerabilities", "check the wifi networks near me", "what devices are on my network", or "check the security of" their site.
 You can NOT turn off or restart the laptop, send emails or messages, buy things, or delete files: say so plainly.
 Only use the actions and "do" values listed above, never invented ones.
 Never claim you did something (played music, opened a site, set an alarm) unless you include the action for it.
@@ -96,9 +97,9 @@ PLAIN_PROMPT = ("You are a friendly voice assistant. Your answer is read aloud: 
 
 
 def allowed(action) -> bool:
-    """Typing, clearing lists and timing routines only happen when you said so yourself, never on the AI's own idea."""
+    """Typing, clearing lists, security checks and timing routines only happen when you said so yourself, never on the AI's own idea."""
     kind, do = action.get("type"), action.get("do")
-    return kind not in ("dictate", "routine_timer") and not (
+    return kind not in ("dictate", "routine_timer", "webcheck", "pccheck") and not (
         kind == "note" and do not in ("add", "read")
         or kind == "todo" and do not in ("add", "read", "done")
         or kind == "calendar" and do not in ("add", "read")
@@ -109,6 +110,7 @@ class Brain:
     private = False              # True when the last answer came from copied text or the screen: keep it out of the log
     last_said = ""
     quiz = None                  # the quiz that is going on (see study.py)
+    pending = None               # (when asked, what to do on "yes"): a security check waiting for permission
 
     def __init__(self, reminders: tools.Reminders):
         self.reminders = reminders
@@ -137,6 +139,11 @@ class Brain:
         self.last_talk = time.time()
 
         text = tools.fix_misheard(text)
+        if self.pending:
+            answer = self._permission_answer(text, say_now)
+            if answer:
+                self.last_source = "instant"
+                return answer, False
         if self.quiz_on:
             answer = self._quiz_answer(text)
             if answer:
@@ -182,7 +189,8 @@ class Brain:
                 # search results Turtle only talks - it does no actions at all.
                 actions = []
 
-        for kind, job in (("copied", self._copied), ("screen", self._screen), ("quiz", self._start_quiz), ("translate", self._translate)):
+        for kind, job in (("copied", self._copied), ("screen", self._screen), ("quiz", self._start_quiz), ("translate", self._translate),
+                          ("webcheck", self._webcheck), ("pccheck", self._pccheck)):
             special = next((a for a in actions if isinstance(a, dict) and a.get("type") == kind), None)
             if special:
                 return job(text, special, say_now), False
@@ -240,6 +248,52 @@ class Brain:
         if quick is not None and (not quick[1] or any(a.get("type") != "answer" for a in quick[1])):
             return None
         return self.quiz.answer(text)
+
+    # -------------------------------------------------------------- security checks
+    def _permission_answer(self, text, say_now):
+        """What to say to "do you have permission?", or None if this was about something else."""
+        asked, job = self.pending
+        self.pending = None
+        words = re.sub(rf"\b(?:hey )?{tools.CALLED}\b|[,.!?]", " ", text.lower())
+        words = " ".join(words.split())
+        if time.time() - asked > 90:
+            return None
+        if re.fullmatch(r"(?:(?:yes|yeah|yep|sure)(?: please)? ?)?(?:(?:it is|it's|that's|this is)(?: (?:mine|my (?:own )?(?:web ?site|site|home|network)))?|"
+                        r"i (?:do|have)(?: (?:the |their )?permission)?|go ahead|i own it)|yes|yeah|yep|yes please|sure", words):
+            return self._report(text, job(text, say_now))
+        if re.fullmatch(r"(?:no|nope|nah|cancel|stop|don't|do not)(?: .{0,40})?", words):
+            return self._report(text, "Okay, I won't check it.")
+        return None
+
+    def _report(self, text, final):
+        """Reports name your devices and programs: keep them out of the log, the diary and the next question."""
+        self.private = True
+        self._remember(text, final, short="(I told you the result of a security check.)")
+        return final
+
+    def _ask_permission(self, text, question, job):
+        self.pending = (time.time(), job)
+        self._remember(text, question)
+        return question
+
+    def _webcheck(self, text, action, _say_now):
+        import webcheck
+        address = str(action.get("url"))
+        host = webcheck.host_of(address)[0]
+
+        def job(said, say_now):
+            if say_now:
+                say_now("Okay, checking slowly.")
+            return webcheck.run(address, said, show=tools.UI_HOOKS.get("report"))
+        return self._ask_permission(text, f"Is {host} your site, or do you have permission to check it?", job)
+
+    def _pccheck(self, text, action, say_now):
+        import pcsec
+        what = str(action.get("what"))
+        job = lambda _said, say: pcsec.run(what, show=tools.UI_HOOKS.get("report"), say_now=say)
+        if what == "devices":
+            return self._ask_permission(text, "Is this your own home network?", job)
+        return self._report(text, job(text, say_now))
 
     def _translate(self, text, action, _say_now):
         import study

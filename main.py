@@ -415,7 +415,7 @@ class Assistant(threading.Thread):
             started = time.time()
             reply, sleep = self.brain.handle(text, say_now=self.say)
             log.info("Reply from %s (%.1fs): %s", self.brain.last_source, time.time() - started,
-                     f"({len(reply)} letters from your copied text)" if self.brain.private else repr(reply))
+                     f"({len(reply)} private letters)" if self.brain.private else repr(reply))
             cut_in = False
             if hasattr(self.bridge, "source"):
                 self.bridge.source.emit(self.brain.last_source)
@@ -596,6 +596,7 @@ def run_gui():
         trick = Signal(str)
         reminder = Signal(str)
         source = Signal(str)
+        report = Signal(str, str)
 
     import tools
     from dashboard import Dashboard
@@ -632,6 +633,10 @@ def run_gui():
     bridge.trick.connect(pet.do_trick)
     bridge.reminder.connect(pet.announce)
     tools.UI_HOOKS["trick"] = bridge.trick.emit           # "Turtle, dance"
+    from report_window import ReportWindow
+    reports = ReportWindow()
+    bridge.report.connect(reports.show_report)
+    tools.UI_HOOKS["report"] = bridge.report.emit          # security checks show their full report
     pet.next_due = lambda: assistant.reminders.items[0] if assistant.reminders and assistant.reminders.items else None
 
     def battery_low():
