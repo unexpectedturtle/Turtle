@@ -81,6 +81,9 @@ CLAIMS = re.compile(r"(?:(?:okay|ok|sure|alright)[,.!]? )?(?:i(?:'m| am) )?(?:no
 
 
 ASKED = re.compile(r"\?|\b(tell me|give me|let me know)\b", re.IGNORECASE)     # Turtle is waiting for an answer
+# "Anything else?" asks for nothing in particular: the hint there made the small AI invent a job.
+OFFERS = re.compile(r"[^.!?]*\b(anything else|something else|what else|what can i|what do you need|what's next|"
+                    r"can i help|i can help)\b[^.!?]*[.!?]?", re.IGNORECASE)
 HISTORY_LETTERS = 4500           # how much earlier talk is sent along with a question
 
 # For copied text: a short answer in plain words, so a long text still fits in the offline AI.
@@ -309,7 +312,7 @@ class Brain:
             lines += ["Conversation so far:"] + talk[::-1]
         lines.append(f"\nUser says: {text}")
         # Without this the AI hears "Unexpected Turtle" (a username) as someone greeting it.
-        if self.history and ASKED.search(self.history[-1][1]):
+        if self.history and ASKED.search(OFFERS.sub("", self.history[-1][1])):
             lines.append("(You just asked the user something. If these words can be the answer, use them and finish the job "
                          "they asked for before, with its action. A name or username in the answer may contain the word "
                          f"\"{config.NAME}\", and a username has no spaces.)")

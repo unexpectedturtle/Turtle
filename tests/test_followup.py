@@ -18,6 +18,9 @@ assert HINT in prompt_after("I don't know your username. Tell me your username a
 assert HINT in prompt_after("What is your GitHub username?")
 assert HINT in prompt_after("Which city? I can add the weather.")
 assert HINT not in prompt_after("Opening Notion.")
+for offer in ("Opening Spotify. Anything else?", "Opening Spotify. What can I do next?",
+              "Unexpected, but I'll take it. Is there something I can help you with?"):
+    assert HINT not in prompt_after(offer), offer
 assert HINT not in brain.Brain(tools.Reminders())._build_prompt("hello")
 
 # "delete my notes" doesn't say which: ask, never guess and delete.
