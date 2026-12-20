@@ -110,7 +110,8 @@ thinker.handle("remember that my locker number is 7719")
 assert any("7719" in f for f in memory.load()["facts"])
 assert thinker.handle("forget that")[0] == "Okay, I've forgotten that."
 assert not any("7719" in f for f in memory.load()["facts"]) and "7719" not in str(thinker.history)
-assert all(b"7719" not in f.read_bytes() for f in config.DATA_DIR.iterdir() if f.is_file() and f.suffix != ".log")
+assert all(b"number is 7719" not in f.read_bytes()      # the words: save times can hold "7719" by chance
+           for f in config.DATA_DIR.iterdir() if f.is_file() and f.suffix != ".log")
 assert len(memory.load()["facts"]) == 501
 thinker.handle("don't forget that I'm allergic to nuts")
 assert "nuts" in memory.describe("nuts")

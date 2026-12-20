@@ -338,8 +338,8 @@ def fix_misheard(text: str) -> str:
                   flags=re.IGNORECASE)
     text = re.sub(r"\bmotion(?= (app|widget|page|shortcuts?)\b)", "notion", text, flags=re.IGNORECASE)
     # "notes" comes out as "nodes": only at the end of a notes command, so networking "nodes" stay.
-    return re.sub(r"^((?:read|show( me)?|delete|remove|clear|add to)( all)? (?:my|the)) nodes(?=[\s.!?]*$)", r"\1 notes",
-                  text, flags=re.IGNORECASE)
+    return re.sub(r"^((?:read|show( me)?|delete|remove|clear|add to)( all)?(?: my| the| that| this)( last)?) node(s?)(?=[\s.!?]*$)",
+                  r"\1 note\5", text, flags=re.IGNORECASE)
 
 
 CALLED = f"(?:turtle|{config.NAME.lower()})"       # it always answers to Turtle too
@@ -619,7 +619,7 @@ def parse_extras(text: str):
         return {"type": "note", "do": "add", "text": next(g for g in m.groups() if g)}
     if re.fullmatch(r"(read|show|tell me|what are)( me)?( all)?( my| the)? notes", low):
         return {"type": "note", "do": "read"}
-    if re.fullmatch(r"(delete|remove)( my| the)? last note", low):
+    if re.fullmatch(r"(delete|remove)( my| the)? last note|(delete|remove) (that|this|the)( last)? note", low):
         return {"type": "note", "do": "delete_last"}
     if re.fullmatch(r"(delete|clear|remove) all( my| the)? notes", low):
         return {"type": "note", "do": "delete_all"}

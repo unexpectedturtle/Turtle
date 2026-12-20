@@ -1,4 +1,4 @@
-"""Answering Turtle's questions, and "delete my notes" (from real talk in the log)."""
+﻿"""Answering Turtle's questions, and "delete my notes" (from real talk in the log)."""
 import time
 
 import isolate  # noqa: F401  (throwaway data folder)
@@ -27,6 +27,17 @@ assert HINT not in brain.Brain(tools.Reminders())._build_prompt("hello")
 for said in ("Delete my notes.", "Delete my nodes.", "clear the notes"):
     say, actions = tools.quick_reply(tools.fix_misheard(said))
     assert actions[0]["type"] == "answer" and "delete all my notes" in actions[0]["text"], (said, actions)
+
+# "add a note ..." then "delete that note" means the one just added.
+reminders = tools.Reminders()
+tools.run_actions(tools.quick_reply("take a note: keep me")[1], reminders)
+for said in ("Delete that note.", "delete the note", "remove this note", "Delete that node."):
+    tools.run_actions(tools.quick_reply("add a note: homework")[1], reminders)
+    quick = tools.quick_reply(tools.fix_misheard(said))
+    assert quick and quick[1] == [{"type": "note", "do": "delete_last"}], (said, quick)
+    tools.run_actions(quick[1], reminders)
+    left = tools.run_actions(tools.quick_reply("read my notes")[1], reminders)[0]
+    assert "keep me" in " ".join(left).lower() and "homework" not in " ".join(left).lower(), (said, left)
 
 assert tools.fix_misheard("Read my nodes.") == "Read my notes."
 assert tools.fix_misheard("Add to the nodes.") == "Add to the notes."
