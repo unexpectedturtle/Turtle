@@ -39,6 +39,20 @@ NOT_FROM_HERE = "I can't do that from Telegram."
 MEMORY = re.compile(r"\b(forget|call me|my name is|my name's|i am called|i'm called|remember|delete (?:my|your) memory)\b", re.I)
 
 
+# The buttons under the chat: what is shown, and the sentence it says for you.
+MENU = {"My to-do list": "what's on my to-do list", "My reminders": "what are my reminders",
+        "My calendar": "what's on my calendar today", "Morning briefing": "give me my briefing",
+        "Laptop status": "how is my laptop doing", "Battery": "battery"}
+# Buttons that need one more message from you: (what to ask, how your words become the request).
+ASK = {"Add a task": ("What should I add to your to-do list?", lambda words: f"add {words} to my to-do list"),
+       "Remind me": ("What, and when? For example: call mom at 5 pm",
+                     lambda words: "remind me " + (words if re.match(r"(to|at|in|on|tomorrow|every)\b", words, re.I)
+                                                   else f"to {words}"))}
+LABELS = [*MENU, *ASK]
+KEYBOARD = {"keyboard": [[{"text": label} for label in LABELS[i:i + 2]] for i in range(0, len(LABELS), 2)],
+            "resize_keyboard": True, "is_persistent": True}
+
+
 # ------------------------------------------------------------------ the token, kept by Windows
 class _Credential(ctypes.Structure):
     _fields_ = [("Flags", wintypes.DWORD), ("Type", wintypes.DWORD), ("TargetName", wintypes.LPWSTR),
@@ -97,6 +111,7 @@ class Bot:
         self.turtle = brain.Brain(reminders)
         self.turtle.remote = True            # its own brain: nothing is shared with what you say at the laptop
         self._stop = None
+        self.asking = None                   # the button that is waiting for your words
         self.code = None                     # (the code, when it was made, tries left)
 
     # -------------------------------------------------------- on and off
@@ -133,10 +148,14 @@ class Bot:
 
     def send(self, token, chat, words):
         for start in range(0, len(words), 4000):             # Telegram takes at most 4096 letters at once
-            self.call(token, "sendMessage", chat_id=chat, text=words[start:start + 4000])
+            self.call(token, "sendMessage", chat_id=chat, text=words[start:start + 4000], reply_markup=KEYBOARD)
 
     def _loop(self, token, stop):
         offset, wait = 0, 2
+        try:                                                 # the "/" menu next to the writing box
+            self.call(token, "setMyCommands", commands=[{"command": "menu", "description": "Show the buttons"}])
+        except Exception as error:
+            log.warning("Telegram menu: %s", scrub(error)[:200])
         while not stop.is_set():
             try:
                 updates = self.call(token, "getUpdates", offset=offset, timeout=25, allowed_updates=["message"])
@@ -196,8 +215,16 @@ class Bot:
         if re.fullmatch(r"(?:please )?(?:stop|turn off|switch off)(?: the)? telegram(?: bot)?[.!]?", text, re.I):
             self.stop(for_good=True)
             return "The Telegram bot is off. Turn it on again at the laptop."
-        if text == "/start":
-            return "Hello! Ask me anything, or tell me to add a task or a reminder."
+        asked, self.asking = self.asking, None
+        if text in ("/start", "/menu"):
+            return "Hello! Pick a button, or just write to me."
+        if text in ASK:
+            self.asking = text
+            return ASK[text][0]
+        if text in MENU:
+            text = MENU[text]
+        elif asked:
+            text = ASK[asked][1](text)
         if MEMORY.search(text) and not re.search(r"\bremind", text, re.I):
             return "Changing what I remember only works at the laptop."
         try:

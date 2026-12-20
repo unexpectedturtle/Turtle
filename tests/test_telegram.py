@@ -37,6 +37,8 @@ def fake_post(url, json, timeout):
     if url.endswith("/sendMessage"):
         sent.append((json["chat_id"], json["text"]))
         return Answer({"ok": True, "result": {}})
+    if url.endswith("/setMyCommands"):
+        return Answer({"ok": True, "result": True})
     time.sleep(0.05)
     out = [u for u in updates if u["update_id"] >= json["offset"]]
     return Answer({"ok": True, "result": out})
@@ -87,6 +89,19 @@ try:
     assert "remind you" in message("remind me to stretch in 20 minutes")
     assert "stretch" in message("what are my reminders")
     assert message("how is my laptop doing") == "Processor at 3 percent."
+
+    # ------------------------------------------------------------ the buttons
+    for label, sentence in telegram_bot.MENU.items():
+        action = tools.quick_reply(sentence, remote=True)
+        assert action and all(brain.from_phone(a) or a["type"] == "dashboard" for a in action[1]), (label, action)
+        assert message(label) not in (None, brain.NOT_FROM_PHONE, "Opening Notion."), (label, sent[-1])
+    assert "Pick a button" in message("/menu")
+    assert "What should I add" in message("Add a task")
+    assert "call the bank" in message("call the bank").lower() and "call the bank" in " ".join(todo.open_tasks()).lower()
+    assert "When" in message("Remind me").title() and "remind you" in message("drink water in 30 minutes")
+    message("Add a task")
+    message("My reminders")                                                  # changed your mind: nothing is added
+    assert bot.asking is None and len(todo.open_tasks()) == 2
 
     # ------------------------------------------------------------ everything else is refused
     pc.front_is_mine = lambda: True
