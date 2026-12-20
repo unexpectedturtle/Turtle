@@ -56,6 +56,21 @@ def main():
         text = transcriber.transcribe(recorded)
         print(f"said: {question!r}\n  heard {len(recorded) / config.SAMPLE_RATE:.1f}s -> {text!r} "
               f"({time.time() - started:.1f}s)")
+    # Music (here: someone else's voice, quieter than yours, never stopping) must not keep Turtle listening.
+    speech = speak("Open Notion please.") * 0.5
+    song = speak("la la la, we are singing all night long, and the music never ever stops. " * 6, "en_GB-alan-medium")
+    for level in (0.06, 0.12):
+        music = np.resize(song, int(25 * config.SAMPLE_RATE)) * level
+        audio = music.copy()
+        audio[config.SAMPLE_RATE:config.SAMPLE_RATE + len(speech)] += speech
+        recorded = record_utterance(FakeMic(audio.astype(np.int16)), timeout=5)
+        seconds, limit = len(recorded) / config.SAMPLE_RATE, len(speech) / config.SAMPLE_RATE + 2.5
+        print(f"with music at {level}: listened {seconds:.1f}s")
+        assert seconds < limit, f"kept listening to the music: {seconds:.1f}s"
+        heard = transcriber.transcribe(recorded)
+        print("  heard:", repr(heard))
+        assert level > 0.1 or "notion" in heard.lower()
+
     print("Silence only ->", record_utterance(FakeMic(np.zeros(16000 * 3, np.int16)), timeout=2))
 
 

@@ -22,6 +22,7 @@ next number and the date.
 - Long-term memory: Turtle keeps every conversation on the laptop and finds the right one when you ask; "forget that" removes the last one
 
 **Changed**
+- Turtle stops listening when you stop talking, even with music or a video playing (it was waiting up to 20 seconds)
 - Better hearing: a bigger speech model for commands (105 instead of 78 of 144 noisy test commands exactly right, about one second slower)
 - Turtle's window and mascot have a new, more realistic look
 - Follows a conversation for 12 questions and 20 minutes, and remembers 2,000 facts instead of 50

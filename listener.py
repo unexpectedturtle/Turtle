@@ -25,6 +25,12 @@ from audio import loudness
 
 log = logging.getLogger("turtle.listener")
 VAD_FRAME = 320  # WebRTC VAD works on 20 ms pieces (320 samples at 16 kHz)
+ONLY_MUSIC = 0.3 # a sound this much quieter than your voice (about 10 dB) is background, even if it sounds like speech
+
+
+def strength(frame) -> float:
+    """How strong a frame is (not capped like the orb's loudness, so a loud voice still stands out)."""
+    return float(np.sqrt(np.mean(frame.astype(np.float32) ** 2)))
 
 
 def record_utterance(mic, timeout=config.NO_SPEECH_TIMEOUT, on_level=None, should_stop=None):
@@ -43,6 +49,7 @@ def record_utterance(mic, timeout=config.NO_SPEECH_TIMEOUT, on_level=None, shoul
     voiced_streak = 0
     waited = 0.0
     talked = 0.0
+    loud = []                                 # how loud each recorded 80 ms was
 
     while True:
         if should_stop and should_stop():
@@ -79,6 +86,11 @@ def record_utterance(mic, timeout=config.NO_SPEECH_TIMEOUT, on_level=None, shoul
 
         recorded.append(frame)
         talked += frame_seconds
+        # Music or a TV sounds like speech to the VAD and would keep Turtle listening for ever.
+        # What counts as your voice is only what is nearly as loud as the loudest part of your sentence.
+        loud.append(strength(frame))
+        if is_speech and len(loud) >= 6 and loud[-1] < ONLY_MUSIC * float(np.percentile(loud, 90)):
+            is_speech = False
         silence = 0.0 if is_speech else silence + frame_seconds
         if silence >= config.SILENCE_TO_STOP or talked >= config.MAX_RECORD_SECONDS:
             return np.concatenate(recorded)
