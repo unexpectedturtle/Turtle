@@ -16,17 +16,28 @@ asked = []
 
 
 class Database:                          # stands in for the NVD: no test goes on the internet
+    status_code = 200
+
     def raise_for_status(self):
         pass
 
+    def __init__(self, product):
+        self.product = product
+
     def json(self):
-        return {"totalResults": 1, "vulnerabilities": [{"cve": {"id": "CVE-0000-1", "metrics": {
-            "cvssMetricV31": [{"cvssData": {"baseScore": 7.5}}]}, "descriptions": [{"lang": "en", "value": "Practice."}]}}]}
+        def entry(name, criteria, vulnerable):
+            return {"cve": {"id": name, "metrics": {"cvssMetricV31": [{"cvssData": {"baseScore": 7.5}}]},
+                            "descriptions": [{"lang": "en", "value": "Practice."}],
+                            "configurations": [{"nodes": [{"cpeMatch": [{"criteria": criteria, "vulnerable": vulnerable}]}]}]}}
+        return {"totalResults": 3, "vulnerabilities": [
+            entry("CVE-0000-1", self.product, True),
+            entry("CVE-0000-2", self.product, False),                        # only runs on it
+            entry("CVE-0000-3", "cpe:2.3:a:other:thing:1:*:*:*:*:*:*:*", True)]}
 
 
 def fake_get(url, params, timeout):
-    asked.append(params["virtualMatchString"])
-    return Database()
+    asked.append(params["cpeName"])
+    return Database(params["cpeName"])
 
 
 webcheck.requests.get = fake_get
@@ -70,7 +81,9 @@ assert "SECRETVALUE" not in json.dumps(report)                           # cooki
 built = {t["product"]: t["version"] for t in report["technologies"]}
 assert built["nginx"] == "1.18.0" and built["WordPress"] == "6.2" and built["jQuery"] == "3.4.1", built
 report["candidates"] = webcheck.look_up(report["technologies"])
-assert asked[0] == "cpe:2.3:a:f5:nginx:1.18.0" and len(asked) == 3
+assert asked[0] == "cpe:2.3:a:f5:nginx:1.18.0:*:*:*:*:*:*:*" and len(asked) == 3
+assert "nginx 1.18.0 (the server says so)" in webcheck.summary(report)
+assert [c["total"] for c in report["candidates"]] == [1, 1, 1] and "CVE-0000-2" not in webcheck.as_text(report)
 assert "CVE-0000-1" in webcheck.as_text(report) and "proves nothing" in webcheck.summary(report)
 
 hops = webcheck.follow("http", "127.0.0.1", port)[0]

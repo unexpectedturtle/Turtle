@@ -167,19 +167,27 @@ def fingerprint(headers, body) -> list:
 
 def candidates(product: str, version: str):
     """Known weaknesses listed for this version in the free NVD database. Only *candidates*."""
-    answer = requests.get(NVD_URL, params={"virtualMatchString": f"cpe:2.3:a:{CPE[product.lower()]}:{version}",
+    # cpeName matches this exact version. (virtualMatchString also gave weaknesses of far older ones.)
+    answer = requests.get(NVD_URL, params={"cpeName": f"cpe:2.3:a:{CPE[product.lower()]}:{version}:*:*:*:*:*:*:*",
                                            "resultsPerPage": 200}, timeout=30)
+    if answer.status_code == 404:
+        return {"product": product, "version": version, "error": "the database doesn't know this version"}
     answer.raise_for_status()
     data = answer.json()
-    found = []
+    found, ours = [], f"cpe:2.3:a:{CPE[product.lower()]}:"
     for entry in data.get("vulnerabilities", []):
         cve = entry["cve"]
+        # The search also gives flaws in other software that merely runs on this program: skip those.
+        if not any(match.get("vulnerable") and match.get("criteria", "").startswith(ours)
+                   for setup in cve.get("configurations", []) for node in setup.get("nodes", [])
+                   for match in node.get("cpeMatch", [])):
+            continue
         score = max((m.get("cvssData", {}).get("baseScore", 0)
                      for metrics in cve.get("metrics", {}).values() for m in metrics), default=0)
         text = next((d["value"] for d in cve.get("descriptions", []) if d.get("lang") == "en"), "")
         found.append({"id": cve["id"], "score": score, "about": " ".join(text.split())[:200]})
     found.sort(key=lambda c: -c["score"])
-    return {"product": product, "version": version, "total": data.get("totalResults", len(found)), "worst": found[:5]}
+    return {"product": product, "version": version, "total": len(found), "worst": found[:5]}
 
 
 def look_up(products, limit=3, say=lambda words: None) -> list:
@@ -278,6 +286,11 @@ def summary(report) -> str:
     words = [f"I checked {report['site']}."] + report["problems"][:2]
     words.append(f"{len(missing)} protection{'s are' if len(missing) != 1 else ' is'} missing: {', '.join(missing[:3])}."
                  if missing else "All the protections I look for are there.")
+    sure = {"high": "the server says so", "medium": "fairly sure", "low": "only a guess"}
+    built = [f"{t['product']}{' ' + t['version'] if t['version'] else ''} ({sure[t['confidence']]})"
+             for t in report.get("technologies", [])[:3]]
+    if built:
+        words.append(f"It seems to run {', '.join(built)}.")
     known = [c for c in report.get("candidates", []) if c.get("total")]
     if known:
         words.append(f"{known[0]['product']} {known[0]['version']} has {known[0]['total']} listed weaknesses to check; "

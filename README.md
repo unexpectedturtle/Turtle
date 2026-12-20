@@ -256,6 +256,7 @@ study.py            the study quiz and the translator
 speaker.py          voice ID: recognises your voice
 mascot.py           the little robot turtle on your desktop
 widgets.py, dashboard.py, sysstats.py   desktop widgets and the system monitor
+webcheck.py, pcsec.py, report_window.py   the security checks and their report window
 memory.py, diary.py          facts about you, and the long-term memory of your conversations
 routines.py, briefing.py     "work mode", the morning briefing
 settings.py, settings_ui.py             the Settings window

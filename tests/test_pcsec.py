@@ -49,6 +49,10 @@ pcsec.network_is_private = lambda: False
 assert "public" in pcsec.run("devices")
 
 turtle = brain.Brain(tools.Reminders())
+assert "public" in turtle.handle("what devices are on my network")[0] and turtle.pending is None
+pcsec.network_is_private = lambda: True
 assert turtle.handle("what devices are on my network")[0] == "Is this your own home network?"
+pcsec.network_is_private = lambda: False                              # moved to a public network meanwhile
 assert "public" in turtle.handle("yes")[0] and turtle.private
+assert "2 days ago" not in pcsec.vulnerabilities([], [], [], "")[0]
 print("Laptop checks: all good")

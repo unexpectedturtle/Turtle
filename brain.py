@@ -292,6 +292,8 @@ class Brain:
         what = str(action.get("what"))
         job = lambda _said, say: pcsec.run(what, show=tools.UI_HOOKS.get("report"), say_now=say)
         if what == "devices":
+            if not pcsec.network_is_private():          # say no straight away, don't ask and then refuse
+                return self._report(text, pcsec.PUBLIC)
             return self._ask_permission(text, "Is this your own home network?", job)
         return self._report(text, job(text, say_now))
 

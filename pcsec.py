@@ -164,8 +164,14 @@ def open_ports() -> list:
     return sorted({(row["port"], row["program"]) for row in rows})
 
 
-def vulnerabilities(programs, ports, found):
-    lines = ["OPEN PORTS (programs waiting for connections from the network)"]
+def vulnerabilities(programs, ports, found, updated=""):
+    try:
+        days = (dt.date.today() - dt.date.fromisoformat(updated or "")).days
+        update = f"The last Windows update was installed {days} days ago."
+    except ValueError:
+        update = "I couldn't read when Windows was last updated."
+    lines = ["UPDATES", f"  {update}", "  (This doesn't search for waiting updates: check Windows Update for that.)", "",
+             "OPEN PORTS (programs waiting for connections from the network)"]
     lines += [f"  {port}: {program or 'unknown'}" for port, program in ports] or ["  none found"]
     lines += ["", "POSSIBLE WEAKNESSES (candidates only: a version number alone proves nothing)"]
     for c in found:
@@ -177,11 +183,11 @@ def vulnerabilities(programs, ports, found):
               f"INSTALLED PROGRAMS ({len(programs)})"] + [f"  {name}  {version}" for name, version in programs]
     listed = [c for c in found if c.get("total")]
     failed = [c for c in found if c.get("error")]
-    say = f"{len(ports)} ports are open to the network. "
+    say = f"{update} {len(ports)} ports are open to the network. "
     say += (f"{', '.join(c['product'] for c in listed[:3])} {'has' if len(listed) == 1 else 'have'} listed weaknesses to check, "
             "so update them." if listed else
             "I couldn't reach the weakness database." if failed else "I found no listed weaknesses in the programs I can look up.")
-    return say, "\n".join(lines), {"ports": ports, "candidates": found, "programs": programs}
+    return say, "\n".join(lines), {"updated": updated, "ports": ports, "candidates": found, "programs": programs}
 
 
 # ------------------------------------------------------------------ wi-fi networks near me
@@ -263,6 +269,10 @@ def devices(found: list):
     return say, "\n".join(lines), {"devices": found}
 
 
+PUBLIC = ("Windows marks this network as public, so I won't list its devices. If it's your home, "
+          "set it to private in Windows network settings and ask again.")
+
+
 # ------------------------------------------------------------------ run one
 def run(what: str, show=None, say_now=None) -> str:
     """Look, save the report, show it, and give back what to say."""
@@ -273,15 +283,16 @@ def run(what: str, show=None, say_now=None) -> str:
         if say_now:
             say_now("Okay. This takes about a minute.")
         programs = installed_programs()
-        say, text, data = vulnerabilities(programs, open_ports(), webcheck.look_up(known_products(programs), limit=4))
+        updated = safety_facts().get("updated") or ""
+        say, text, data = vulnerabilities(programs, open_ports(), webcheck.look_up(known_products(programs), limit=4),
+                                          updated)
         title = "Vulnerability check"
     elif what == "wifi":
         say, text, data = wifi(_run(["netsh", "wlan", "show", "networks", "mode=bssid"]))
         title = "Wi-Fi networks near me"
     elif what == "devices":
-        if not network_is_private():
-            return ("Windows marks this network as public, so I won't list its devices. If it's your home, "
-                    "set it to private in Windows network settings and ask again.")
+        if not network_is_private():                     # checked again: you may have moved since the question
+            return PUBLIC
         say, text, data = devices(neighbours())
         title = "Devices on my network"
     else:
