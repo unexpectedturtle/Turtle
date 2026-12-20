@@ -57,4 +57,15 @@ for said in ("tell me the time", "can you tell me what time it is", "what's the 
     quick = tools.quick_reply(said)
     assert quick and quick[0].startswith("It's "), (said, quick)
 assert tools.quick_reply("tell me the time in Tokyo") is None          # that one is for the AI
+# The offline AI invents jobs for words that ask for nothing: those jobs are dropped.
+import json  # noqa: E402
+brain.internet_available = lambda *a: False
+brain.ask_ollama = lambda *a: json.dumps({"say": "Okay.", "actions": [{"type": "laptop", "do": "brightness_change", "value": 20}]})
+done = []
+tools.run_actions = lambda actions, reminders: (done.extend(actions), ([], False, False))[1]
+for said in ("nope", "No, nothing.", "cool"):
+    brain.Brain(tools.Reminders()).handle(said)
+assert done == [], done
+brain.Brain(tools.Reminders()).handle("it is too dark in here")
+assert done and done[0]["do"] == "brightness_change", done
 print("All follow-up tests passed.")

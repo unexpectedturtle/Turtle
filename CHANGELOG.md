@@ -23,6 +23,10 @@ next number and the date.
 
 **Changed**
 - When Turtle asks you something (your username, a city), it takes your next words as the answer, even if they contain "Turtle"
+- The small window shows what Turtle heard, which brain answered, a Stop button, and why nothing happened ("I didn't catch that")
+- The mascot shows what it is saying in its bubble, with sound waves
+- Keyboard colours: send the greeting newer ASUS keyboards expect (not yet confirmed on the laptop)
+- The offline AI no longer starts a random job after "nope" or "cool"
 - Instant answers for more wordings: "no thanks", "tell me the time", "turn up the volume", "set timer 5 minutes", "turn on the next music", "read my note"
 - "Delete that note" deletes the note you just added
 - "Delete my notes" asks which to delete instead of saying it can't, and "nodes" is heard as "notes"

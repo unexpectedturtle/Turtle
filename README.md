@@ -85,7 +85,7 @@ Claude Code.
 | **Microphone and speakers** | the laptop's own are fine |
 | **Disk space** | about 10 GB, most of it for the offline AI |
 | **Memory** | 16 GB recommended. The offline AI is much faster with a graphics card with 8 GB; without one, choose a smaller model such as `llama3.2:3b` in Settings |
-| **Laptop modes and keyboard lights** | only on ASUS ROG laptops; everything else works on any brand |
+| **Laptop modes and keyboard lights** | the ASUS fan profile and keyboard lights need an ASUS ROG laptop, and the lights are experimental. Modes also change Windows' power mode, which should work on any brand (not tested) |
 | **Claude subscription** | optional: without it, the offline AI answers |
 
 ## Install
@@ -93,6 +93,7 @@ Claude Code.
 **1. Install the free programs** (in PowerShell):
 
 ```powershell
+winget install Git.Git
 winget install Python.Python.3.13
 winget install Ollama.Ollama
 winget install Anthropic.ClaudeCode

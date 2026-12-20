@@ -175,6 +175,12 @@ class Mascot(QWidget):
         self.say(random.choice(PETTING))
         self.update()
 
+    def hear(self, answer):
+        """Show the start of the answer in the bubble, so the little turtle is the one talking."""
+        words = " ".join(str(answer).split())
+        self.say(words if len(words) <= 24 else words[:23].rsplit(" ", 1)[0] + "\u2026", 5)
+        self.update()
+
     def announce(self, words):
         """A reminder is going off: jump up and show it."""
         self.do_trick("jump")
@@ -700,6 +706,13 @@ class Mascot(QWidget):
                 p.setPen(QPen(pale(220 * (1 - t)), 1.6, Qt.SolidLine, Qt.RoundCap))
                 r = 8 + 14 * (1 - t)
                 p.drawArc(QRectF(176 - r, 54 - r, 2 * r, 2 * r), 20 * 16, 70 * 16)
+        if mood == "speaking":                                          # its voice going out
+            p.setBrush(Qt.NoBrush)
+            for i in range(3):
+                t = (now * 1.1 + i / 3) % 1.0
+                p.setPen(QPen(pale(230 * (1 - t)), 1.8, Qt.SolidLine, Qt.RoundCap))
+                r = 6 + 16 * t
+                p.drawArc(QRectF((176 if side > 0 else 24) - r, 72 - r, 2 * r, 2 * r), (-35 if side > 0 else 145) * 16, 70 * 16)
         if mood == "celebrate":                                         # confetti
             p.setPen(Qt.NoPen)
             for i in range(26):

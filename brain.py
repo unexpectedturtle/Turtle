@@ -84,6 +84,9 @@ ASKED = re.compile(r"\?|\b(tell me|give me|let me know)\b", re.IGNORECASE)     #
 # "Anything else?" asks for nothing in particular: the hint there made the small AI invent a job.
 OFFERS = re.compile(r"[^.!?]*\b(anything else|something else|what else|what can i|what do you need|what's next|"
                     r"can i help|i can help)\b[^.!?]*[.!?]?", re.IGNORECASE)
+# Words that ask for nothing: the small offline AI has answered them with random jobs.
+NO_REQUEST = re.compile(r"\W*(?:(?:no|nope|nah|nothing|cool|nice|great|good|not now|not really|it's fine|that's fine)\b\W*)+",
+                        re.IGNORECASE)
 HISTORY_LETTERS = 4500           # how much earlier talk is sent along with a question
 
 # For copied text: a short answer in plain words, so a long text still fits in the offline AI.
@@ -155,6 +158,8 @@ class Brain:
             say, actions = reply.get("say", ""), reply.get("actions") or []
             if not actions and self.last_source == "ollama" and CLAIMS.fullmatch(say.strip()):
                 say = "I can't do that one yet."
+            if self.last_source == "ollama" and NO_REQUEST.fullmatch(text):
+                actions = [a for a in actions if isinstance(a, dict) and a.get("type") == "sleep"]
             actions = [a for a in actions if isinstance(a, dict) and allowed(a)]
             for a in actions:                     # small AIs are bad at dates: use the day and time you really said
                 if a.get("type") == "calendar" and a.get("do") == "add":

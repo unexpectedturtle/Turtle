@@ -23,6 +23,8 @@ ASUS_VID = 0x0B05
 PIDS = {0x1A30, 0x1854, 0x1869, 0x1866, 0x19B6, 0x1822, 0x1ABE, 0x1B2C, 0x1B6E, 0x1C7A, 0x4B42}
 INPUT_ID, AURA_ID = 0x5A, 0x5D
 
+# Newer keyboards ignore colours until they get this greeting (the same one G-Helper sends).
+HELLO = [[AURA_ID, 0xB9], [AURA_ID, *b"ASUS Tech.Inc."], [AURA_ID, 0x05, 0x20, 0x31, 0x00, 0x20]]
 EFFECTS = {"static": 0, "breathing": 1, "colour cycle": 2, "rainbow": 3, "strobe": 10}
 SPEEDS = {"slow": 0xE1, "normal": 0xEB, "fast": 0xF5}
 
@@ -188,7 +190,7 @@ def _aura(mode, colour, colour2=(0, 0, 0), speed="normal"):
     message[8] = 0x00
     message[9] = 0x01 if mode == EFFECTS["breathing"] else 0x00
     message[10:13] = bytes(colour2)
-    return _send(AURA_ID, [message, [AURA_ID, 0xB5, 0, 0, 0], [AURA_ID, 0xB4]])
+    return _send(AURA_ID, HELLO + [message, [AURA_ID, 0xB5, 0, 0, 0], [AURA_ID, 0xB4]])
 
 
 def set_colour(colour) -> bool:

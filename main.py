@@ -388,6 +388,7 @@ class Assistant(threading.Thread):
             if (not raw.strip() or FILLERS.fullmatch(raw)) and ignored < 2:      # only a noise: keep listening
                 ignored += 1
                 self.bridge.state.emit("listening")
+                self.bridge.caption.emit("", "I didn't catch that.")
                 continue
             if not text:
                 if follow_ups == 0 and raw.strip():          # just "Turtle." - wait for the question
@@ -408,6 +409,7 @@ class Assistant(threading.Thread):
                 if ignored >= 3:
                     break
                 self.bridge.state.emit("listening")
+                self.bridge.caption.emit("", "That didn't sound like you.")
                 continue
             self.bridge.caption.emit(text, "")
             started = time.time()
@@ -415,6 +417,8 @@ class Assistant(threading.Thread):
             log.info("Reply from %s (%.1fs): %s", self.brain.last_source, time.time() - started,
                      f"({len(reply)} letters from your copied text)" if self.brain.private else repr(reply))
             cut_in = False
+            if hasattr(self.bridge, "source"):
+                self.bridge.source.emit(self.brain.last_source)
             if reply and self.say(reply):
                 cut_in = True
                 self.bridge.state.emit("listening")
@@ -579,6 +583,7 @@ def run_gui():
         mascot = Signal(bool)
         trick = Signal(str)
         reminder = Signal(str)
+        source = Signal(str)
 
     import tools
     from dashboard import Dashboard
@@ -655,6 +660,9 @@ def run_gui():
 
     bridge.state.connect(look_around)
     bridge.level.connect(orb.set_level)
+    bridge.source.connect(orb.set_source)
+    orb.stop_clicked.connect(assistant.hotkey_pressed)      # while it talks, this means "shush"
+    bridge.caption.connect(lambda you, turtle: turtle and pet.hear(turtle))
     bridge.caption.connect(lambda you, turtle: orb.set_caption(you, turtle))
     bridge.status.connect(tray.set_status)
     bridge.notify.connect(lambda title, text: tray.showMessage(title, text, QSystemTrayIcon.Information, 8000))

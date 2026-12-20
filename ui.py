@@ -79,6 +79,9 @@ def face(size, spacing=0.0, weight=QFont.Normal) -> QFont:
     return font
 
 
+BRAIN_NAMES = {"claude": "CLAUDE", "ollama": "OFFLINE AI", "instant": "INSTANT"}
+
+
 class OrbWindow(QWidget):
     """The main window: the shell in its ring, the answer, and live panels on both sides."""
 
@@ -86,6 +89,7 @@ class OrbWindow(QWidget):
     dashboard_clicked = Signal()
     settings_clicked = Signal()
     log_clicked = Signal()
+    stop_clicked = Signal()
 
     W, H = 1000, 600              # the big window: for long answers and "show me" requests
     SMALL_W, SMALL_H = 560, 132   # the small window: for quick questions (time, "open Spotify"...)
@@ -108,6 +112,7 @@ class OrbWindow(QWidget):
         self.accent = PALETTE["idle"][1]
         self.caption_you = ""
         self.caption_turtle = ""
+        self.source = ""             # who answered: "claude", "ollama" or "instant"
         self.user_name = ""
         self.started = time.time()
         self.wave = [0.0] * 40       # recent loudness values, drawn as the bars around the mic
@@ -141,11 +146,17 @@ class OrbWindow(QWidget):
         self.state = state
         if state == "listening":
             self.caption_turtle = ""
+        if state in ("listening", "thinking"):
+            self.source = ""
         if not self.isVisible() or self.windowOpacity() < 1:
             self.fade_in()
 
     def set_level(self, level):
         self.target_level = max(0.0, min(1.0, level))
+
+    def set_source(self, source):
+        self.source = source
+        self.update()
 
     def set_caption(self, you=None, turtle=None):
         if you is not None:
@@ -213,7 +224,7 @@ class OrbWindow(QWidget):
             {"mic": self.mic_clicked.emit, "close": self.fade_out, "minimize": lambda: self.set_compact(True),
              "expand": lambda: self.set_compact(False),
              "stats": self.dashboard_clicked.emit, "settings": self.settings_clicked.emit,
-             "terminal": self.log_clicked.emit}.get(name, lambda: None)()
+             "terminal": self.log_clicked.emit, "stop": self.stop_clicked.emit}.get(name, lambda: None)()
         else:
             self.drag_from = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
 
@@ -634,13 +645,31 @@ class OrbWindow(QWidget):
         p.drawLine(QPointF(c.x() - 4, c.y() - 4), QPointF(c.x() + 4, c.y() + 4))
         p.drawLine(QPointF(c.x() + 4, c.y() - 4), QPointF(c.x() - 4, c.y() + 4))
 
+        tag = BRAIN_NAMES.get(self.source, "")
+        if tag:
+            self._text(p, QRectF(w - 190, 17, 136, 20), tag, 8, QColor(140, 185, 210), Qt.AlignRight | Qt.AlignVCenter, 1.2)
+
         you, answer = self._words()
         text, color = (answer.replace("\n", " "), TEXT) if answer else (f"“{you}”", QColor(150, 195, 220))
-        self._text(p, QRectF(x0, 38, w - x0 - 34, 50), text, 11.5 if len(text) < 80 else 10.5, color,
+        top = 38
+        if you and answer:                            # what it heard, so you can see a mistake at once
+            heard = you if len(you) <= 56 else you[:53] + "..."
+            self._text(p, QRectF(x0, 36, w - x0 - 34, 17), f"“{heard}”", 8.5, QColor(140, 185, 210))
+            top = 52
+        self._text(p, QRectF(x0, top, w - x0 - 34, 90 - top), text, 11.5 if len(text) < 80 and top == 38 else 10, color,
                    Qt.AlignLeft | Qt.AlignVCenter | Qt.TextWordWrap)
 
+        if self.state == "speaking":                  # a Stop button while it talks
+            stop = QRectF(w - 48, h - 40, 28, 28)
+            self.buttons["stop"] = stop
+            p.setPen(QPen(QColor("white") if self.hover == "stop" else self.accent, 1.6))
+            p.setBrush(QColor(4, 22, 38, 235))
+            p.drawEllipse(stop)
+            p.fillRect(QRectF(stop.center().x() - 4.5, stop.center().y() - 4.5, 9, 9),
+                       QColor("white") if self.hover == "stop" else self.accent)
+
         active = self.state in ("listening", "speaking")
-        bars = 56
+        bars = 50                                     # leaves room for the Stop button
         for k in range(bars):
             x = x0 + 2 + k * ((w - x0 - 40) / bars)
             value = self.wave[-1 - (k % len(self.wave))] if active else 0.0
