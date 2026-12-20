@@ -337,6 +337,11 @@ class OrbWindow(QWidget):
         self._layer(p, "name", QRectF(cx - 190, cy + 48, 380, 44), None, lambda q: self._draw_name(q, cx, cy + 70))
         self._layer(p, "answer", QRectF(cx - 222, 304, 444, 190), self._words(), lambda q: self._draw_answer(q, cx, 306))
         self._draw_mic(p, cx, h - 62, t)
+        if self.state == "speaking":
+            self._draw_stop(p, QRectF(cx + 46, h - 94, 28, 28))
+        if BRAIN_NAMES.get(self.source):
+            self._text(p, QRectF(w - 280, 19, 180, 20), BRAIN_NAMES[self.source], 8.5, QColor(140, 185, 210),
+                       Qt.AlignRight | Qt.AlignVCenter, 1.2)
 
         self._look_at_laptop()
         facts = (time.strftime("%d %H:%M"), round(self.cpu), round(self.ram), str(self.facts))
@@ -611,6 +616,15 @@ class OrbWindow(QWidget):
                 p.drawLine(QPointF(c.x() - 5, c.y() - 5), QPointF(c.x() + 5, c.y() + 5))
                 p.drawLine(QPointF(c.x() + 5, c.y() - 5), QPointF(c.x() - 5, c.y() + 5))
 
+    def _draw_stop(self, p, stop):
+        """A Stop button while it talks."""
+        self.buttons["stop"] = stop
+        color = QColor("white") if self.hover == "stop" else self.accent
+        p.setPen(QPen(color, 1.6))
+        p.setBrush(QColor(4, 22, 38, 235))
+        p.drawEllipse(stop)
+        p.fillRect(QRectF(stop.center().x() - 4.5, stop.center().y() - 4.5, 9, 9), color)
+
     # ---------------------------------------------------- the small window
     def _paint_compact(self, p, w, h, t):
         """The emblem on the left, status and words in the middle, voice bars below."""
@@ -659,14 +673,8 @@ class OrbWindow(QWidget):
         self._text(p, QRectF(x0, top, w - x0 - 34, 90 - top), text, 11.5 if len(text) < 80 and top == 38 else 10, color,
                    Qt.AlignLeft | Qt.AlignVCenter | Qt.TextWordWrap)
 
-        if self.state == "speaking":                  # a Stop button while it talks
-            stop = QRectF(w - 48, h - 40, 28, 28)
-            self.buttons["stop"] = stop
-            p.setPen(QPen(QColor("white") if self.hover == "stop" else self.accent, 1.6))
-            p.setBrush(QColor(4, 22, 38, 235))
-            p.drawEllipse(stop)
-            p.fillRect(QRectF(stop.center().x() - 4.5, stop.center().y() - 4.5, 9, 9),
-                       QColor("white") if self.hover == "stop" else self.accent)
+        if self.state == "speaking":
+            self._draw_stop(p, QRectF(w - 48, h - 40, 28, 28))
 
         active = self.state in ("listening", "speaking")
         bars = 50                                     # leaves room for the Stop button

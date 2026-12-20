@@ -661,7 +661,8 @@ def run_gui():
     bridge.state.connect(look_around)
     bridge.level.connect(orb.set_level)
     bridge.source.connect(orb.set_source)
-    orb.stop_clicked.connect(assistant.hotkey_pressed)      # while it talks, this means "shush"
+    # Only hushes: a click just as it finishes must not wake it, so this isn't the hotkey.
+    orb.stop_clicked.connect(lambda: assistant.voice and assistant.voice.stop())
     bridge.caption.connect(lambda you, turtle: turtle and pet.hear(turtle))
     bridge.caption.connect(lambda you, turtle: orb.set_caption(you, turtle))
     bridge.status.connect(tray.set_status)
