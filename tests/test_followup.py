@@ -43,4 +43,18 @@ assert tools.fix_misheard("Read my nodes.") == "Read my notes."
 assert tools.fix_misheard("Add to the nodes.") == "Add to the notes."
 for kept in ("send it to the nodes in the network", "what are nodes"):     # networking homework stays as it is
     assert tools.fix_misheard(kept) == kept, kept
+# Everyday wordings that should be instant, not left to the AI.
+for said, kind, detail in (("no thanks", "sleep", None), ("No thank you.", "sleep", None),
+                           ("read my note", "note", "read"), ("set timer 5 minutes", "set_reminder", None),
+                           ("turn up the volume", "media", "volume_up"), ("increase the volume", "media", "volume_up"),
+                           ("turn down the music", "media", "volume_down"), ("turn on the next music", "media", "next"),
+                           ("can you stop the music", "media", "play_pause_off")):
+    quick = tools.quick_reply(said)
+    assert quick and quick[1] and quick[1][0]["type"] == kind, (said, quick)
+    assert detail is None or detail in (quick[1][0].get("do"), quick[1][0].get("key")), (said, quick)
+assert tools.quick_reply("set timer 5 minutes")[1][0]["minutes"] == 5
+for said in ("tell me the time", "can you tell me what time it is", "what's the time please"):
+    quick = tools.quick_reply(said)
+    assert quick and quick[0].startswith("It's "), (said, quick)
+assert tools.quick_reply("tell me the time in Tokyo") is None          # that one is for the AI
 print("All follow-up tests passed.")

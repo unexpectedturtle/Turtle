@@ -384,14 +384,15 @@ def quick_reply(text: str):
                 "brightness and laptop modes, take screenshots, take notes, do sums, type what you dictate, "
                 "keep your to-do list and calendar, find your files, read text you copied, explain what's on your screen, "
                 "translate, quiz you, run a focus timer, lock the laptop and search the web."), []
-    if re.fullmatch(r"(what('s| is) the )?time( is it)?( now)?|what time is it( now)?", t):
+    if re.fullmatch(r"(?:(?:can|could) you )?(?:please )?(?:tell me )?(?:(what('s| is) )?(the )?time( is it)?|what time (is it|it is))"
+                    r"( now)?(?: please)?", t):
         return f"It's {dt.datetime.now().strftime('%I:%M %p').lstrip('0')}.", []
     if re.fullmatch(r"(what('s| is) )?(today'?s |the )?date( today)?|what day is (it|today)( today)?", t):
         return f"Today is {now_text().rsplit(',', 1)[0]}.", []
     m = re.fullmatch(r"(?:please )?(?:open|launch|start) (?:the |my )?(.+?)(?: app)?(?: please)?", t)
     if m and m.group(1) not in media.SITES and _installed(m.group(1)):
         return f"Opening {m.group(1)}.", [{"type": "open_app", "name": m.group(1)}]
-    if re.fullmatch(r"(that's all|never ?mind|go to sleep|stop|goodbye|bye|thanks?|thank you)( " + CALLED + ")?", t):
+    if re.fullmatch(r"(that's all|never ?mind|go to sleep|stop|goodbye|bye|(no )?thanks?|(no )?thank you)( " + CALLED + ")?", t):
         return "Okay.", [{"type": "sleep"}]
     # Laptop and music commands come first, so "turn off the keyboard light" isn't "turn off" = sleep.
     early = parse_laptop(t) or parse_music_or_web(t)
@@ -537,17 +538,19 @@ def parse_music_or_web(t: str):
     t = re.sub(r" (com|org|net|io|ai|co|dev|uk|edu|gov)\b", r".\1", t)    # "github com" -> "github.com"
     t = re.sub(r"\s+", " ", t).strip()
     # --- music controls
-    if re.fullmatch(r"(pause|stop|turn off|mute)( the| my)? (music|song|spotify|video)|pause( it)?", t):
+    if re.fullmatch(r"(?:(?:can|could) you )?(?:please )?(?:(pause|stop|turn off|mute)( the| my)? (music|song|spotify|video)|pause( it)?)", t):
         return {"type": "media", "key": "play_pause_off"}
     if re.fullmatch(r"(resume|continue|unpause)( the| my)?( music| song| spotify)?", t):
         return {"type": "play_music", "query": ""}
-    if re.fullmatch(r"(next|skip)( this)?( song| track| one)?|play the next (song|track|one)", t):
+    if re.fullmatch(r"(next|skip)( this)?( song| track| one| music)?|(play|put on|turn on)( the)? next (song|track|one|music)", t):
         return {"type": "media", "key": "next"}
     if re.fullmatch(r"(previous|last|go back( to the)?( previous)?)( song| track)", t):
         return {"type": "media", "key": "previous"}
-    if re.fullmatch(r"(turn (it |the volume |the music )?up|(volume|sound) up|louder|make it louder)", t):
+    if re.fullmatch(r"(turn (it |the volume |the music )?up|turn up( the)? (volume|music|sound)|increase( the)? volume|"
+                    r"(volume|sound) up|louder|make it louder)", t):
         return {"type": "media", "key": "volume_up"}
-    if re.fullmatch(r"(turn (it |the volume |the music )?down|(volume|sound) down|quieter|make it quieter)", t):
+    if re.fullmatch(r"(turn (it |the volume |the music )?down|turn down( the)? (volume|music|sound)|(decrease|lower)( the)? volume|"
+                    r"(volume|sound) down|quieter|make it quieter)", t):
         return {"type": "media", "key": "volume_down"}
     # --- play something
     if re.fullmatch(r"(play|put on|turn on|start)( it)? again|play it", t):
@@ -617,7 +620,7 @@ def parse_extras(text: str):
                      raw, re.IGNORECASE)
     if m:
         return {"type": "note", "do": "add", "text": next(g for g in m.groups() if g)}
-    if re.fullmatch(r"(read|show|tell me|what are)( me)?( all)?( my| the)? notes", low):
+    if re.fullmatch(r"(read|show|tell me|what are)( me)?( all)?( my| the)? notes|(read|show)( me)?( my| the)? note", low):
         return {"type": "note", "do": "read"}
     if re.fullmatch(r"(delete|remove)( my| the)? last note|(delete|remove) (that|this|the)( last)? note", low):
         return {"type": "note", "do": "delete_last"}
@@ -852,7 +855,7 @@ def parse_reminder(t: str):
     if "half an hour" in t:
         return {"type": "set_reminder", "text": what or "Your reminder", "minutes": 30}
     number = r"(?:\d+(?:\.\d+)?|[a-z-]+)"
-    m = re.search(rf"\b(?:in|for) ({number} {UNIT}(?: (?:and )?{number} {UNIT})*)\b", t)
+    m = re.search(rf"\b(?:in|for|timer) ({number} {UNIT}(?: (?:and )?{number} {UNIT})*)\b", t)
     if m:
         minutes = 0
         for amount, unit in re.findall(rf"({number}) ({UNIT})", m.group(1).replace(" and ", " ")):

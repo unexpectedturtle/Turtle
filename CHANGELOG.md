@@ -23,6 +23,7 @@ next number and the date.
 
 **Changed**
 - When Turtle asks you something (your username, a city), it takes your next words as the answer, even if they contain "Turtle"
+- Instant answers for more wordings: "no thanks", "tell me the time", "turn up the volume", "set timer 5 minutes", "turn on the next music", "read my note"
 - "Delete that note" deletes the note you just added
 - "Delete my notes" asks which to delete instead of saying it can't, and "nodes" is heard as "notes"
 - Turtle stops listening when you stop talking, even with music or a video playing (it was waiting up to 20 seconds)
