@@ -36,7 +36,8 @@ OLD = 10 * 60                            # seconds: a message older than this is
 CODE_LIFE, CODE_TRIES = 10 * 60, 5
 NOT_FROM_HERE = "I can't do that from Telegram."
 # Forgetting and renaming happen while a sentence is being read, so they are stopped before that.
-MEMORY = re.compile(r"\b(forget|call me|my name is|my name's|i am called|i'm called|remember|delete (?:my|your) memory)\b", re.I)
+MEMORY = re.compile(r"^(?:please )?(?:(?:can|could) you )?(?:forget|call me|my name is|my name's|i am called|i'm called|"
+                    r"remember(?! to\b)|delete (?:my|your) memory)\b", re.I)
 
 
 # The buttons under the chat: what is shown, and the sentence it says for you.
@@ -48,6 +49,14 @@ ASK = {"Add a task": ("What should I add to your to-do list?", lambda words: f"a
        "Remind me": ("What, and when? For example: call mom at 5 pm",
                      lambda words: "remind me " + (words if re.match(r"(to|at|in|on|tomorrow|every)\b", words, re.I)
                                                    else f"to {words}"))}
+# The "/" commands: a button's name, or what the words after the command turn into.
+SHORT = {"today": "Morning briefing", "todo": "My to-do list", "reminders": "My reminders", "calendar": "My calendar",
+         "status": "Laptop status", "battery": "Battery", "add": "Add a task", "remind": "Remind me"}
+COMMANDS = [("today", "Morning briefing"), ("todo", "My to-do list"), ("add", "Add a task: /add buy milk"),
+            ("remind", "Remind me: /remind call mom at 5 pm"), ("reminders", "My reminders"), ("calendar", "Today's calendar"),
+            ("note", "Save a note: /note buy a cable"), ("notes", "Read my notes"), ("status", "How is my laptop"),
+            ("battery", "Battery level"), ("help", "What I can do"), ("off", "Switch the bot off")]
+HELP = "\n".join(f"/{name} - {what}" for name, what in COMMANDS) + "\n\nOr just write to me."
 LABELS = [*MENU, *ASK]
 KEYBOARD = {"keyboard": [[{"text": label} for label in LABELS[i:i + 2]] for i in range(0, len(LABELS), 2)],
             "resize_keyboard": True, "is_persistent": True}
@@ -112,6 +121,7 @@ class Bot:
         self.turtle.remote = True            # its own brain: nothing is shared with what you say at the laptop
         self._stop = None
         self.asking = None                   # the button that is waiting for your words
+        self.strangers, self.told_offline = set(), 0.0
         self.code = None                     # (the code, when it was made, tries left)
 
     # -------------------------------------------------------- on and off
@@ -153,7 +163,7 @@ class Bot:
     def _loop(self, token, stop):
         offset, wait = 0, 2
         try:                                                 # the "/" menu next to the writing box
-            self.call(token, "setMyCommands", commands=[{"command": "menu", "description": "Show the buttons"}])
+            self.call(token, "setMyCommands", commands=[{"command": n, "description": d} for n, d in COMMANDS])
         except Exception as error:
             log.warning("Telegram menu: %s", scrub(error)[:200])
         while not stop.is_set():
@@ -161,9 +171,9 @@ class Bot:
                 updates = self.call(token, "getUpdates", offset=offset, timeout=25, allowed_updates=["message"])
                 wait = 2
                 for update in updates:
-                    offset = update["update_id"] + 1
-                    if stop.is_set():
+                    if stop.is_set():                        # leave it for the next start
                         break
+                    offset = update["update_id"] + 1
                     self.handle(token, update.get("message") or {})
                 if stop.is_set() and offset:                 # tell Telegram these are done
                     self.call(token, "getUpdates", offset=offset, timeout=0)
@@ -180,18 +190,26 @@ class Bot:
     # -------------------------------------------------------- one message
     def handle(self, token, message: dict):
         sender, chat = message.get("from") or {}, message.get("chat") or {}
-        text = (message.get("text") or "").strip()[:500]
-        if chat.get("type") != "private" or not text or sender.get("is_bot"):
+        text = message.get("text")
+        text = text.strip()[:500] if isinstance(text, str) else ""
+        if chat.get("type") != "private" or sender.get("is_bot"):
             return
         who, owner = sender.get("id"), settings().get("owner")
         if owner is None:
-            return self._link(token, who, chat.get("id"), text)
+            return self._link(token, who, chat.get("id"), text) if text else None
         if who != owner:
-            write_log(f"ignored a message from someone else (id {who})")
+            if who not in self.strangers and len(self.strangers) < 100:     # once each: the log can't be flooded
+                self.strangers.add(who)
+                write_log(f"ignored a message from someone else (id {who})")
             return
         if time.time() - message.get("date", 0) > OLD:
             write_log(f"too old, not done: {text}")
+            if time.time() - self.told_offline < OLD:
+                return
+            self.told_offline = time.time()
             return self.send(token, chat["id"], "I was offline when you sent that. Please send it again.")
+        if not text:
+            return self.send(token, chat["id"], "I can only read written messages.")
         write_log(f"you: {text}")
         reply = self.answer(text)
         write_log(f"turtle: {reply}")
@@ -216,8 +234,28 @@ class Bot:
             self.stop(for_good=True)
             return "The Telegram bot is off. Turn it on again at the laptop."
         asked, self.asking = self.asking, None
-        if text in ("/start", "/menu"):
-            return "Hello! Pick a button, or just write to me."
+        own = bool(asked)                        # your own words for a button: not a command about memory
+        if text.startswith("/"):
+            name, _, rest = text[1:].partition(" ")
+            name, rest = name.split("@")[0].lower(), rest.strip()   # "/todo@my_bot" works too
+            if name in ("start", "menu"):
+                return "Hello! Pick a button, type / for the commands, or just write to me."
+            if name == "off":
+                return self.answer("stop the telegram bot")
+            if name == "notes":
+                text, asked = "read my notes", None
+            elif name == "note":
+                if not rest:
+                    return "Write it like this: /note buy a cable"
+                text, own, asked = f"take a note {rest}", True, None
+            elif name in SHORT:
+                label = SHORT[name]
+                if label in ASK and rest:
+                    text, own, asked = ASK[label][1](rest), True, None
+                else:
+                    text, asked = label, None
+            else:
+                return HELP
         if text in ASK:
             self.asking = text
             return ASK[text][0]
@@ -225,10 +263,36 @@ class Bot:
             text = MENU[text]
         elif asked:
             text = ASK[asked][1](text)
-        if MEMORY.search(text) and not re.search(r"\bremind", text, re.I):
+        if not own and MEMORY.search(text):
             return "Changing what I remember only works at the laptop."
         try:
-            return self.turtle.handle(text)[0] or "Done."
+            before = list(self.reminders.items)
+            reply = self.turtle.handle(text)[0] or "Done."
+            self._mark_phone(before)
+            return reply
         except Exception as error:
             log.error("Telegram request failed: %s", scrub(error))
             return "Sorry, that didn't work."
+
+    def _mark_phone(self, before):
+        """A reminder set from the phone must also reach the phone: you may not be at the laptop."""
+        with self.reminders.lock:
+            new = [r for r in self.reminders.items if r not in before]
+            if new:
+                for item in new:
+                    item["phone"] = True
+                self.reminders._save()
+
+    def tell(self, words: str):
+        """Send you a message (a reminder that came due). Never holds up the caller."""
+        token, saved = load_token(), settings()
+        if not (self._stop and token and saved.get("owner")):
+            return
+
+        def go():
+            try:
+                self.send(token, saved["owner"], words)        # in a private chat, the chat is you
+                write_log(f"turtle: {words}")
+            except Exception as error:
+                log.warning("Telegram: %s", scrub(error)[:200])
+        threading.Thread(target=go, daemon=True).start()

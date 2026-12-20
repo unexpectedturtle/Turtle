@@ -190,7 +190,8 @@ class Brain:
                 say = "I can't do that one yet."
             if self.last_source == "ollama" and NO_REQUEST.fullmatch(text):
                 actions = [a for a in actions if isinstance(a, dict) and a.get("type") == "sleep"]
-            actions = [a for a in actions if isinstance(a, dict) and allowed(a)]
+            # From the phone, the stricter from_phone() below does this, and says so when it drops something.
+            actions = [a for a in actions if isinstance(a, dict) and (self.remote or allowed(a))]
             for a in actions:                     # small AIs are bad at dates: use the day and time you really said
                 if a.get("type") == "calendar" and a.get("do") == "add":
                     import agenda
