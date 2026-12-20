@@ -4,8 +4,31 @@ read your settings or memory and never write into your log."""
 import atexit
 import os
 import shutil
+import sys
 import tempfile
+from pathlib import Path
 
 FOLDER = tempfile.mkdtemp(prefix="turtle-test-")
 os.environ["TURTLE_DATA_DIR"] = FOLDER
 atexit.register(shutil.rmtree, FOLDER, ignore_errors=True)
+
+# No test may ever press keys on the real computer.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import pc  # noqa: E402
+
+pc.send_text = lambda text: True
+
+# No test may open your files, or look at what you copied.
+import clip  # noqa: E402
+import files  # noqa: E402
+
+opened = []                      # what would have been opened or shown
+files._start = lambda path: opened.append(("open", str(path)))
+files._show = lambda path: opened.append(("show", str(path)))
+files.places = lambda: []
+clip.copied_text = lambda: ("", "Copy some text first.")
+
+# ... or read your screen.
+import screen  # noqa: E402
+
+screen.read_front = lambda: ("", "", "I don't see an open window.")

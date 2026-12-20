@@ -16,8 +16,11 @@ import config
 
 class Microphone:
     def __init__(self, device=None):
-        device = config.MIC_DEVICE if device is None else device
+        self.device = config.MIC_DEVICE if device is None else device
         self.frames = queue.Queue(maxsize=500)  # ~40 s of audio before old frames are dropped
+        self.stream = None
+
+    def _open(self, device):
         self.stream = sd.InputStream(
             samplerate=config.SAMPLE_RATE,
             blocksize=config.FRAME_SAMPLES,
@@ -26,6 +29,7 @@ class Microphone:
             device=device,
             callback=self._on_audio,
         )
+        self.stream.start()
 
     def _on_audio(self, indata, frame_count, time_info, status):
         """Called by sounddevice on its own thread every 80 ms with fresh audio."""
@@ -36,11 +40,28 @@ class Microphone:
             self.frames.put_nowait(indata[:, 0].copy())
 
     def start(self):
-        self.stream.start()
+        try:
+            self._open(self.device)
+        except Exception:
+            if self.device is None:
+                raise
+            self._open(None)        # the one you picked is gone: use Windows' default
 
     def stop(self):
-        self.stream.stop()
-        self.stream.close()
+        stream, self.stream = self.stream, None
+        if stream:
+            stream.stop()
+            stream.close()
+
+    def restart(self):
+        """Open the microphone again after it was unplugged or the laptop slept."""
+        try:
+            self.stop()
+        except Exception:
+            pass                    # it's already gone
+        sd._terminate()             # makes the sound library look for new devices
+        sd._initialize()
+        self.start()
 
     def read(self, timeout=1.0):
         """Next 80 ms frame (1280 int16 samples), or None if nothing arrived in time."""

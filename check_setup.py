@@ -40,7 +40,7 @@ else:
 # Packages.
 import compat  # noqa: E402,F401
 missing = []
-for module in ["numpy", "sounddevice", "webrtcvad", "faster_whisper", "openwakeword", "piper_tts",
+for module in ["numpy", "sounddevice", "webrtcvad", "faster_whisper", "openwakeword", "piper_tts", "kokoro_onnx",
                "ddgs", "requests", "PySide6", "keyboard"]:
     try:
         importlib.import_module(module)
@@ -54,8 +54,8 @@ else:
 import config  # noqa: E402
 
 # Models.
-voice = config.PIPER_DIR / f"{config.PIPER_VOICE}.onnx"
-good(f"Voice {config.PIPER_VOICE}") if voice.exists() else bad("Voice missing: run  python setup_models.py")
+from voice import installed_voices  # noqa: E402
+good(f"Voice {config.PIPER_VOICE}") if config.PIPER_VOICE in installed_voices() else bad("Voice missing: run  python setup_models.py")
 if config.OWW_MELSPEC.exists() and config.OWW_EMBEDDING.exists():
     good("openWakeWord feature models")
 else:
@@ -64,7 +64,7 @@ if config.WAKE_MODEL.exists():
     good("'Hey Turtle' wake word trained")
 else:
     bad("Wake word not trained: run  python train_wake_word.py")
-if any(config.WHISPER_DIR.glob("**/model.bin")):
+if all(any(config.WHISPER_DIR.glob(f"**/*{name}*/**/model.bin")) for name in (config.WHISPER_MODEL, config.WAKE_WHISPER_MODEL)):
     good(f"Whisper {config.WHISPER_MODEL}")
 else:
     bad("Whisper model missing: run  python setup_models.py")

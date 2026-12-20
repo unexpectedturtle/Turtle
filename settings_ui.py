@@ -1,5 +1,5 @@
 """
-settings_ui.py - Turtle's Settings window, in the same green glass style as the widgets.
+settings_ui.py - Turtle's Settings window, in the same blue glass style as the widgets.
 
 Open it with the gear button on Turtle's window, the tray menu ("Settings..."), or say
 "Hey Turtle, open your settings". Changes are saved to data/settings.json when you press Save
@@ -21,22 +21,25 @@ from widgets import HudWidget
 
 EXTRA_STYLE = """
 QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; border: none; }
-QLabel#section { color: #00E6A0; font-size: 8pt; font-weight: 600; letter-spacing: 2px; padding-top: 10px; }
-QLabel#hint { color: #78BEAA; font-size: 8.5pt; }
+QLabel#section { color: #3CBEFF; font-size: 8pt; font-weight: 600; letter-spacing: 2px; padding-top: 10px; }
+QLabel#hint { color: #87B2CD; font-size: 8.5pt; }
 QCheckBox { spacing: 8px; }
-QCheckBox::indicator { width: 16px; height: 16px; border: 1px solid rgba(0,230,160,140); border-radius: 4px;
-                       background: rgba(0,40,32,190); }
-QCheckBox::indicator:checked { background: #00E6A0; }
-QComboBox { background: rgba(0,40,32,190); border: 1px solid rgba(0,230,160,110); border-radius: 6px; padding: 5px 8px; }
-QComboBox QAbstractItemView { background: #04221C; border: 1px solid #00E6A0; selection-background-color: #00A878; }
-QSlider::groove:horizontal { height: 4px; background: rgba(0,230,160,60); border-radius: 2px; }
-QSlider::sub-page:horizontal { background: #00E6A0; border-radius: 2px; }
-QSlider::handle:horizontal { background: #E1FFF5; border: 2px solid #00E6A0; width: 12px; margin: -6px 0; border-radius: 8px; }
-QPushButton#primary { background: #00A878; border-color: #00E6A0; font-weight: 600; }
-QPushButton#primary:hover { background: #00C890; }
-QScrollBar:vertical { background: transparent; width: 8px; }
-QScrollBar::handle:vertical { background: rgba(0,230,160,90); border-radius: 4px; }
+QCheckBox::indicator { width: 16px; height: 16px; border: 1px solid rgba(0,170,255,140); border-radius: 4px;
+                       background: rgba(4,26,44,190); }
+QCheckBox::indicator:checked { background: #3CBEFF; }
+QComboBox { background: rgba(4,26,44,190); border: 1px solid rgba(0,170,255,110); border-radius: 6px; padding: 5px 8px; }
+QComboBox QAbstractItemView { background: #061A2C; border: 1px solid #3CBEFF; selection-background-color: #0078C8; }
+QSlider::groove:horizontal { height: 4px; background: rgba(0,170,255,60); border-radius: 2px; }
+QSlider::sub-page:horizontal { background: #3CBEFF; border-radius: 2px; }
+QSlider::handle:horizontal { background: #E4F2FC; border: 2px solid #3CBEFF; width: 12px; margin: -6px 0; border-radius: 8px; }
+QPushButton#primary { background: #0078C8; border-color: #3CBEFF; font-weight: 600; }
+QPushButton#primary:hover { background: #0096F0; }
+"""
+SCROLL_STYLE = """
+QScrollBar:vertical { background: #0A2236; width: 8px; border: none; border-radius: 4px; }
+QScrollBar::handle:vertical { background: #1E6FA8; min-height: 30px; border-radius: 4px; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }
 """
 
 
@@ -55,7 +58,8 @@ class Combo(QComboBox):
 
 
 def installed_voices():
-    return sorted(p.stem for p in config.PIPER_DIR.glob("*.onnx"))
+    import voice
+    return voice.installed_voices()
 
 
 def installed_ollama_models():
@@ -82,6 +86,7 @@ class SettingsWindow(HudWidget):
         scroll.setFrameShape(QFrame.NoFrame)
         scroll.viewport().setAutoFillBackground(False)
         scroll.viewport().setStyleSheet("background: transparent;")
+        scroll.verticalScrollBar().setStyleSheet(SCROLL_STYLE)     # it ignores the window's own style
         self.body.addWidget(scroll)
         self._fill()
         bottom = QHBoxLayout()
@@ -106,9 +111,9 @@ class SettingsWindow(HudWidget):
         self.form.setSpacing(8)
         inner.setObjectName("inner")
         inner.setStyleSheet("#inner { background: transparent; }")
+        self.scroll.setWidget(inner)          # throws away the old page; done first, so the new one gets the window's style
         self._build()
         self.form.addStretch()
-        self.scroll.setWidget(inner)          # also throws away the old page
 
     # ------------------------------------------------------------ building the page
     def section(self, text):
@@ -186,7 +191,7 @@ class SettingsWindow(HudWidget):
         row.addWidget(box, 1)
         self.fields["MIC_DEVICE"] = lambda: None if box.currentIndex() == 0 else devices[box.currentIndex() - 1][0]
         self.form.addLayout(row)
-        self.hint("Microphone changes apply after you restart Turtle.")
+        self.hint(f"Microphone changes apply after you restart {config.NAME}.")
 
     def list_field(self, key, text, placeholder):
         """A line where you type a comma-separated list."""
@@ -205,12 +210,13 @@ class SettingsWindow(HudWidget):
         row = QHBoxLayout()
         row.addWidget(QLabel("Your name"))
         self.name = QLineEdit(memory.name())
-        self.name.setPlaceholderText("What should Turtle call you?")
+        self.name.setPlaceholderText(f"What should {config.NAME} call you?")
         self.name.setMaxLength(40)
         row.addWidget(self.name, 1)
         self.form.addLayout(row)
-        self.check("GREET_ON_WAKE", "Say hello every time I wake Turtle up")
-        forget = QPushButton("Forget everything Turtle remembers about me")
+        self.check("GREET_ON_WAKE", f"Say hello every time I wake {config.NAME} up")
+        self.check("KEEP_TALKS", "Remember all our conversations (saved only on this laptop)")
+        forget = QPushButton(f"Forget everything {config.NAME} remembers about me")
         forget.clicked.connect(self.forget)
         self.form.addWidget(forget)
 
@@ -223,7 +229,7 @@ class SettingsWindow(HudWidget):
         self.form.addLayout(row)
         self.fields["WEATHER_CITY"] = lambda: city.text().strip()
 
-        self.section("Turtle's voice")
+        self.section(f"{config.NAME}'s voice")
         voices = installed_voices()
         row, box = self.combo("PIPER_VOICE", "Voice", voices, config.PIPER_VOICE)
         test = QPushButton("Test")
@@ -232,26 +238,30 @@ class SettingsWindow(HudWidget):
         self.slider("SPEAKING_RATE", "Speaking speed", 0.7, 1.4, 0.05, lambda v: f"{v:.2f}x",
                     convert=lambda v: round(1 / v, 3), show=lambda rate: 1 / rate)
 
+        self.slider("VOICE_EXPRESSION", "Expression (not for kokoro voices)", 0.0, 1.0, 0.05,
+                    lambda v: "natural" if abs(v - 0.5) < 0.01 else f"{v:.2f}")
         self.slider("SPEAKING_VOLUME", "Volume", 0.1, 1.0, 0.05, lambda v: f"{v * 100:.0f}%")
 
         self.section("Listening")
-        self.check("INTERRUPT_BY_VOICE", "Say \"Hey Turtle\" to stop me while I'm talking")
+        self.check("INTERRUPT_BY_VOICE", f"Say \"Hey {config.NAME}\" to stop me while I'm talking")
         self.mic_row()
-        self.check("ONLY_MY_VOICE", "Only answer to my voice (after \"Teach Turtle my voice\")")
+        self.combo("WHISPER_MODEL", "Hearing", list(settings.SCHEMA["WHISPER_MODEL"][1]), config.WHISPER_MODEL)
+        self.hint("small.en understands you best; base.en answers about a second sooner. Used from the next start.")
+        self.check("ONLY_MY_VOICE", f"Only answer to my voice (after \"Teach {config.NAME} my voice\")")
         self.slider("VOICE_MATCH", "Voice strictness", 0.30, 0.80, 0.01, lambda v: f"{v:.2f}")
         self.hint("Higher = stricter (fewer strangers get through, but it may miss you).")
-        teach = QPushButton("Teach Turtle my voice...")
+        teach = QPushButton(f"Teach {config.NAME} my voice...")
         teach.clicked.connect(self.teach_requested)
         self.form.addWidget(teach)
-        self.slider("WAKE_THRESHOLD", "\"Hey Turtle\" sensitivity", 0.50, 0.99, 0.01,
+        self.slider("WAKE_THRESHOLD", f"\"Hey {config.NAME}\" sensitivity", 0.50, 0.99, 0.01,
                     lambda v: f"{v:.2f}")
-        self.hint("Lower wakes Turtle more easily; higher means fewer false wake-ups.")
+        self.hint(f"Lower wakes {config.NAME} more easily; higher means fewer false wake-ups.")
         self.check("VERIFY_WAKE_WORD", "Double-check every wake-up with speech recognition")
         self.slider("FOLLOW_UP_SECONDS", "Wait for my next question", 3, 20, 1, lambda v: f"{v:.0f} s",
                     convert=float)
         self.slider("MAX_FOLLOW_UPS", "Follow-ups per wake-up", 0, 12, 1, lambda v: f"{v:.0f}",
                     convert=int)
-        self.check("FOLLOW_UPS_NEED_NAME", "Follow-ups must say \"Turtle\" until it knows my voice")
+        self.check("FOLLOW_UPS_NEED_NAME", f"Follow-ups must say \"{config.NAME}\" until it knows my voice")
 
         self.section("Brain")
         self.combo("CLAUDE_MODEL", "Claude model", list(settings.SCHEMA["CLAUDE_MODEL"][1]), config.CLAUDE_MODEL)
@@ -263,25 +273,26 @@ class SettingsWindow(HudWidget):
                   "otherwise the offline model answers.")
 
         self.section("Security")
-        self.list_field("BLOCKED_APPS", "Apps Turtle must never open", "e.g. Steam, Discord")
-        self.list_field("BLOCKED_SITES", "Websites Turtle must never open", "e.g. tiktok.com")
+        self.list_field("BLOCKED_APPS", f"Apps {config.NAME} must never open", "e.g. Steam, Discord")
+        self.list_field("BLOCKED_SITES", f"Websites {config.NAME} must never open", "e.g. tiktok.com")
         self.hint("Command Prompt, PowerShell, Registry Editor and other system tools are always blocked.")
 
         self.section("Privacy")
-        clear = QPushButton("Clear Turtle's log")
+        clear = QPushButton(f"Clear {config.NAME}'s log")
         clear.clicked.connect(self.clear_log)
         self.form.addWidget(clear)
 
         self.section("Mascot")
         self.check("SHOW_MASCOT", "Show the little turtle on my desktop")
+        self.check("MASCOT_WALKS", "Let it walk around the screen")
 
         self.section("Windows")
-        self.check("START_WITH_WINDOWS", "Start Turtle when I log in to Windows")
+        self.check("START_WITH_WINDOWS", f"Start {config.NAME} when I log in to Windows")
 
         self.section("Desktop widgets")
         row = QHBoxLayout()
-        for kind in ("claude", "notion", "clock", "system", "music"):
-            button = QPushButton(kind.title())
+        for kind in ("claude", "notion", "clock", "system", "music", "todo"):
+            button = QPushButton("To-do" if kind == "todo" else kind.title())
             button.clicked.connect(lambda _=False, k=kind: self.widget_requested.emit(k))
             row.addWidget(button)
         self.form.addLayout(row)
@@ -319,7 +330,7 @@ class SettingsWindow(HudWidget):
             config.LOG_FILE.write_text("", "utf-8")
             self.status.setText("The log has been cleared.")
         except OSError:
-            self.status.setText("Couldn't clear the log (it's in use). Try again after quitting Turtle.")
+            self.status.setText(f"Couldn't clear the log (it's in use). Try again after quitting {config.NAME}.")
 
     def reset_defaults(self):
         settings.reset()
@@ -331,10 +342,11 @@ class SettingsWindow(HudWidget):
         self.status.setText("Defaults restored.")
 
     def forget(self):
-        memory.forget_all()
+        done = memory.forget_all()
         self.name.clear()
         self.name_changed.emit("")
-        self.status.setText("Okay, Turtle has forgotten everything about you.")
+        self.status.setText(f"Okay, {config.NAME} has forgotten everything about you." if done else
+                            "The old talks are in use. Please try again in a moment.")
 
     def open(self):
         if not self.isVisible():

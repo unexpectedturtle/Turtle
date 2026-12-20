@@ -1,11 +1,11 @@
 # 🐢 Turtle: a free, Jarvis-style voice assistant for Windows
 
-Say **"Hey Turtle"**. A glowing orb fades in, Turtle listens, thinks, and answers out
+Say **"Hey Turtle"**. A glowing window fades in, Turtle listens, thinks, and answers out
 loud. Then it fades away and waits for you again.
 
-![Turtle's window: a glass sphere with a glowing turtle, orbit rings and voice bars](docs/orb.png)
+![Turtle's window: a glowing turtle shell in a metal ring, with its answer, what it is doing, the clock and the laptop's status](docs/orb.png)
 
-Quick questions (the time, "open Spotify") get a small window; long answers get the big one (click the sphere to grow it yourself):
+Quick questions (the time, "open Spotify") get a small window; long answers get the big one (click the round emblem to grow it yourself):
 
 ![Turtle's small window](docs/orb_small.png)
 
@@ -15,7 +15,7 @@ Say *"Hey Turtle, show me my laptop usage"* for the system dashboard:
 
 Desktop widgets:
 
-![Claude, Notion, clock, system and music widgets](docs/widgets.png)
+![Claude, Notion, clock, system, music and to-do widgets](docs/widgets.png)
 
 **100% free.** No API keys and no paid services. Everything runs on your laptop,
 except the smart brain, which uses the Claude subscription you already have through
@@ -24,16 +24,19 @@ Claude Code.
 | | How | Cost |
 |---|---|---|
 | Wake word | [openWakeWord](https://github.com/dscripka/openWakeWord) with a custom-trained **"Hey Turtle"** model | free, offline |
-| Speech-to-text | [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (`base.en`) + WebRTC voice activity detection | free, offline |
+| Speech-to-text | [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (`small.en` for what you say, `base.en` to double-check the wake word) + WebRTC voice activity detection | free, offline |
 | Brain | [Claude Code](https://claude.com/claude-code) headless mode (`claude -p`) | your Claude subscription |
-| Offline brain | [Ollama](https://ollama.com) with `llama3.2:3b`, used automatically when offline | free, offline |
-| Voice | [Piper](https://github.com/OHF-Voice/piper1-gpl) `en_US-lessac-high` | free, offline |
+| Offline brain | [Ollama](https://ollama.com) with `qwen3:8b`, used automatically when you're offline or not logged in to Claude | free, offline |
+| Voice | [Kokoro](https://github.com/thewh1teagle/kokoro-onnx) (natural voices), [Piper](https://github.com/OHF-Voice/piper1-gpl) as a backup | free, offline |
 | Web search | DuckDuckGo via [`ddgs`](https://pypi.org/project/ddgs/) | free, no key |
 | Orb + tray | PySide6 (Qt) | free |
 
+**Contents:** [What it can do](#what-turtle-can-do) · [Requirements](#requirements) · [Install](#install) · [Check the installation](#check-the-installation) · [Run](#run) · [Configure](#settings) · [Architecture](#architecture) · [Security](#security-and-permissions) · [Development and tests](#development-and-tests) · [Versions](#versions) · [Contributing](#contributing) · [Disclaimer](#disclaimer) · [License](#license)
+
 ## What Turtle can do
 
-- Answer questions and chat, remembering the last few things you said
+- Answer questions and chat, and follow the conversation
+- **Long-term memory:** it keeps your conversations for good, also after a restart: *"where did I park?"*, *"what did we talk about yesterday?"*. *"Forget that"* removes the last talk, *"forget everything about me"* removes them all
 - **Search the web**: *"Hey Turtle, who won the game last night?"*
 - Tell the **time and date**
 - **Open apps and websites**: browser, Notion, VS Code, Sticky Notes, Spotify, and anything you add in `config.py`
@@ -42,11 +45,27 @@ Claude Code.
 - **Laptop**: *"show me my laptop usage"* (live dashboard), *"volume 40"*, *"brightness 70"*, *"turbo mode"* (ASUS ROG).
 - **Desktop widgets**: *"make me a Claude widget"* (mini chat), *"Notion widget"* (page shortcuts), *"clock widget"*, *"system widget"*, *"music widget"*. *"Close all widgets"* removes them.
 - **Keyboard lights** (ASUS ROG, experimental): the commands exist, but they don't yet change the lights on every laptop (not on the ROG Strix G16 G614FM).
-- **Routines**: *"work mode"*, *"study mode"*, *"relax mode"* do several jobs at once. Add your own in `data/routines.json`.
+- **Dictation**: click where you want the words, then *"type see you at five"*. It never presses Enter and won't type into a terminal.
+- **Voice**: *"talk slower"*, *"talk louder"*, *"use Emma's voice"*, *"use Jarvis voice"*. Natural voices: butler, George, Fable, Emma, Michael, Fenrir, Heart, Bella.
+- **To-do list**: *"add milk to my list"*, *"what's on my list"*, *"I finished the homework"*, *"make me a to-do widget"*.
+- **Calendar**: *"add dentist on Friday at 3 pm"*, *"what do I have tomorrow"*, *"cancel the dentist"*. It tells you 15 minutes before. The calendar lives on this laptop only; it isn't connected to Google or Outlook.
+- **Read to me**: copy some text, then *"read this"*, *"summarise this"*, *"explain this text"* or *"translate this into Spanish"*. Text that a password manager marks as secret is refused.
+- **Find my files**: *"find my CV"*, *"open my downloads"*, *"open my newest download"*. Documents, pictures, music and videos open; programs and scripts are only shown in their folder.
+- **Screen helper**: *"read my screen"*, *"explain this error"*. It reads the window in front with the text recognition built into Windows, and deletes the picture straight away.
+- **Translator**: *"how do you say good morning in Spanish"*. The offline AI is good at the big European languages and weak at others (it tells you when it isn't sure).
+- **Study quiz**: *"quiz me on computer networking"*: 5 questions, say *"skip"* or *"stop the quiz"*. It works best after you've taught Turtle your voice, so it doesn't take someone else's talk as your answer.
+- **Notes**: *"take a note: buy a USB stick"*, *"read my notes"*, *"delete my last note"*.
+- **Sums**: *"what is 15 percent of 80"*, *"12 times 7"*.
+- **Focus timer**: *"start a focus session"* (25 minutes), *"start a 50 minute focus session"*, *"how long is left"*, *"stop the focus session"*.
+- **Also**: *"say that again"*, *"flip a coin"*, *"roll a dice"*, *"tell me a joke"*, *"what can you do"*, and a warning when the battery gets low.
+- **Screenshots**: *"take a screenshot"*, *"open that screenshot"*, *"close all windows"* (minimises them), *"close the window"* (closes Turtle's own panels).
+- **Routines**: *"work mode"*, *"study mode"*, *"relax mode"* do several jobs at once. Add your own in `data/routines.json`. Time one with *"start study mode every day at 7 pm"* and stop it with *"stop the timed study mode"* (Turtle must be running; if it's more than 30 minutes late, it waits for tomorrow).
 - **Briefing and weather**: *"good morning"* or *"brief me"*. Say *"my city is London"* to include the weather (from Open-Meteo, free).
 - **Stop it mid-sentence**: say *"Hey Turtle"* while it's talking.
 - **Everyday jobs**: *"how much battery do I have"*, *"lock my laptop"*, *"take a screenshot"*, *"close Notion"* (the app can still ask you to save).
-- **Desktop mascot**: a little turtle that sleeps in the corner. Click to pet it, double-click to talk, drag it anywhere. *"Hide the mascot"* / *"show the mascot"*.
+- **Desktop mascot**: a little robot turtle that turns its head to your mouse, strolls along the screen, wears a nightcap at night and counts down to your next reminder. Click to pet it, double-click to talk, drag it anywhere, right-click for actions. It pulls into its shell to sleep and comes out when it wakes. It celebrates when you finish a to-do, waves when you come back to the laptop and nods along to Spotify. *"Dance"*, *"spin"*, *"wave"*, *"swim"*, *"stretch"*, *"eat your lettuce"*, *"stay there"*, *"walk around"*, *"hide the mascot"*.
+
+  ![The mascot](docs/mascot.png)
 - **Modes** (ASUS ROG): *"game mode"* (turbo), *"silent mode"*, *"balanced mode"*.
 - **Settings window**: click the gear on Turtle's window or say *"open your settings"*: your name, Turtle's voice (with a test button), how strict the voice check is, wake sensitivity, how long it waits for follow-ups, the AI models, widgets. Saved in `data/settings.json`.
 
@@ -57,9 +76,19 @@ Claude Code.
 - **Chrome**: *"open YouTube"*, *"open a new tab"*, *"go to github.com"*, *"google best pizza near me"*, *"search YouTube for cat videos"*.
 - Run quietly in the **background**, start with **Windows**, and give you a **tray icon** to pause it, open settings, or quit
 
-## Install
+## Requirements
 
-You need Windows 10 or 11, a microphone, and about 3 GB of disk space.
+| | |
+|---|---|
+| **Windows 11** | What Turtle is made and tested on. Windows 10 should work, but isn't tested. Mac and Linux aren't supported. |
+| **Python** | 3.12 to 3.14 (3.13 recommended) |
+| **Microphone and speakers** | the laptop's own are fine |
+| **Disk space** | about 10 GB, most of it for the offline AI |
+| **Memory** | 16 GB recommended. The offline AI is much faster with a graphics card with 8 GB; without one, choose a smaller model such as `llama3.2:3b` in Settings |
+| **Laptop modes and keyboard lights** | only on ASUS ROG laptops; everything else works on any brand |
+| **Claude subscription** | optional: without it, the offline AI answers |
+
+## Install
 
 **1. Install the free programs** (in PowerShell):
 
@@ -71,11 +100,12 @@ winget install Anthropic.ClaudeCode
 
 Use Python **3.12–3.14**. Python 3.15 is too new for some of the AI packages.
 
-**2. Get Turtle and its packages:**
+**2. Download Turtle, create a virtual environment and install the packages.** A virtual environment
+is a private folder for Turtle's packages, so they don't mix with your other Python projects.
 
 ```powershell
-git clone https://github.com/<you>/turtle.git
-cd turtle
+git clone https://github.com/unexpectedturtle/Turtle.git
+cd Turtle
 py -3.13 -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
@@ -98,11 +128,14 @@ claude
 Follow the login prompt, then type `/exit`. Turtle still works without this step,
 using the offline Ollama brain.
 
-**5. Check that everything's ready:**
+### Check the installation
 
 ```powershell
 python check_setup.py
 ```
+
+It checks Python, the packages, the AI models, the microphone, Ollama and Claude. `[OK]` is fine, `[FIX]`
+tells you what to do, and `[--]` is optional. At the end it says *"All good!"*.
 
 ## Run
 
@@ -121,29 +154,58 @@ just stay quiet, and it goes back to sleep.
 
 ## Make "Hey Turtle" recognise *your* voice
 
-The wake word is trained on ~900 computer voices. Adding 20 recordings of you makes
-it much more reliable:
+The wake word is trained on ~900 computer voices. Adding recordings of you makes it much more
+reliable. Click *Teach Turtle my voice...* in the tray menu, or run:
 
 ```powershell
 python train_wake_word.py --record
 ```
 
-Every "Hey Turtle" is double-checked by speech recognition before Turtle wakes, so videos and music can't wake it. Say "turn off", "shut up" or "stop" to send it back to sleep; it also goes back to sleep on its own after 3 follow-up questions. If it still wakes up too often, raise `WAKE_THRESHOLD` in `config.py` (for example to `0.95`).
+Every "Hey Turtle" is double-checked by speech recognition before Turtle wakes, so videos and music can't wake it. Say "turn off", "shut up" or "stop" to send it back to sleep; it also goes back to sleep on its own after 6 follow-up questions. If it still wakes up too often, raise `WAKE_THRESHOLD` in `config.py` (for example to `0.95`).
 If it's hard to wake, lower it.
+
+## Give it another name
+
+1. Change `NAME` in `config.py`, for example to `"Shelby"`.
+2. Run `python train_wake_word.py` (about 20 minutes) and restart.
+3. Click *Teach ... my voice* in the tray menu, so it learns how you say the new name.
+
+Every name has its own wake word file, so you can change `NAME` back at any time. Sound-alikes are
+included for Shelby, Sheldon, Nori and Bubbles; other names work too, but may wake by mistake more often.
 
 ## Settings
 
-Everything is in [`config.py`](config.py), with comments. Common changes:
+Most choices are in the Settings window (the gear button, or say "open your settings"). Everything
+is in [`config.py`](config.py), with comments. Common changes:
 
 | Setting | What it does |
 |---|---|
 | `CLAUDE_MODEL` | `"haiku"` (fastest), `"sonnet"`, or `"opus"` (smartest) |
-| `PIPER_VOICE` | `en_US-lessac-high`, `en_US-ryan-high`, `en_GB-alan-medium`, … ([all voices](https://rhasspy.github.io/piper-samples/)) |
-| `WHISPER_MODEL` | `tiny.en` (fastest) / `base.en` / `small.en` (most accurate) |
-| `APPS` | the apps Turtle can open, and what to run for each |
+| `PIPER_VOICE` | `en_GB-butler-kokoro`, `en_US-heart-kokoro`, … (listed in `natural_voice.py`), or a Piper voice such as `en_GB-alan-medium` ([all voices](https://rhasspy.github.io/piper-samples/)) |
+| `WHISPER_MODEL` | `small.en` (hears best) / `base.en` (about a second faster); also in the Settings window |
+| `WHISPER_WORDS` | names and words Turtle should expect to hear |
+| `HISTORY_TURNS`, `FORGET_AFTER_MINUTES` | how much of the current chat it follows, and for how long |
+| `KEEP_TALKS` | long-term memory: save every conversation on your laptop (also in the Settings window) |
+| `NAME` | what the assistant is called (see above) |
+| `BLOCKED_APPS`, `BLOCKED_SITES` | what Turtle must never open |
 | `HOTKEY` | the wake-up shortcut |
 
-## Project layout
+## Architecture
+
+```
+"Hey Turtle" -> wake word -> listening (speech to text) -> brain -> tools -> voice -> back to sleep
+                (always on,    (Whisper)                    |        (a fixed list
+                 offline)                                   |         of safe jobs)
+                                                            |
+                                  simple request -> answered at once, no AI
+                                  otherwise      -> Claude, or Ollama when offline
+```
+
+The window runs on one thread and the assistant on another, so the picture never freezes while Turtle
+thinks. [HOW_TURTLE_WORKS.md](HOW_TURTLE_WORKS.md) explains every step in simple words, and
+[PLAN.md](PLAN.md) has the design decisions.
+
+### Project layout
 
 ```
 main.py             starts everything; Qt on the main thread, the assistant on a worker thread
@@ -153,9 +215,25 @@ listener.py         voice activity detection + faster-whisper speech-to-text
 brain.py            claude -p, with Ollama as the offline fallback; JSON replies; web search loop
 tools.py            time, DuckDuckGo search, open apps/websites, reminders, instant answers
 media.py            music (Spotify / YouTube), media keys, Chrome, Google and YouTube searches
-voice.py            Piper text-to-speech, streamed, with loudness for the orb
-ui.py               the animated orb window and the tray icon
+voice.py            text-to-speech, streamed, with loudness for the orb
+natural_voice.py    the natural voices (Kokoro)
+ui.py               the animated window and the tray icon
+assets/             the pictures used in the window
 startup.py          start-with-Windows on/off (per-user registry Run key)
+apps.py, pc.py      open installed apps safely; battery, lock, screenshots, dictation
+laptop.py, aura.py  volume, brightness, laptop modes, keyboard lights
+extras.py           notes, sums, jokes, the low-battery warning
+todo.py, agenda.py  the to-do list and the calendar
+files.py, clip.py   finds your files; reads text you copied
+screen.py           reads the window in front (Windows text recognition)
+study.py            the study quiz and the translator
+speaker.py          voice ID: recognises your voice
+mascot.py           the little robot turtle on your desktop
+widgets.py, dashboard.py, sysstats.py   desktop widgets and the system monitor
+memory.py, diary.py          facts about you, and the long-term memory of your conversations
+routines.py, briefing.py     "work mode", the morning briefing
+settings.py, settings_ui.py             the Settings window
+store.py            saves small files safely
 config.py           all settings
 compat.py           workaround for Windows Smart App Control blocking unused libraries
 train_wake_word.py  builds the custom "Hey Turtle" model
@@ -164,18 +242,40 @@ check_setup.py      health check
 tests/              tests that run without a microphone
 ```
 
-## Tests (no microphone needed)
+## Security and permissions
+
+- **The AI can't run commands.** It can only ask for jobs from a fixed list in `tools.py`, and every request is checked first. Claude runs with all its own tools turned off.
+- **Web pages can't give orders.** After reading search results, Turtle only talks; it does nothing else.
+- **Some things never open:** Command Prompt, PowerShell, the Registry Editor and other system tools, plus what you block in Settings. Programs and scripts among your files are only shown, never started.
+- **Dictation** never presses Enter and doesn't type into a terminal.
+- **Voice lock:** after you teach it your voice, Turtle ignores other people. It's handy, but it isn't a password: a good recording of you could fool it.
+- **Your data** stays in the `data/` folder on your laptop. [What leaves your laptop](HOW_TURTLE_WORKS.md#3-thinking-brainpy--toolspy) is listed there exactly.
+
+`tests/test_security.py` and `tests/test_pentest.py` try to trick Turtle. They were written together with
+Turtle and aren't an independent security review.
+
+## Development and tests
+
+Edit the code, restart Turtle, and use `python main.py --text` to try things by typing. These tests need no
+microphone:
 
 ```powershell
 python tests/test_basics.py        # JSON parsing, instant answers, reminders, text cleanup
 python tests/test_listener.py      # Piper speaks -> voice activity detection -> Whisper
 python tests/test_wake_stream.py   # 6 minutes of talk from unfamiliar voices with 25 "Hey Turtle"s
 python tests/test_end_to_end.py    # a whole conversation through the real assistant loop
+python tests/test_commands.py      # what you can say, and what must do nothing
+python tests/test_features.py      # to-do list, calendar, files, read this, screen, quiz, translator, mascot tricks
+python tests/test_memory.py        # long-term memory: keeping, finding and forgetting
+python tests/test_robust.py        # unplugged microphone or screen, damaged files, another name
+python tests/test_security.py      # it can't be tricked into anything dangerous
+python tests/test_pentest.py       # 76 attacks
+python tests/test_wake_check.py    # the second check after the wake word, with your own recordings
 ```
 
-On the wake word stream test, the synthetic-voice model catches about 85-100% of "Hey
-Turtle"s, and wakes up by mistake about 0.2-0.5 times per minute of *nonstop* talking.
-Quiet rooms do much better. Recording your own voice (`--record`) improves both numbers.
+The stream test measures the wake word model alone, on talk full of sound-alikes ("hey turbo"). It
+catches 96-100% of "Hey Turtle"s and fires by mistake 0.5-2 times a minute. After that, speech
+recognition and (once you've taught it) your voice are checked too, which stops nearly all of those.
 
 Want to know how it all fits together? Read [HOW_TURTLE_WORKS.md](HOW_TURTLE_WORKS.md).
 
@@ -189,10 +289,39 @@ Want to know how it all fits together? Read [HOW_TURTLE_WORKS.md](HOW_TURTLE_WOR
   and log in. `python check_setup.py` shows what Claude Code reports.
 - **Nothing happens**: right-click the tray icon → *Open log*.
 
+## Versions
+
+Turtle is now at **0.5.0 (not released yet)**. [CHANGELOG.md](CHANGELOG.md) lists what changed in every version,
+and [TODO.md](TODO.md) what is planned.
+
+| Version | Date | What's new |
+|---|---|---|
+| 0.5.0 | not released yet | to-do list, calendar, file finder, screen helper, translator, quiz, natural voices, better hearing, long-term memory |
+| 0.4.0 | 18 Dec 2026 | mascot, routines, morning briefing, interrupting by voice |
+| 0.3.0 | 17 Dec 2026 | settings window, memory, laptop modes, penetration test |
+| 0.2.0 | 17 Dec 2026 | new design, dashboard, widgets, voice ID, music |
+| 0.1.1 | 16 Dec 2026 | videos no longer wake Turtle |
+| 0.1.0 | 16 Dec 2026 | the first version |
+
+## Contributing
+
+Contributions are welcome! Open an [issue](https://github.com/unexpectedturtle/Turtle/issues) for a bug or an
+idea, or send a pull request. [CONTRIBUTING.md](CONTRIBUTING.md) explains how.
+
+## Disclaimer
+
+Turtle is a personal learning project. It comes as it is, without any guarantee, and you use it at your own risk.
+
+- It can mishear you, and the AI can be wrong. Check anything important, and don't rely on it for alarms or reminders that really matter, or for medical, legal or money questions.
+- It's an independent project, not made or approved by Anthropic, Microsoft, ASUS, Spotify, Notion or the other companies named here. Their names belong to them.
+- Use it only on your own computer, or where you have permission.
+
 ## License
 
-Turtle's own code is yours to license (MIT is a good choice). Note that the `piper-tts`
-library it uses is GPL-3.0, so if you share Turtle publicly, GPL-3.0 is the simplest
-license to pick. The models have their own licenses: Piper voices (see each voice's
-model card), Whisper (MIT), openWakeWord's feature models (Apache 2.0), and Llama 3.2
-(Llama 3.2 Community License).
+Turtle's own code is under the [MIT license](LICENSE): you may use, change and share it, as long as you keep the
+copyright notice.
+
+The parts it uses have their own licenses. Two of them, `piper-tts` and `phonemizer` (used by the natural voices),
+are GPL. They aren't included here; `pip` downloads them. If you ever share Turtle *together with* them, for
+example as one `.exe`, the GPL's rules apply to that package. The AI models also have their own terms: Kokoro,
+Qwen3 and openWakeWord's feature models (Apache 2.0), Whisper (MIT), and Piper voices (see each voice's model card).

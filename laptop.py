@@ -61,9 +61,12 @@ def get_brightness():
 
 
 def set_brightness(percent: int) -> str:
-    percent = max(5, min(100, int(percent)))          # never fully black: you'd lose the screen
-    _powershell("Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods | "
-                f"Invoke-CimMethod -MethodName WmiSetBrightness -Arguments @{{Timeout=0; Brightness={percent}}}")
+    percent = max(10, min(100, int(percent)))         # never almost black: you'd lose the screen
+    done = _powershell("$m = Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods; if ($m) { $m | "
+                       f"Invoke-CimMethod -MethodName WmiSetBrightness -Arguments @{{Timeout=0; Brightness={percent}}} | "
+                       "Out-Null; 'done' }")
+    if "done" not in done:
+        return "Sorry, I can't change the brightness on this screen."
     return f"Brightness {percent} percent."
 
 

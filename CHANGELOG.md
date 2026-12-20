@@ -1,0 +1,43 @@
+# Version history
+
+What changed in each version of Turtle, newest first. The numbers mean *big.new features.small fixes*.
+
+When you change Turtle, write it under **Unreleased**. When you publish it, replace that word with the
+next number and the date.
+
+## Unreleased (will be 0.5.0)
+
+**Added**
+- Timed routines: "start study mode every day at 7 pm", and "stop the timed study mode"
+- To-do list (with a desktop widget) and a calendar that warns you 15 minutes before an event
+- Read, summarise, explain or translate text you copied
+- Find and open your own files
+- Screen helper: reads the window in front and explains errors
+- Translator and study quiz
+- Natural voices (Kokoro); the British butler is the new default
+- Notes, sums, focus timer and jokes
+- Mascot: sleeps inside its shell, waves, swims, stretches, celebrates
+- MIT license, contributing guide, version history and project to-do list
+
+- Long-term memory: Turtle keeps every conversation on the laptop and finds the right one when you ask; "forget that" removes the last one
+
+**Changed**
+- Better hearing: a bigger speech model for commands (105 instead of 78 of 144 noisy test commands exactly right, about one second slower)
+- Turtle's window and mascot have a new, more realistic look
+- Follows a conversation for 12 questions and 20 minutes, and remembers 2,000 facts instead of 50
+
+## 0.4.0 - 2026-12-18
+- Mascot, routines ("work mode"), morning briefing, and stopping Turtle with your voice
+- Fixed commands that were misunderstood
+
+## 0.3.0 - 2026-12-17
+- Settings window, memory, keyboard lights, laptop modes, and a penetration test
+
+## 0.2.0 - 2026-12-17
+- New design, dashboard, widgets, voice ID, music, apps and laptop control
+
+## 0.1.1 - 2026-12-16
+- Videos and background talk no longer wake Turtle
+
+## 0.1.0 - 2026-12-16
+- First version: a free voice assistant for Windows that also works offline

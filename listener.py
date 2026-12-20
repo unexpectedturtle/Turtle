@@ -11,6 +11,9 @@ Test it on its own:   python listener.py
 """
 
 import collections
+import logging
+import os
+import re
 import time
 
 import numpy as np
@@ -20,6 +23,7 @@ import compat  # noqa: F401  (must come before faster_whisper)
 import config
 from audio import loudness
 
+log = logging.getLogger("turtle.listener")
 VAD_FRAME = 320  # WebRTC VAD works on 20 ms pieces (320 samples at 16 kHz)
 
 
@@ -44,7 +48,13 @@ def record_utterance(mic, timeout=config.NO_SPEECH_TIMEOUT, on_level=None, shoul
         if should_stop and should_stop():
             return None
         frame = mic.read(timeout=1.0)
-        if frame is None:
+        if frame is None:                     # the microphone went away: don't wait for ever
+            waited += 1.0
+            silence += 1.0
+            if started and silence >= 2:
+                return np.concatenate(recorded)
+            if not started and waited >= timeout:
+                return None
             continue
         if on_level:
             on_level(loudness(frame))
@@ -79,32 +89,75 @@ HALLUCINATIONS = {"", "you", "thank you", "thanks for watching", "bye", "thank y
                   "so", "okay", "uh", "um", "hmm", "the end"}
 
 
+def is_gibberish(text: str) -> bool:
+    """Noise often makes Whisper write the same sentence over and over. That's nobody talking."""
+    parts = [re.sub(r"[^a-z' ]", "", s.lower()).strip() for s in re.split(r"[.!?,]+", text)]
+    parts = [s for s in parts if len(s.split()) >= 3]
+    if len(parts) >= 3 and len(set(parts)) <= len(parts) / 2:
+        return True
+    words = text.lower().split()
+    return len(words) >= 8 and len(set(words)) <= len(words) / 4
+
+
+def only_the_hint(text: str) -> bool:
+    """Given an unclear noise, Whisper can simply repeat the word list it was given."""
+    heard = re.findall(r"[\w-]+", text.lower())
+    hint = re.findall(r"[\w-]+", config.WHISPER_WORDS.lower())
+    return len(heard) >= 3 and any(hint[i:i + len(heard)] == heard for i in range(len(hint)))
+
+
 class Transcriber:
-    def __init__(self, model_name=config.WHISPER_MODEL):
+    """Two Whisper models: a quick one that double-checks "Hey Turtle", and a better one for your commands."""
+
+    def __init__(self, model_name=None):
+        self.model = self._load(config.WAKE_WHISPER_MODEL)
+        wanted = model_name or config.WHISPER_MODEL
+        self.command_model = self.model
+        if wanted != config.WAKE_WHISPER_MODEL:
+            try:
+                self.command_model = self._load(wanted)
+            except Exception as error:      # not downloaded yet and no internet: the quick one works too
+                log.warning("The %s hearing model isn't available (%s). Using %s.", wanted, error, config.WAKE_WHISPER_MODEL)
+
+    @staticmethod
+    def _load(model_name):
         from faster_whisper import WhisperModel
 
         already_downloaded = any(config.WHISPER_DIR.glob(f"**/*{model_name}*/**/model.bin"))
-        self.model = WhisperModel(
+        return WhisperModel(
             model_name,
             device="cpu",
             compute_type="int8",            # smaller numbers = much faster on a CPU
+            cpu_threads=min(8, os.cpu_count() or 4),
             download_root=str(config.WHISPER_DIR),
             local_files_only=already_downloaded,  # don't check the internet on every start
         )
 
-    def transcribe(self, audio_int16, prompt="Hey Turtle.") -> str:
+    def transcribe(self, audio_int16, prompt=f"Hey {config.NAME}.") -> str:
         audio = audio_int16.astype(np.float32) / 32768
-        segments, _info = self.model.transcribe(
+        segments, _info = self.command_model.transcribe(
             audio,
             language="en",
-            beam_size=1,                    # fastest decoding
+            beam_size=5,                    # weighs up five ways to write it, and keeps the best
             condition_on_previous_text=False,
-            initial_prompt=prompt,          # "Hey Turtle." helps it spell the name right
+            initial_prompt=f"{prompt or ''} {config.WHISPER_WORDS}".strip(),   # helps it spell these right
         )
         text = " ".join(segment.text.strip() for segment in segments).strip()
-        if text.lower().strip(" .!?,") in HALLUCINATIONS:
+        if text.lower().strip(" .!?,") in HALLUCINATIONS or is_gibberish(text) or only_the_hint(text):
             return ""
         return text
+
+    def wake_phrase(self, audio_int16, hint: bool) -> str:
+        """
+        What was said in the last 1.6 seconds, to double-check a wake-up. Cutting it short keeps
+        earlier talk out; a little silence on both sides stops Whisper dropping the last words.
+        """
+        pad = np.zeros(config.SAMPLE_RATE // 2, np.int16)
+        audio = np.concatenate([pad, audio_int16[-20 * config.FRAME_SAMPLES:], pad])
+        segments, _info = self.model.transcribe(
+            audio.astype(np.float32) / 32768, language="en", beam_size=1, condition_on_previous_text=False,
+            without_timestamps=True, initial_prompt=f"Hey {config.NAME}." if hint else None)
+        return " ".join(segment.text.strip() for segment in segments).lower().strip()
 
 
 if __name__ == "__main__":

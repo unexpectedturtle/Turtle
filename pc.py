@@ -5,6 +5,8 @@ Only Windows' own system files are used (through ctypes), so nothing has to be i
 """
 
 import ctypes
+import os
+import uuid
 from ctypes import wintypes
 from pathlib import Path
 
@@ -19,6 +21,14 @@ PROGRAMS = {"google chrome": "chrome", "word": "winword", "powerpoint": "powerpn
 class _Power(ctypes.Structure):
     _fields_ = [("ac", ctypes.c_ubyte), ("flag", ctypes.c_ubyte), ("percent", ctypes.c_ubyte),
                 ("saver", ctypes.c_ubyte), ("seconds", wintypes.DWORD), ("full", wintypes.DWORD)]
+
+
+def power():
+    """(battery percent or None, plugged in?)"""
+    state = _Power()
+    if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(state)) or state.percent > 100:
+        return None, True
+    return state.percent, state.ac == 1
 
 
 def battery() -> str:
@@ -44,6 +54,115 @@ def screenshot() -> str:
     for key, up in ((0x5B, 0), (0x2C, 0), (0x2C, 2), (0x5B, 2)):
         press(key, 0, up | 1, 0)
     return "Screenshot saved in your Pictures, Screenshots folder."
+
+
+class _Keys(ctypes.Structure):
+    _fields_ = [("vk", ctypes.c_ushort), ("scan", ctypes.c_ushort), ("flags", ctypes.c_ulong),
+                ("time", ctypes.c_ulong), ("extra", ctypes.c_size_t), ("pad", ctypes.c_ubyte * 8)]
+
+
+class _Input(ctypes.Structure):
+    _fields_ = [("kind", ctypes.c_ulong), ("keys", _Keys)]
+
+
+# Dictated words must never land in a place that runs them as commands.
+TERMINALS = ("consolewindowclass", "cascadia_hosting_window_class", "virtualconsoleclass", "mintty", "putty")
+
+
+def front_window():
+    """(window class, title) of whatever has the keyboard."""
+    user32 = ctypes.windll.user32
+    user32.GetForegroundWindow.restype = ctypes.c_void_p
+    handle = ctypes.c_void_p(user32.GetForegroundWindow())
+    kind, title = ctypes.create_unicode_buffer(256), ctypes.create_unicode_buffer(256)
+    user32.GetClassNameW(handle, kind, 256)
+    user32.GetWindowTextW(handle, title, 256)
+    return kind.value, title.value
+
+
+def front_is_mine() -> bool:
+    """Is one of Turtle's own windows in front? (Typing into it would just lose the words.)"""
+    user32 = ctypes.windll.user32
+    user32.GetForegroundWindow.restype = ctypes.c_void_p
+    owner = ctypes.c_ulong(0)
+    user32.GetWindowThreadProcessId(ctypes.c_void_p(user32.GetForegroundWindow()), ctypes.byref(owner))
+    return owner.value == os.getpid()
+
+
+def send_text(text: str) -> bool:
+    """Type the characters into the window in front. There is never an Enter key."""
+    units = text.encode("utf-16-le")
+    events = []
+    for i in range(0, len(units), 2):
+        code = units[i] | units[i + 1] << 8
+        for flags in (0x4, 0x4 | 0x2):          # unicode key down, then up
+            events.append(_Input(1, _Keys(0, code, flags, 0, 0)))
+    array = (_Input * len(events))(*events)
+    return ctypes.windll.user32.SendInput(len(events), array, ctypes.sizeof(_Input)) == len(events)
+
+
+def type_text(text: str) -> str:
+    text = "".join(c for c in str(text) if c.isprintable())[:500].strip()
+    if not text:
+        return "What should I type?"
+    if front_is_mine():
+        return "Click where you want the words first."
+    kind, title = front_window()
+    if kind.lower() in TERMINALS or any(w in title.lower() for w in ("powershell", "command prompt", "terminal")):
+        return "I don't type into terminal windows."
+    if not send_text(text + " "):
+        return "Windows didn't let me type there."
+    return ""
+
+
+def quiet_for() -> float:
+    """Seconds since you last touched the mouse or keyboard (Windows only says when, not what)."""
+    class Last(ctypes.Structure):
+        _fields_ = [("size", ctypes.c_uint), ("time", ctypes.c_uint)]
+    last = Last(ctypes.sizeof(Last), 0)
+    if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(last)):
+        return 0.0
+    return ((ctypes.windll.kernel32.GetTickCount() - last.time) & 0xFFFFFFFF) / 1000
+
+
+def busy_screen() -> bool:
+    """True while a full-screen app, game or presentation is in front."""
+    state = ctypes.c_int(0)
+    if ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state)) != 0:
+        return False
+    return state.value in (2, 3, 4)          # full screen, full-screen game, presentation
+
+
+def screenshots_folder() -> Path:
+    """Where Windows + Print Screen saves (it can be inside OneDrive, so ask Windows)."""
+    guid = (ctypes.c_ubyte * 16)(*uuid.UUID("b7bede81-df94-4682-a7d8-57a52620b86f").bytes_le)
+    path = ctypes.c_wchar_p()
+    if ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(guid), 0, None, ctypes.byref(path)) == 0:
+        found = Path(path.value)
+        ctypes.windll.ole32.CoTaskMemFree(path)
+        return found
+    return Path.home() / "Pictures" / "Screenshots"
+
+
+def open_screenshot(folder_only=False) -> str:
+    """Show the newest screenshot, or the folder. Only picture files are ever opened."""
+    folder = screenshots_folder()
+    if not folder.is_dir():
+        return "You don't have a screenshots folder yet."
+    pictures = [p for p in folder.iterdir() if p.suffix.lower() in (".png", ".jpg", ".jpeg")]
+    if folder_only or not pictures:
+        os.startfile(folder)
+        return "Here are your screenshots."
+    os.startfile(max(pictures, key=lambda p: p.stat().st_mtime))
+    return "Here's your last screenshot."
+
+
+def show_desktop() -> str:
+    """Minimise everything (Windows + M). Nothing is closed, so nothing is lost."""
+    press = ctypes.windll.user32.keybd_event
+    for key, flags in ((0x5B, 1), (0x4D, 0), (0x4D, 2), (0x5B, 3)):
+        press(key, 0, flags, 0)
+    return "I've minimised your windows. To close one app, say close and its name."
 
 
 def windows():

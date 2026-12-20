@@ -35,10 +35,10 @@ After answering, Turtle listens for 5 more seconds so you can ask a follow-up.
 | `audio.py` | Opens the mic once; 80 ms frames go into a queue. |
 | `wake_word.py` | openWakeWord with our custom `hey_turtle.onnx`; two frames in a row above the threshold = awake. |
 | `train_wake_word.py` | Builds `hey_turtle.onnx`: Piper says "Hey Turtle" in ~900 voices + augmentation, a numpy MLP trained on openWakeWord embeddings, hard-negative mining, exported to ONNX. `--record` adds the user's own voice. |
-| `listener.py` | WebRTC VAD decides when you start and stop talking; faster-whisper `base.en` int8 transcribes. |
+| `listener.py` | WebRTC VAD decides when you start and stop talking; faster-whisper `small.en` int8 transcribes (`base.en` double-checks the wake word). |
 | `brain.py` | Builds the prompt (date/time, reminders, short history), asks `claude -p` (no tools, custom system prompt, no session persistence) or Ollama (`format: json`), parses `{"say", "actions"}`, runs a second pass with DuckDuckGo results when the brain asks for `web_search`. |
 | `tools.py` | Time/date, DuckDuckGo search, open apps & websites, reminders (JSON file), instant answers that skip the AI. |
-| `voice.py` | Piper `en_US-lessac-high`; synthesis and playback on separate threads; reports loudness. |
+| `voice.py` | Kokoro (`natural_voice.py`), or Piper as a backup; synthesis and playback on separate threads; reports loudness. |
 | `ui.py` | The orb window (QPainter, 60 fps) and the tray icon/menu. |
 | `startup.py` | Per-user `HKCU\…\Run` entry using `pythonw.exe` (no console). |
 | `main.py` | Qt on the main thread, the assistant on a worker thread, Qt signals between them. `--text` mode for typing. |
@@ -50,7 +50,7 @@ After answering, Turtle listens for 5 more seconds so you can ask a follow-up.
 - **Python 3.13**: every package has Windows wheels (3.15 lacks onnxruntime).
 - **Brain order**: claude -p first when online; on failure, Ollama for the next 2 minutes, then Claude is tried again. Claude Code's coding prompt and tools are switched off (`--system-prompt`, `--tools ""`) so it's a fast, plain chat model.
 - **Tool calling via JSON** works the same for both brains, so switching between them is seamless.
-- **Memory**: the last 6 exchanges; forgotten after 5 quiet minutes.
+- **Memory**: the last 12 exchanges of the current chat (a new one starts after 20 quiet minutes), plus every older talk in SQLite (`diary.py`), found by words or by day.
 - **Wake word**: no pre-made "Hey Turtle" exists, so we train one from synthetic Piper speech (the same approach openWakeWord's own training uses), and add the user's recordings for accuracy.
 - **Privacy**: audio never leaves the laptop. Only the text of your question goes to Claude.
 - **Background**: `pythonw.exe` with logs in `data/turtle.log`; a lock file allows only one Turtle at a time.

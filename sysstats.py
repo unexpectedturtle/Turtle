@@ -63,7 +63,7 @@ class SystemStats:
         self.history = {key: deque([0.0] * history, maxlen=history) for key in ("cpu", "gpu", "ram", "down", "up")}
         self._last_cpu = None
         self._last_net = None
-        self._running = False
+        self._running = None        # the stop switch of the loop that is running now
 
     # ----------------------------------------------------------------- readers
     def _cpu(self):
@@ -156,22 +156,23 @@ class SystemStats:
     def start(self):
         if self._running:
             return
-        self._running = True
-        self.refresh()
+        stop = self._running = threading.Event()
 
-        def loop():
+        def loop():                 # the first numbers are read here too, so no window ever freezes
             ticks = 0
-            while self._running:
-                time.sleep(self.interval)
-                ticks += 1
+            while not stop.is_set():
                 try:
                     self.refresh(slow=ticks % 5 == 0)
                 except Exception:
                     pass
+                ticks += 1
+                stop.wait(self.interval)
         threading.Thread(target=loop, daemon=True, name="system-stats").start()
 
     def stop(self):
-        self._running = False
+        if self._running:
+            self._running.set()
+            self._running = None
 
     def snapshot(self):
         with self.lock:

@@ -11,27 +11,33 @@ import os
 import re
 from pathlib import Path
 
+import store
+
 FILE = Path(os.environ.get("TURTLE_DATA_DIR") or Path(__file__).resolve().parent / "data") / "settings.json"
 
 # key: (kind, low, high) for numbers, (kind, choices) for choices
 SCHEMA = {
     "GREET_ON_WAKE": ("bool",),
     "ONLY_MY_VOICE": ("bool",),
+    "KEEP_TALKS": ("bool",),
     "VOICE_MATCH": ("float", 0.25, 0.85),
     "FOLLOW_UPS_NEED_NAME": ("bool",),
     "FOLLOW_UP_SECONDS": ("float", 3.0, 20.0),
     "MAX_FOLLOW_UPS": ("int", 0, 12),
     "WAKE_THRESHOLD": ("float", 0.5, 0.99),
     "VERIFY_WAKE_WORD": ("bool",),
+    "WHISPER_MODEL": ("choice", ("small.en", "base.en")),    # used from the next start
     "PIPER_VOICE": ("name",),            # a voice file name, e.g. en_GB-alan-medium
     "SPEAKING_RATE": ("float", 0.65, 1.5),   # below 1 = faster
     "CLAUDE_MODEL": ("choice", ("haiku", "sonnet", "opus")),
     "OLLAMA_MODEL": ("name",),           # e.g. qwen3:8b
     "START_WITH_WINDOWS": ("bool",),
     "SHOW_MASCOT": ("bool",),
+    "MASCOT_WALKS": ("bool",),
     "INTERRUPT_BY_VOICE": ("bool",),
     "WEATHER_CITY": ("city",),
     "SPEAKING_VOLUME": ("float", 0.1, 1.0),
+    "VOICE_EXPRESSION": ("float", 0.0, 1.0),
     "MIC_DEVICE": ("device",),           # None = Windows' default, or a microphone number
     "BLOCKED_APPS": ("list", r"[A-Za-z0-9][\w .+&'-]{0,39}"),
     "BLOCKED_SITES": ("list", r"[a-z0-9][a-z0-9.-]{1,59}\.[a-z]{2,}"),
@@ -53,10 +59,9 @@ def clean(key, value):
     if kind in ("int", "float"):
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise ValueError(key)
-        value = int(value) if kind == "int" else float(value)
-        if not rule[1] <= value <= rule[2]:
+        if not rule[1] <= value <= rule[2]:            # also refuses "infinity" and "not a number"
             raise ValueError(key)
-        return value
+        return int(value) if kind == "int" else float(value)
     if kind == "choice":
         if value not in rule[1]:
             raise ValueError(key)
@@ -107,8 +112,7 @@ def save(values: dict) -> dict:
     saved = load()
     for key, value in values.items():
         saved[key] = clean(key, value)
-    FILE.parent.mkdir(parents=True, exist_ok=True)
-    FILE.write_text(json.dumps(saved, indent=2), "utf-8")
+    store.write_json(FILE, saved)
     return saved
 
 

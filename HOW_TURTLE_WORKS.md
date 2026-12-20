@@ -5,7 +5,7 @@ Each specialist lives in its own Python file.
 
 ## 1. The ears that never sleep: `audio.py` + `wake_word.py`
 
-The microphone is always on, but nothing leaves your laptop. Every **80 milliseconds**
+The microphone is always on, but the sound never leaves your laptop. Every **80 milliseconds**
 `audio.py` grabs a tiny slice of sound and puts it in a queue (a waiting line).
 
 `wake_word.py` takes each slice and asks openWakeWord: *"did that sound like Hey Turtle?"*
@@ -28,7 +28,8 @@ checks every 20 ms slice: *speech or not speech?* When it has heard speech and t
 0.8 seconds of quiet, you're done talking. No button needed.
 
 The recording goes to **faster-whisper**, a speech-to-text model that runs on your
-CPU. About half a second later, Turtle has your words as text.
+CPU. There are two of them: a quick one (`base.en`) double-checks "Hey Turtle", and a
+better one (`small.en`) writes down your command. It takes about a second and a half.
 
 ## 3. Thinking: `brain.py` + `tools.py`
 
@@ -36,14 +37,28 @@ First, `tools.quick_reply()` checks for really simple requests ("what time is it
 "open Notion"). Those are answered instantly, with no AI at all.
 
 Everything else goes to a "brain" along with the date, your reminders and the last
-few things you talked about (that's Turtle's short-term memory; it forgets after
-5 quiet minutes):
+things you talked about (that's Turtle's short-term memory: up to 12 questions and
+answers, and a new chat starts after 20 quiet minutes). If an older conversation has the
+same words as your question, the best few are sent along too (see *Long-term memory* below):
 
 1. **Claude**, through `claude -p`. That's Claude Code's "headless" mode: a program
    you can run from Python, which answers one question and exits. It uses your
    Claude subscription, so it doesn't cost anything extra.
 2. **Ollama** (a small AI that lives on your laptop) if there's no internet or Claude
    doesn't answer.
+
+**What leaves your laptop?** Never the sound of your voice, and never a picture of your
+screen. But these do, as text:
+
+- **To Claude**, when you're logged in and a question needs the AI: your question, the
+  recent conversation (with Turtle's answers, so also a to-do list or calendar it just read
+  out), up to a few older conversations that match your question, what you asked it to remember about you, and your upcoming reminders. For
+  *"explain this text"*, *"translate this"* or *"read my screen"* also the text you copied
+  or the words in that window. With Ollama, all of this stays on your laptop.
+- **To DuckDuckGo or YouTube**: the words of a web search or the name of a song.
+- **To Open-Meteo**: the name of your city, if you told Turtle, for the weather.
+
+Simple requests answered instantly (the time, reminders, your lists) go nowhere by themselves.
 
 Both brains are told to answer in a tiny JSON format:
 
@@ -56,9 +71,24 @@ website, set a reminder, or search the web. For a search, Turtle says "Let me ch
 asks DuckDuckGo, then asks the brain again *with the search results*, so it can
 talk about today's news or weather.
 
+### Long-term memory: `diary.py` and `memory.py`
+
+Every question and answer is saved in `data/diary.db`, a small SQLite database on your laptop.
+Nothing is thrown away when it gets old, and once a day Turtle keeps a spare copy in case the file gets damaged.
+
+An AI can't read years of conversations for every question. So Turtle first picks out the
+words that matter ("where did I **park**?"), finds the old talks with those words, and shows the
+best few to the AI. For *"what did we talk about yesterday?"* it takes the talks of that day.
+
+- **It looks for words, not meanings.** It knows a few words that belong together ("live" and
+  "moved", "car" and "parked"), but not all. If it can't find something, ask with other words.
+- **Not saved:** words you dictate, quiz answers, and what it said about copied text or your screen.
+- **"Forget that"** removes the last talk, **"forget everything about me"** removes everything.
+  You can also switch this memory off in Settings. Turtle's log is separate: it has its own button there.
+
 ## 4. Speaking: `voice.py`
 
-**Piper** turns the reply into speech, right on your laptop. One thread makes the
+**Kokoro** (or Piper, for the older voices) turns the reply into speech, right on your laptop. One thread makes the
 audio sentence by sentence while another plays it, so Turtle starts talking before
 the whole answer is ready. While playing, it measures how loud each slice is and
 sends that number to the orb.
@@ -93,13 +123,13 @@ Since nothing can be printed, everything is written to `data/turtle.log` instead
 "what's the weather in Paris?"  →  listener (VAD + Whisper)  →  text
 text  →  brain  →  {"say": "Let me check.", "actions": [web_search "weather Paris"]}
        →  tools.web_search  →  results  →  brain again  →  {"say": "It's 12 degrees and cloudy..."}
-reply  →  voice (Piper)  →  speakers, while the orb pulses along
+reply  →  voice (Kokoro)  →  speakers, while the orb pulses along
 5 seconds of quiet  →  orb fades, back to listening for "Hey Turtle"
 ```
 
 ## Ideas for things to try next
 
 - Add an app to `APPS` in `config.py`.
-- Change `PIPER_VOICE` to `en_US-ryan-high` or `en_GB-alan-medium`.
+- Change `PIPER_VOICE` to `en_US-heart-kokoro` or `en_GB-george-kokoro`.
 - Add a new tool: write a function in `tools.py`, handle it in `run_actions()`, and
   describe it in `SYSTEM_PROMPT` in `brain.py`. Claude will start using it.

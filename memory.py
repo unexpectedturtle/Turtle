@@ -4,34 +4,40 @@ memory.py - things Turtle remembers about you between conversations (and after r
 Say: "Hey Turtle, my name is Sam"            -> remembers your name
      "Hey Turtle, remember that I study IT"  -> remembers a fact
      "What's my name?" / "What do you remember about me?"
-     "Forget everything about me"            -> clears it all
-The AI can also save facts it learns while you talk.
-Everything stays on your laptop in data/memory.json (not uploaded to GitHub).
+     "Forget that"                           -> forgets the last thing you talked about
+     "Forget everything about me"            -> clears it all, the old conversations too
+The AI can also save facts it learns while you talk. Whole conversations are kept by diary.py.
+Everything is saved on your laptop in data/memory.json (not uploaded to GitHub).
 """
 
-import json
+import datetime as dt
 import threading
+import time
 
 import config
+import diary
+import store
 
 FILE = config.DATA_DIR / "memory.json"
-MAX_FACTS = 50
+MAX_FACTS = 2000
+FACT_LETTERS = 1200              # how many letters of facts are shown to the AI with one question
+wiped = 0                        # goes up when you say "forget": the current conversation is dropped too
 _lock = threading.Lock()
 
 
 def load() -> dict:
-    try:
-        data = json.loads(FILE.read_text("utf-8"))
-    except (OSError, ValueError):
-        data = {}
-    data.setdefault("name", "")
-    data.setdefault("facts", [])
+    data = store.read_json(FILE, dict)
+    name, facts = data.get("name"), data.get("facts")
+    data["name"] = name if isinstance(name, str) else ""
+    data["facts"] = [f for f in facts if isinstance(f, str)] if isinstance(facts, list) else []
+    when = data.get("when")                       # when each fact was saved
+    data["when"] = {f: t for f, t in when.items() if isinstance(t, (int, float))} if isinstance(when, dict) else {}
+    data["named"] = data["named"] if isinstance(data.get("named"), (int, float)) else 0     # when you said your name
     return data
 
 
 def _save(data):
-    FILE.parent.mkdir(parents=True, exist_ok=True)
-    FILE.write_text(json.dumps(data, indent=2, ensure_ascii=False), "utf-8")
+    store.write_json(FILE, data)
 
 
 def name() -> str:
@@ -44,7 +50,7 @@ def set_name(new_name: str):
         return ""
     with _lock:
         data = load()
-        data["name"] = clean
+        data["name"], data["named"] = clean, time.time()
         _save(data)
     return clean
 
@@ -65,20 +71,72 @@ def add_fact(fact: str) -> bool:
         if fact.lower() in (f.lower() for f in data["facts"]):
             return True
         data["facts"] = (data["facts"] + [fact])[-MAX_FACTS:]
+        data["when"] = {f: t for f, t in data["when"].items() if f in data["facts"]}
+        data["when"][fact] = time.time()
         _save(data)
     return True
 
 
-def forget_all():
+def forget_all() -> bool:
+    global wiped
     with _lock:
         _save({"name": "", "facts": []})
+        FILE.with_suffix(".bad").unlink(missing_ok=True)
+        wiped += 1
+    return diary.forget_all()
 
 
-def describe() -> str:
-    """For the AI's prompt: what Turtle knows about the user."""
+def forget_last() -> bool:
+    """Forget the last talk, and any fact that was saved because of it."""
+    global wiped
+    now = time.time()
+    recent = now - config.FORGET_AFTER_MINUTES * 60          # "that" is something from just now, not from last week
+    talks = diary.latest(2) if config.KEEP_TALKS else []
+    if talks and talks[-1][0] >= recent:
+        before, at = talks[0][0] if len(talks) > 1 else 0, talks[-1][0]
+        if not diary.forget_last():
+            return False
+    else:
+        data = load()
+        times = [t for t in [*data["when"].values(), data["named"]] if t >= recent]
+        if not times:
+            return False
+        before, at = max(times) - 0.001, now
+    with _lock:
+        data = load()
+        if before < data["named"] <= at + 1:
+            data["name"], data["named"] = "", 0
+        data["facts"] = [f for f in data["facts"] if not before < data["when"].get(f, 0) <= at + 1]
+        data["when"] = {f: t for f, t in data["when"].items() if f in data["facts"]}
+        _save(data)
+        wiped += 1
+    return True
+
+
+def _dated(fact, when) -> str:
+    try:
+        return f"{fact} (told {dt.date.fromtimestamp(when[fact]).strftime('%d %b %Y')})"
+    except (KeyError, OverflowError, OSError, ValueError):
+        return fact
+
+
+def describe(about="") -> str:
+    """For the AI's prompt: what Turtle knows about the user. With many facts, the ones that fit the question."""
     data = load()
+    facts = data["facts"]
+    if sum(map(len, facts)) > FACT_LETTERS:
+        words = diary.subject_words(about)
+        newest = range(len(facts) - 1, -1, -1)
+        order = sorted(newest, key=lambda i: -diary.matches(words, facts[i])) if words else newest
+        chosen, room = [], FACT_LETTERS
+        for i in order:
+            room -= len(facts[i])
+            if room < 0:
+                break
+            chosen.append(i)
+        facts = [facts[i] for i in sorted(chosen)]
     parts = []
     if data["name"] or config.USER_NAME:
         parts.append(f"The user's name is {data['name'] or config.USER_NAME}.")
-    parts += data["facts"]
+    parts += [_dated(f, data["when"]) for f in facts]
     return " ".join(p if p.endswith(".") else p + "." for p in parts) or "nothing yet"

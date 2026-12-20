@@ -17,12 +17,13 @@ from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
 from PySide6.QtWidgets import QApplication, QWidget
 
+import config
 from sysstats import SystemStats
 
-GREEN = QColor(0, 230, 160)
-CYAN = QColor(40, 210, 255)
-WHITE = QColor(225, 255, 245)
-DIM = QColor(120, 190, 170)
+BLUE = QColor(0, 170, 255)
+TEAL = QColor(0, 235, 190)
+WHITE = QColor(228, 242, 252)
+DIM = QColor(135, 178, 205)
 HOT = QColor(255, 80, 140)          # pink, for anything above 85%
 
 
@@ -33,7 +34,7 @@ def a(color, alpha):
 
 
 def level_color(percent):
-    return HOT if percent >= 85 else (QColor(255, 200, 60) if percent >= 65 else GREEN)
+    return HOT if percent >= 85 else (QColor(255, 200, 60) if percent >= 65 else BLUE)
 
 
 class Dashboard(QWidget):
@@ -106,24 +107,24 @@ class Dashboard(QWidget):
         path.lineTo(x, y + cut)
         path.closeSubpath()
         fill = QLinearGradient(x, y, x, y + h)
-        fill.setColorAt(0, QColor(4, 26, 22, 210))
-        fill.setColorAt(1, QColor(2, 12, 12, 210))
+        fill.setColorAt(0, QColor(5, 22, 36, 210))
+        fill.setColorAt(1, QColor(3, 11, 20, 210))
         p.setBrush(fill)
-        p.setPen(QPen(a(GREEN, 70), 1))
+        p.setPen(QPen(a(BLUE, 70), 1))
         p.drawPath(path)
-        p.setPen(QPen(a(GREEN, 230), 2))                 # bright corner accents
+        p.setPen(QPen(a(BLUE, 230), 2))                 # bright corner accents
         p.drawLine(QPointF(x + cut, y), QPointF(x + cut + 34, y))
         p.drawLine(QPointF(x + w, y + h - cut), QPointF(x + w, y + h - cut - 26))
         if title:
-            font = QFont("Segoe UI", 8, QFont.DemiBold)
+            font = QFont("Bahnschrift", 8, QFont.DemiBold)
             font.setLetterSpacing(QFont.AbsoluteSpacing, 2.5)
             p.setFont(font)
-            p.setPen(a(GREEN, 220))
+            p.setPen(a(BLUE, 220))
             p.drawText(QRectF(x + 16, y + 8, w - 32, 16), Qt.AlignLeft | Qt.AlignVCenter, title.upper())
 
     def _text(self, p, rect, text, size=10, color=WHITE, align=Qt.AlignLeft | Qt.AlignVCenter, weight=QFont.Normal,
               spacing=0.0):
-        font = QFont("Segoe UI", size, weight)
+        font = QFont("Bahnschrift", size, weight)
         if spacing:
             font.setLetterSpacing(QFont.AbsoluteSpacing, spacing)
         p.setFont(font)
@@ -190,19 +191,19 @@ class Dashboard(QWidget):
 
         # Background: dark glass with a faint grid and a glow in the middle.
         bg = QRadialGradient(QPointF(w / 2, h / 2), w * 0.6)
-        bg.setColorAt(0, QColor(4, 30, 26, 245))
-        bg.setColorAt(1, QColor(1, 8, 8, 248))
-        p.setPen(QPen(a(GREEN, 90), 1.2))
+        bg.setColorAt(0, QColor(5, 24, 40, 245))
+        bg.setColorAt(1, QColor(2, 7, 13, 248))
+        p.setPen(QPen(a(BLUE, 90), 1.2))
         p.setBrush(bg)
         p.drawRoundedRect(QRectF(1, 1, w - 2, h - 2), 18, 18)
-        p.setPen(QPen(a(GREEN, 12), 1))
+        p.setPen(QPen(a(BLUE, 12), 1))
         for x in range(20, w, 40):
             p.drawLine(x, 70, x, h - 20)
         for y in range(70, h - 20, 40):
             p.drawLine(20, y, w - 20, y)
 
         # Header
-        self._text(p, QRectF(28, 18, 600, 30), "TURTLE  //  SYSTEM MONITOR", 14, WHITE, weight=QFont.Light, spacing=5)
+        self._text(p, QRectF(28, 18, 600, 30), f"{config.NAME.upper()}  //  SYSTEM MONITOR", 14, WHITE, weight=QFont.Light, spacing=5)
         self._text(p, QRectF(30, 44, 600, 18), f"{data.get('cpu_name', '')}   •   {data.get('gpu_name', '')}",
                    8, DIM, spacing=1)
         now = time.localtime()
@@ -211,14 +212,14 @@ class Dashboard(QWidget):
         self._text(p, QRectF(w - 360, 44, 260, 18), time.strftime("%A %d %B %Y", now).upper(), 8, DIM,
                    Qt.AlignRight | Qt.AlignVCenter, spacing=2)
         self.close_rect = QRectF(w - 70, 22, 40, 36)
-        p.setPen(QPen(a(GREEN, 120), 1))
-        p.setBrush(QColor(0, 30, 24, 180))
+        p.setPen(QPen(a(BLUE, 120), 1))
+        p.setBrush(QColor(4, 24, 40, 180))
         p.drawRoundedRect(self.close_rect, 6, 6)
         c = self.close_rect.center()
         p.setPen(QPen(WHITE, 1.6))
         p.drawLine(QPointF(c.x() - 6, c.y() - 6), QPointF(c.x() + 6, c.y() + 6))
         p.drawLine(QPointF(c.x() + 6, c.y() - 6), QPointF(c.x() - 6, c.y() + 6))
-        p.setPen(QPen(a(GREEN, 120), 1))
+        p.setPen(QPen(a(BLUE, 120), 1))
         p.drawLine(QPointF(28, 70), QPointF(w - 28, 70))
 
         cpu = self._smooth("cpu", data.get("cpu"))
@@ -230,13 +231,13 @@ class Dashboard(QWidget):
         center = QPointF(w / 2, 300)
         glow = QRadialGradient(center, 190)
         glow.setColorAt(0, a(level_color(cpu), 70))
-        glow.setColorAt(1, a(GREEN, 0))
+        glow.setColorAt(1, a(BLUE, 0))
         p.setPen(Qt.NoPen)
         p.setBrush(glow)
         p.drawEllipse(center, 190, 190)
         p.setBrush(Qt.NoBrush)
-        for radius, width, segments, speed, color, alpha_ in [(170, 2, 3, 12, GREEN, 160), (155, 1, 60, -4, CYAN, 90),
-                                                             (140, 6, 5, -20, GREEN, 120)]:
+        for radius, width, segments, speed, color, alpha_ in [(170, 2, 3, 12, BLUE, 160), (155, 1, 60, -4, TEAL, 90),
+                                                             (140, 6, 5, -20, BLUE, 120)]:
             rect = QRectF(center.x() - radius, center.y() - radius, radius * 2, radius * 2)
             span = 360 / segments
             p.setPen(QPen(a(color, alpha_), width, Qt.SolidLine, Qt.FlatCap))
@@ -251,15 +252,15 @@ class Dashboard(QWidget):
             p.drawLine(QPointF(center.x() + r1 * math.cos(angle), center.y() - r1 * math.sin(angle)),
                        QPointF(center.x() + r2 * math.cos(angle), center.y() - r2 * math.sin(angle)))
         core = QRadialGradient(center, 70)
-        core.setColorAt(0, QColor(240, 255, 250, 255))
+        core.setColorAt(0, QColor(240, 250, 255, 255))
         core.setColorAt(0.25, a(level_color(cpu), 220))
-        core.setColorAt(1, a(GREEN, 0))
+        core.setColorAt(1, a(BLUE, 0))
         p.setPen(Qt.NoPen)
         p.setBrush(core)
         p.drawEllipse(center, 26 + 4 * math.sin(t * 3), 26 + 4 * math.sin(t * 3))
         self._text(p, QRectF(center.x() - 100, center.y() + 34, 200, 46), f"{cpu:.0f}%", 28, WHITE,
                    Qt.AlignCenter, QFont.Light)
-        self._text(p, QRectF(center.x() - 100, center.y() + 76, 200, 18), "PROCESSOR", 8, a(GREEN, 230),
+        self._text(p, QRectF(center.x() - 100, center.y() + 76, 200, 18), "PROCESSOR", 8, a(BLUE, 230),
                    Qt.AlignCenter, spacing=4)
         self._text(p, QRectF(center.x() - 140, center.y() - 82, 280, 18), f"{data.get('cores', '')} THREADS", 7,
                    DIM, Qt.AlignCenter, spacing=3)
@@ -271,7 +272,7 @@ class Dashboard(QWidget):
         self._text(p, QRectF(left.x() + 28, left.y() + 80, 92, 34), f"{ram:.0f}%", 17, WHITE, Qt.AlignCenter)
         self._text(p, QRectF(left.x() + 140, left.y() + 60, 150, 22), f"{data.get('ram_used', 0):.1f} GB used", 11)
         self._text(p, QRectF(left.x() + 140, left.y() + 84, 150, 20), f"of {data.get('ram_total', 0):.0f} GB", 9, DIM)
-        self._graph(p, QRectF(left.x() + 140, left.y() + 112, 140, 40), history["ram"][-45:], CYAN)
+        self._graph(p, QRectF(left.x() + 140, left.y() + 112, 140, 40), history["ram"][-45:], TEAL)
 
         box = QRectF(28, 272, 300, 120)
         self._frame(p, box, "Disk  C:")
@@ -289,9 +290,9 @@ class Dashboard(QWidget):
             self._text(p, QRectF(box.x() + 16, box.y() + 34, 140, 34), f"{battery}%", 22, WHITE, weight=QFont.Light)
             self._text(p, QRectF(box.x() + 120, box.y() + 40, 170, 24),
                        "Plugged in" + (" • charging" if battery < 100 else "") if data.get("plugged") else "On battery",
-                       10, a(GREEN, 230) if data.get("plugged") else DIM)
+                       10, a(BLUE, 230) if data.get("plugged") else DIM)
             self._bar(p, QRectF(box.x() + 16, box.y() + 82, box.width() - 32, 12), battery,
-                      HOT if battery < 20 else GREEN)
+                      HOT if battery < 20 else BLUE)
 
         box = QRectF(28, 540, 300, 118)
         self._frame(p, box, "Up time")
@@ -313,16 +314,16 @@ class Dashboard(QWidget):
             self._text(p, QRectF(right.x() + 140, y, 150, 14), label.upper(), 7, DIM, spacing=1.5)
             self._text(p, QRectF(right.x() + 140, y + 13, 150, 20), value, 11)
         vram = 100 * data.get("vram_used", 0) / data["vram_total"] if data.get("vram_total") else 0
-        self._bar(p, QRectF(right.x() + 16, right.y() + 176, right.width() - 32, 10), vram, CYAN)
+        self._bar(p, QRectF(right.x() + 16, right.y() + 176, right.width() - 32, 10), vram, TEAL)
         self._text(p, QRectF(right.x() + 16, right.y() + 192, 260, 16), "VIDEO MEMORY", 7, DIM, spacing=1.5)
 
         box = QRectF(w - 328, 322, 300, 160)
         self._frame(p, box, "Network")
-        self._text(p, QRectF(box.x() + 16, box.y() + 32, 135, 20), f"↓ {data.get('down', 0):.2f} Mb/s", 11, GREEN)
-        self._text(p, QRectF(box.x() + 150, box.y() + 32, 135, 20), f"↑ {data.get('up', 0):.2f} Mb/s", 11, CYAN)
+        self._text(p, QRectF(box.x() + 16, box.y() + 32, 135, 20), f"↓ {data.get('down', 0):.2f} Mb/s", 11, BLUE)
+        self._text(p, QRectF(box.x() + 150, box.y() + 32, 135, 20), f"↑ {data.get('up', 0):.2f} Mb/s", 11, TEAL)
         top = max(1.0, max(history["down"] + history["up"]))
-        self._graph(p, QRectF(box.x() + 16, box.y() + 62, box.width() - 32, 80), history["down"][-60:], GREEN, top)
-        self._graph(p, QRectF(box.x() + 16, box.y() + 62, box.width() - 32, 80), history["up"][-60:], CYAN, top)
+        self._graph(p, QRectF(box.x() + 16, box.y() + 62, box.width() - 32, 80), history["down"][-60:], BLUE, top)
+        self._graph(p, QRectF(box.x() + 16, box.y() + 62, box.width() - 32, 80), history["up"][-60:], TEAL, top)
 
         box = QRectF(w - 328, 496, 300, 162)
         self._frame(p, box, "Top apps (memory)")
@@ -331,16 +332,18 @@ class Dashboard(QWidget):
         for k, (name, gb) in enumerate(apps[:5]):
             y = box.y() + 34 + k * 25
             self._text(p, QRectF(box.x() + 16, y, 120, 18), name[:16], 9)
-            self._bar(p, QRectF(box.x() + 136, y + 5, 92, 8), 100 * gb / biggest, CYAN)
+            self._bar(p, QRectF(box.x() + 136, y + 5, 92, 8), 100 * gb / biggest, TEAL)
             self._text(p, QRectF(box.x() + 232, y, 54, 18), f"{gb:.1f} GB", 8, DIM, Qt.AlignRight | Qt.AlignVCenter)
 
         # ---- bottom middle: history graphs
         box = QRectF(342, 496, w - 684, 162)
         self._frame(p, box, "Last 90 seconds")
         graph = QRectF(box.x() + 16, box.y() + 34, box.width() - 32, 110)
-        self._graph(p, graph, history["cpu"], GREEN)
-        self._graph(p, graph, history["gpu"], CYAN)
-        self._text(p, QRectF(box.right() - 200, box.y() + 8, 184, 16), "■ PROCESSOR   ■ GRAPHICS", 7, DIM,
+        self._graph(p, graph, history["cpu"], BLUE)
+        self._graph(p, graph, history["gpu"], TEAL)
+        self._text(p, QRectF(box.right() - 216, box.y() + 8, 100, 16), "■ PROCESSOR", 7, BLUE,
+                   Qt.AlignRight | Qt.AlignVCenter, spacing=1)
+        self._text(p, QRectF(box.right() - 116, box.y() + 8, 100, 16), "■ GRAPHICS", 7, TEAL,
                    Qt.AlignRight | Qt.AlignVCenter, spacing=1)
         p.end()
 

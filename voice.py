@@ -1,5 +1,5 @@
 """
-voice.py - Turtle's voice, using Piper (free, offline text-to-speech).
+voice.py - Turtle's voice: Kokoro (the natural ones, natural_voice.py) or Piper. Both free and offline.
 
 To start talking fast, one thread turns text into audio sentence by sentence while
 another thread plays it. While playing, we measure how loud each slice of audio is
@@ -8,6 +8,7 @@ and report it, so the orb can "move with the voice".
 Test it on its own:   python voice.py "Hello, I am Turtle."
 """
 
+import logging
 import queue
 import re
 import sys
@@ -18,15 +19,44 @@ import sounddevice as sd
 
 import config
 
+log = logging.getLogger("turtle")
 BLOCK = 1024  # samples played at a time (~46 ms): small enough for a smooth orb
+
+
+# Written things that sound odd when read out, and how to say them.
+SPOKEN = [(r"\b(\d{1,2}):00 ?([AaPp])\.?[Mm](?![a-zA-Z])", r"\1 \2M"), (r"\u00b0 ?[CF]\b|\u00b0", " degrees"),
+          (r" & ", " and "), (r"\be\.g\.", "for example"), (r"\bi\.e\.", "that is"), (r"\betc\.", "and so on."),
+          (r"\bvs\.?(?= )", "versus"), (r"(?<=\d) ?GB\b", " gigabytes"), (r"(?<=\d) ?MB\b", " megabytes"),
+          (r"(?<=\d) ?km/h\b", " kilometres an hour"), (r"(?<=\d) ?GHz\b", " gigahertz"),
+          (r"(?<![\d-])(\d{1,4})-(\d{1,4})(?![\d-])", r"\1 to \2")]      # "3-5", but not a date
+
+
+def soften(audio, rate):
+    """A 6 ms fade at both ends of a sentence, so it never starts or ends with a click."""
+    length = min(int(rate * 0.006), len(audio) // 2)
+    if not length:
+        return audio
+    faded = audio.astype(np.float32)
+    ramp = np.linspace(0.0, 1.0, length, dtype=np.float32)
+    faded[:length] *= ramp
+    faded[-length:] *= ramp[::-1]
+    return faded.astype(np.int16)
 
 
 def clean_for_speech(text: str) -> str:
     """Remove things that sound silly when read aloud (markdown, links, emojis)."""
     text = re.sub(r"https?://\S+", "", text)
+    for written, spoken in SPOKEN:
+        text = re.sub(written, spoken, text)
     text = re.sub(r"[*_`#>|~\[\]]", "", text)
     text = re.sub(r"[^\x00-ɏ‘-”.,!?;:'\"()%&$-]", "", text)  # emojis & symbols
-    return re.sub(r"\s+", " ", text).strip()
+    return re.sub(r"\s+", " ", text).strip().lstrip(" .,;:!?-")
+
+
+def installed_voices() -> list:
+    """Every voice Turtle can use, the most natural ones first."""
+    import natural_voice
+    return natural_voice.installed() + sorted(p.stem for p in config.PIPER_DIR.glob("*.onnx"))
 
 
 class Voice:
@@ -37,6 +67,17 @@ class Voice:
 
     def load(self, voice_name, rate):
         """Load a voice (also used to switch voice from the Settings window without restarting)."""
+        if voice_name.endswith("-kokoro"):
+            from types import SimpleNamespace
+            try:
+                from natural_voice import NaturalVoice
+                natural = NaturalVoice(voice_name)
+                self.sample_rate, self.settings = natural.config.sample_rate, SimpleNamespace(length_scale=rate)
+                self.piper = natural
+                return
+            except Exception as error:      # never be silent: an ordinary voice is better than none
+                log.warning("The voice %s doesn't work (%s). Using %s.", voice_name, error, config.BACKUP_VOICE)
+                voice_name = config.BACKUP_VOICE
         from piper_tts import PiperVoice, SynthesisConfig
 
         path = config.PIPER_DIR / f"{voice_name}.onnx"
@@ -44,11 +85,29 @@ class Voice:
             raise FileNotFoundError(f"Piper voice not found: {path}. Run:  python setup_models.py")
         piper = PiperVoice.load(str(path))
         self.sample_rate = piper.config.sample_rate
-        self.settings = SynthesisConfig(length_scale=rate)
+        # Expression: 0.5 is the voice as it was trained; higher is livelier, lower is flatter.
+        lively = 0.4 + 1.2 * config.VOICE_EXPRESSION
+        extra = {}
+        if abs(config.VOICE_EXPRESSION - 0.5) > 0.01:
+            extra = {"noise_scale": piper.config.noise_scale * lively,
+                     "noise_w_scale": piper.config.noise_w_scale * lively}
+        self.settings = SynthesisConfig(length_scale=rate, **extra)
         self.piper = piper
+
+    closed = False                  # True once the program is ending: nothing new may be said
+
+    @property
+    def stopped(self) -> bool:
+        """Was the last thing it said cut short?"""
+        return self._stop.is_set()
 
     def stop(self):
         """Interrupt Turtle mid-sentence."""
+        self._stop.set()
+
+    def close(self):
+        """Stop for good."""
+        self.closed = True
         self._stop.set()
 
     def speak(self, text, on_level=None):
@@ -57,24 +116,35 @@ class Voice:
         if not text:
             return
         self._stop.clear()
+        if self.closed:
+            return
         self.speaking = True
         audio_queue = queue.Queue(maxsize=8)
+        piper, settings, rate = self.piper, self.settings, self.sample_rate   # the voice may change meanwhile
+        finished = threading.Event()
+
+        def hand_over(item):
+            while not finished.is_set():       # never wait for a speaker that was already stopped
+                try:
+                    return audio_queue.put(item, timeout=0.2)
+                except queue.Full:
+                    pass
 
         def synthesize():
             try:
-                for chunk in self.piper.synthesize(text, self.settings):  # one chunk per sentence
-                    if self._stop.is_set():
+                for chunk in piper.synthesize(text, settings):  # one chunk per sentence
+                    if self._stop.is_set() or finished.is_set():
                         break
-                    audio_queue.put(chunk.audio_int16_array)
+                    hand_over(chunk.audio_int16_array)
             finally:
-                audio_queue.put(None)  # "no more audio"
+                hand_over(None)  # "no more audio"
 
         threading.Thread(target=synthesize, daemon=True).start()
         try:
-            with sd.OutputStream(samplerate=self.sample_rate, channels=1, dtype="int16") as stream:
+            with sd.OutputStream(samplerate=rate, channels=1, dtype="int16") as stream:
                 while (audio := audio_queue.get()) is not None:
-                    gap = np.zeros(int(self.sample_rate * 0.12), np.int16)  # breath between sentences
-                    audio = np.concatenate([audio, gap])
+                    gap = np.zeros(int(rate * 0.12), np.int16)  # breath between sentences
+                    audio = np.concatenate([soften(audio, rate), gap])
                     for start in range(0, len(audio), BLOCK):
                         if self._stop.is_set():
                             break
@@ -88,6 +158,7 @@ class Voice:
                     if self._stop.is_set():
                         break
         finally:
+            finished.set()
             self.speaking = False
             if on_level:
                 on_level(0.0)

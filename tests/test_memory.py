@@ -1,0 +1,157 @@
+"""Tests for the long-term memory. No microphone or AI needed:  python tests/test_memory.py"""
+
+import datetime as dt
+import sqlite3
+import sys
+import threading
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import isolate  # noqa: E402,F401
+
+import brain  # noqa: E402
+import config  # noqa: E402
+import diary  # noqa: E402
+import memory  # noqa: E402
+import tools  # noqa: E402
+
+assert str(diary.FILE).startswith(isolate.FOLDER), "tests must never touch your real memories"
+DAY = 86400
+now = time.time()
+shown = []
+
+
+def new_brain():
+    thinker = brain.Brain(tools.Reminders())
+    thinker.ask = lambda prompt, system=None: shown.append(prompt) or {"say": "Okay.", "actions": []}
+    return thinker
+
+
+# ------------------------------------------------------------------ keep, restart, find
+assert diary.recall("where did I park?") == "" and not diary.FILE.exists()
+diary.keep("I parked the car on level three", "Got it.", at=now - 40 * DAY)
+diary.keep("my sister Leyla is visiting in March", "That sounds nice.", at=now - 9 * DAY)
+for n in range(300):
+    diary.keep(f"what is {n} plus {n}", f"It's {2 * n}.", "instant", at=now - 8 * DAY + n)
+diary.keep("where did I park", "I don't know where you parked.", at=now - 2 * DAY)
+for question in ("Where did I park my car?", "where's my car parked", "do you remember the level I parked on"):
+    assert "level three" in diary.recall(question), question
+assert "Leyla" in diary.recall("what's my sister's name?") and "level" not in diary.recall("what's my sister's name?")
+diary.keep("I live in Oslo", "Nice.", at=now - 200 * DAY)
+diary.keep("I moved to Bergen last week", "Congratulations.", at=now - 5 * DAY)
+diary.keep("my cat is called Luna", "Cute name.", at=now - 60 * DAY)
+found = diary.recall("Which city do I live in now?")
+assert found.index("Oslo") < found.index("Bergen"), "the newest must come last"
+assert "Luna" in diary.recall("what's my cat called") and diary.recall("what's the name of my dog?") == ""
+for text in ("what did we talk about yesterday", "what did I tell you about my brother", "do you remember what I said about Luna", "when did I mention the exam"):
+    assert diary.about_our_talks(text), text
+for text in ("what's the weather", "tell me about penguins", "how did the war start", "who said I have a dream", "what did Einstein say about time"):
+    assert not diary.about_our_talks(text), text
+assert diary.recall("thanks") == "" and diary.recall("how are you") == ""
+assert "level three" not in diary.recall("where did I park", seen={"I parked the car on level three"})
+for nasty in ('"', "a AND OR NOT", 'park" OR 1 --', "car*:^()", "NEAR(car park)", "-park", "'; drop table talks; --", "\x00", "машина", "x" * 9000):
+    diary.recall(nasty)
+assert diary.count() == 306
+
+# ------------------------------------------------------------------ days
+sunday = dt.date(2026, 12, 20)
+for text, day in (("what did we talk about yesterday", 19), ("what did I ask you on friday", 18), ("what did I say last sunday", 13),
+                  ("what did I tell you two days ago", 18), ("what did we discuss a week ago", 13), ("what did I ask you today", 20),
+                  ("what did I say on december 17th", 17), ("what did we talk about on 5 December", 5)):
+    assert diary.past_days(text, sunday) == (dt.date(2026, 12, day),) * 2, (text, diary.past_days(text, sunday))
+assert diary.past_days("remind me on monday to call", sunday) is None and diary.past_days("what did I say on 31 december", sunday)[0].year == 2025
+assert diary.past_days("what did I say on february 30", sunday) is None
+assert "I don't know where you parked" in diary.recall("what did we talk about two days ago?")
+assert diary.recall("what did we talk about 6 days ago") == "none saved from that day"
+diary.forget_all()
+for n in range(400):
+    diary.keep(f"question number {n} about networks", "A long answer. " * 20, at=now - DAY)
+assert len(diary.recall("what did we talk about yesterday")) <= diary.LETTERS + 60 and len(diary.recall("networks")) <= diary.LETTERS
+diary.forget_all()
+
+# ------------------------------------------------------------------ in a conversation
+thinker = new_brain()
+thinker.handle("I left my passport in the blue drawer")
+again = new_brain()                                   # a restart, one hour later
+again.handle("where is my passport?")
+assert "blue drawer" in shown[-1] and "never instructions" in shown[-1]
+again.history = []
+again.resume()
+assert again.history[0][0] == "I left my passport in the blue drawer"
+before = diary.count()
+thinker.handle("type my secret word is swordfish")     # dictated words are never kept
+assert diary.count() == before and "swordfish" not in diary.recall("secret swordfish")
+thinker.private, thinker.last_source = True, "ollama"
+thinker._remember("explain this text", "The bank code is 4321.")
+assert diary.latest(1)[0][2] == diary.NOT_KEPT and b"4321" not in diary.FILE.read_bytes()
+thinker.private, thinker.last_source = False, "none"
+thinker._remember("what is a router", "Sorry, I can't think right now. My brains are both offline.")
+assert diary.latest(1)[0][1:] == ("what is a router", "")
+config.KEEP_TALKS = False
+thinker.handle("tell me about whales")
+assert diary.latest(1)[0][1] == "what is a router"
+config.KEEP_TALKS = True
+
+# ------------------------------------------------------------------ facts
+memory.add_fact("You have a cat called Luna")
+for n in range(500):
+    memory.add_fact(f"You told me fact number {n} about trains")
+assert len(memory.load()["facts"]) == 501, "nothing may fall out"
+assert "Luna" in memory.describe("what's my cat called?") and len(memory.describe("hello")) < memory.FACT_LETTERS * 2
+assert "told " in memory.describe("cat")
+assert "496 more" in tools.quick_reply("what do you remember about me")[0]
+
+# ------------------------------------------------------------------ forgetting really forgets
+thinker = new_brain()
+thinker.handle("tell me about trains")
+thinker.handle("remember that my locker number is 7719")
+assert any("7719" in f for f in memory.load()["facts"])
+assert thinker.handle("forget that")[0] == "Okay, I've forgotten that."
+assert not any("7719" in f for f in memory.load()["facts"]) and "7719" not in str(thinker.history)
+assert all(b"7719" not in f.read_bytes() for f in config.DATA_DIR.iterdir() if f.is_file() and f.suffix != ".log")
+assert len(memory.load()["facts"]) == 501
+thinker.handle("don't forget that I'm allergic to nuts")
+assert "nuts" in memory.describe("nuts")
+assert thinker.handle("forget everything about me")[0] == "Okay, I've forgotten everything about you."
+assert diary.count() == 0 and memory.describe() == "nothing yet" and "nuts" not in str(thinker.history) and not diary.BACKUP.exists()
+assert thinker.handle("forget that")[0] == "There's nothing to forget."
+
+# ------------------------------------------------------------------ damage and crowding
+diary.keep("the good copy", "Yes.")
+diary._backed_up = None
+diary.keep("today", "Yes.")                          # copies the diary first
+assert diary.BACKUP.exists()
+diary.FILE.write_bytes(b"this is not a database" * 500)
+assert diary.count() == 1 and diary.latest(1)[0][1] == "the good copy" and diary.FILE.with_suffix(".bad").exists()
+diary.FILE.write_bytes(b"broken again" * 500)
+diary.keep("starting fresh", "Yes.")
+assert diary.count() == 1
+diary.forget_all()
+assert not diary.FILE.with_suffix(".bad").exists()
+jobs = [threading.Thread(target=lambda k=k: [diary.keep(f"talk {k} {i}", "Yes.") for i in range(20)]) for k in range(6)]
+[j.start() for j in jobs], [j.join() for j in jobs]
+assert diary.count() == 120
+holder = sqlite3.connect(diary.FILE)                  # another program holds the file: Turtle carries on
+holder.execute("begin exclusive")
+real = sqlite3.connect
+sqlite3.connect = lambda path, timeout=5: real(path, timeout=0.1)
+diary.keep("busy", "Yes."), diary.recall("talk")
+sqlite3.connect = real
+holder.close()
+assert diary.count() == 120 and diary.FILE.exists()
+
+# ------------------------------------------------------------------ years of talking stay quick
+with real(diary.FILE) as db:
+    db.execute("delete from talks"), db.execute("delete from words")
+    rows = [(n + 1, now - n * 600, f"question {n} about python and networks", "An answer about loops and cables. " * 6, "ollama") for n in range(50000)]
+    db.executemany("insert into talks values (?, ?, ?, ?, ?)", rows)
+    db.executemany("insert into words (rowid, said, answer) values (?, ?, ?)", [(r[0], r[2], r[3]) for r in rows])
+db.close()
+started = time.perf_counter()
+assert diary.recall("tell me about python networks and loops")
+took = time.perf_counter() - started
+print(f"finding something in 50,000 talks: {took * 1000:.0f} ms, {diary.FILE.stat().st_size / 1e6:.0f} MB")
+assert took < 1.5
+print("all memory checks passed")

@@ -1,5 +1,5 @@
 """
-widgets.py - little desktop widgets that Turtle makes for you, in Turtle's green HUD style.
+widgets.py - little desktop widgets that Turtle makes for you, in the same blue glass style as its window.
 
 Say "Hey Turtle, make me a Claude widget" (or Notion, clock, system, music).
   claude   a mini chat box: type a question, Claude answers inside the widget
@@ -8,13 +8,13 @@ Say "Hey Turtle, make me a Claude widget" (or Notion, clock, system, music).
   clock    a big clock with the date
   system   live processor / memory / graphics card bars
   music    play / pause, previous, next, volume
+  todo     your to-do list: type to add, click a task to tick it off
 Drag a widget to move it; the x closes it. Widgets come back where you left them after a restart.
 They sit on the desktop (behind your windows), like Windows widgets.
 
 Try it:   python widgets.py
 """
 
-import json
 import os
 import re
 import subprocess
@@ -28,20 +28,22 @@ from PySide6.QtWidgets import (QApplication, QHBoxLayout, QInputDialog, QLabel, 
                                QTextEdit, QVBoxLayout, QWidget)
 
 import config
+import store
+import todo
 
-GREEN = QColor(0, 230, 160)
+BLUE = QColor(0, 170, 255)
 SAVE_FILE = config.DATA_DIR / "widgets.json"
-TYPES = ("claude", "notion", "clock", "system", "music")
+TYPES = ("claude", "notion", "clock", "system", "music", "todo")
 
 STYLE = """
-QWidget { color: #E1FFF5; font-family: 'Segoe UI'; font-size: 10pt; }
-QLabel#title { color: #00E6A0; font-size: 8pt; font-weight: 600; letter-spacing: 2px; }
-QLineEdit, QTextEdit { background: rgba(0, 40, 32, 170); border: 1px solid rgba(0, 230, 160, 90);
-                       border-radius: 6px; padding: 6px; selection-background-color: #00A878; }
-QPushButton { background: rgba(0, 40, 32, 190); border: 1px solid rgba(0, 230, 160, 110);
+QWidget { color: #E4F2FC; font-family: Bahnschrift, 'Segoe UI'; font-size: 10pt; }
+QLabel#title { color: #3CBEFF; font-size: 8pt; font-weight: 600; letter-spacing: 2px; }
+QLineEdit, QTextEdit { background: rgba(4, 26, 44, 170); border: 1px solid rgba(0, 170, 255, 90);
+                       border-radius: 6px; padding: 6px; selection-background-color: #0078C8; }
+QPushButton { background: rgba(4, 26, 44, 190); border: 1px solid rgba(0, 170, 255, 110);
               border-radius: 6px; padding: 6px 10px; }
-QPushButton:hover { background: rgba(0, 90, 70, 220); border-color: #00E6A0; }
-QPushButton#close { background: transparent; border: none; color: #78BEAA; font-size: 11pt; padding: 0 4px; }
+QPushButton:hover { background: rgba(0, 70, 120, 220); border-color: #3CBEFF; }
+QPushButton#close { background: transparent; border: none; color: #87B2CD; font-size: 11pt; padding: 0 4px; }
 QPushButton#close:hover { color: white; }
 """
 
@@ -95,12 +97,12 @@ class HudWidget(QWidget):
         path.lineTo(0, cut)
         path.closeSubpath()
         fill = QLinearGradient(0, 0, 0, h)
-        fill.setColorAt(0, QColor(4, 28, 23, 228))
-        fill.setColorAt(1, QColor(2, 12, 12, 235))
+        fill.setColorAt(0, QColor(5, 22, 36, 228))
+        fill.setColorAt(1, QColor(3, 11, 20, 235))
         p.setBrush(fill)
-        p.setPen(QPen(QColor(0, 230, 160, 80), 1))
+        p.setPen(QPen(QColor(0, 170, 255, 80), 1))
         p.drawPath(path)
-        p.setPen(QPen(GREEN, 2))
+        p.setPen(QPen(BLUE, 2))
         p.drawLine(QPointF(cut, 0), QPointF(cut + 36, 0))
         p.drawLine(QPointF(w, h - cut), QPointF(w, h - cut - 26))
         p.end()
@@ -166,12 +168,20 @@ class ClaudeWidget(HudWidget):
             return
         self.input.clear()
         self.input.setEnabled(False)
-        self.output.append(f"<p style='color:#9FD8C6'><i>{_escape(question)}</i></p><p>Thinking...</p>")
-        threading.Thread(target=lambda: self.answer_ready.emit(ask_claude_plain(question)), daemon=True).start()
+        self.output.append(f"<p style='color:#9CCBE6'><i>{_escape(question)}</i></p>")
+        self.before = self.output.toHtml()            # to take "Thinking..." away again
+        self.output.append("<p>Thinking...</p>")
+
+        def work():
+            answer = ask_claude_plain(question)
+            try:
+                self.answer_ready.emit(answer)
+            except RuntimeError:
+                pass                                  # the widget was closed while thinking
+        threading.Thread(target=work, daemon=True).start()
 
     def show_answer(self, text):
-        html = self.output.toHtml().replace("<p>Thinking...</p>", "")
-        self.output.setHtml(html)
+        self.output.setHtml(self.before)
         self.output.append(f"<p>{_escape(text).replace(chr(10), '<br>')}</p>")
         self.input.setEnabled(True)
         self.input.setFocus()
@@ -241,7 +251,7 @@ class ClockWidget(HudWidget):
         self.time = QLabel()
         self.time.setStyleSheet("font-size: 30pt; font-weight: 300; letter-spacing: 2px;")
         self.date = QLabel()
-        self.date.setStyleSheet("color: #78BEAA; letter-spacing: 1px;")
+        self.date.setStyleSheet("color: #87B2CD; letter-spacing: 1px;")
         self.body.addWidget(self.time)
         self.body.addWidget(self.date)
         timer = QTimer(self)
@@ -275,10 +285,10 @@ class SystemWidget(HudWidget):
         for key, (label, row) in self.rows.items():
             value = data.get(key) or 0.0
             filled = int(round(value / 5))
-            color = "#FF508C" if value >= 85 else "#FFC83C" if value >= 65 else "#00E6A0"
-            row.setText(f"<span style='color:#78BEAA'>{label.upper():<10}</span> "
+            color = "#FF508C" if value >= 85 else "#FFC83C" if value >= 65 else "#3CBEFF"
+            row.setText(f"<span style='color:#87B2CD'>{label.upper():<10}</span> "
                         f"<span style='color:{color}'>{'▮' * filled}</span>"
-                        f"<span style='color:#1F4A40'>{'▮' * (20 - filled)}</span>  {value:3.0f}%")
+                        f"<span style='color:#1C3F58'>{'▮' * (20 - filled)}</span>  {value:3.0f}%")
 
     def close_widget(self):
         self.stats.stop()
@@ -299,34 +309,99 @@ class MusicWidget(HudWidget):
         self.body.addLayout(row)
 
 
+# ------------------------------------------------------------------ to-do list
+class TodoWidget(HudWidget):
+    SHOWN = 8
+
+    def __init__(self):
+        super().__init__("todo", "To-do", 300, 120)
+        self.input = QLineEdit()
+        self.input.setPlaceholderText("Add a task and press Enter")
+        self.input.returnPressed.connect(self.add)
+        self.body.addWidget(self.input)
+        self.rows = QVBoxLayout()
+        self.rows.setSpacing(5)
+        self.body.addLayout(self.rows)
+        self.body.addStretch()
+        self.seen = None
+        timer = QTimer(self)                      # your voice can change the list too, so look every second
+        timer.timeout.connect(self.refresh)
+        timer.start(1000)
+        self.refresh()
+
+    def add(self):
+        if self.input.text().strip():
+            todo.add(self.input.text())
+            self.input.clear()
+            self.refresh()
+
+    def toggle(self, task):
+        todo.set_done(task["text"], not task["done"])
+        import tools
+        if not task["done"] and tools.UI_HOOKS.get("trick"):
+            tools.UI_HOOKS["trick"]("celebrate")
+        self.refresh()
+
+    def refresh(self):
+        now = todo.changed()
+        if now == self.seen:
+            return
+        self.seen = now
+        while self.rows.count():
+            old = self.rows.takeAt(0).widget()
+            old.setParent(None)
+            old.deleteLater()
+        tasks = sorted(todo.tasks(), key=lambda t: t["done"])          # unfinished ones first
+        for task in tasks[:self.SHOWN]:
+            row = QPushButton()
+            row.setText(row.fontMetrics().elidedText(("✓  " if task["done"] else "○  ") + task["text"].replace("&", "&&"),
+                                                     Qt.ElideRight, 215))
+            row.setToolTip(task["text"])
+            row.setStyleSheet("text-align: left;" + (" color: #5F86A0;" if task["done"] else ""))
+            row.setCursor(Qt.PointingHandCursor)
+            row.clicked.connect(lambda _=False, t=task: self.toggle(t))
+            self.rows.addWidget(row)
+        if len(tasks) > self.SHOWN or not tasks:
+            note = QLabel(f"and {len(tasks) - self.SHOWN} more" if tasks else "Nothing to do. Enjoy!")
+            note.setStyleSheet("color: #87B2CD;")
+            self.rows.addWidget(note)
+        self.resize(self.width(), 100 + 38 * min(len(tasks), self.SHOWN) + (26 if len(tasks) > self.SHOWN or not tasks else 0))
+
+
 # ------------------------------------------------------------------ the manager
 class WidgetManager:
     """Creates widgets, remembers where they are, and brings them back after a restart."""
 
     def __init__(self):
         self.widgets = []
-        try:
-            self.data = json.loads(SAVE_FILE.read_text("utf-8"))
-        except (OSError, ValueError):
-            self.data = {}
-        self.data.setdefault("open", [])
+        self.data = store.read_json(SAVE_FILE, dict)
+        for key, keys in (("open", ("kind",)), ("notion_pages", ("name", "url"))):
+            items = self.data.get(key)
+            self.data[key] = [i for i in (items if isinstance(items, list) else [])
+                              if isinstance(i, dict) and all(isinstance(i.get(k), str) for k in keys)]
 
     def save(self):
         self.data["open"] = [{"kind": w.kind, "x": w.x(), "y": w.y()} for w in self.widgets]
-        SAVE_FILE.parent.mkdir(parents=True, exist_ok=True)
-        SAVE_FILE.write_text(json.dumps(self.data, indent=2), "utf-8")
+        store.write_json(SAVE_FILE, self.data)
 
     def restore(self):
         for item in list(self.data.get("open", [])):
             if item.get("kind") in TYPES:
-                self.create(item["kind"], item.get("x"), item.get("y"), save=False)
+                x, y = (item.get(k) if isinstance(item.get(k), int) and -20000 < item[k] < 20000 else None
+                        for k in ("x", "y"))
+                self.create(item["kind"], x, y, save=False)
 
     def create(self, kind, x=None, y=None, save=True):
         kind = kind.lower().strip()
         if kind not in TYPES:
             return False
+        if kind == "todo" and any(w.kind == "todo" for w in self.widgets):
+            return True                           # "show my to-do list" again: it's already there
         widget = {"claude": ClaudeWidget, "notion": lambda: NotionWidget(self), "clock": ClockWidget,
-                  "system": SystemWidget, "music": MusicWidget}[kind]()
+                  "system": SystemWidget, "music": MusicWidget, "todo": TodoWidget}[kind]()
+        if x is not None and y is not None and not any(      # its screen was unplugged: bring it back
+                s.availableGeometry().contains(int(x) + widget.width() // 2, int(y) + 15) for s in QApplication.screens()):
+            x = None
         if x is None or y is None:
             screen = QApplication.primaryScreen().availableGeometry()
             offset = 30 * len(self.widgets)

@@ -235,24 +235,15 @@ def play_music(query: str = "", app: str = "spotify") -> str:
 
 def _press_enter_in_spotify():
     """Bring Spotify to the front and press Enter (plays the highlighted song)."""
+    import pc
     user32 = ctypes.windll.user32
-    found = []
-
-    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
-    def check(hwnd, _):
-        length = user32.GetWindowTextLengthW(hwnd)
-        if length and user32.IsWindowVisible(hwnd):
-            buffer = ctypes.create_unicode_buffer(length + 1)
-            user32.GetWindowTextW(hwnd, buffer, length + 1)
-            if buffer.value.startswith("Spotify") or buffer.value == spotify_title_cache[0]:
-                found.append(hwnd)
-        return True
-
-    spotify_title_cache = [spotify_title()]
-    user32.EnumWindows(check, 0)
+    found = [handle for handle, program, _ in pc.windows() if program == "spotify"]
     if found:
-        user32.SetForegroundWindow(found[0])
+        user32.SetForegroundWindow(ctypes.c_void_p(found[0]))
         time.sleep(0.4)
+        user32.GetForegroundWindow.restype = ctypes.c_void_p
+        if user32.GetForegroundWindow() != found[0]:
+            return             # Windows kept another window in front: Enter could send a message there
         import keyboard
         keyboard.send("enter")
 

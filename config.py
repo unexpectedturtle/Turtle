@@ -25,15 +25,26 @@ SAMPLE_RATE = 16000        # 16,000 samples per second: what speech models expec
 FRAME_SAMPLES = 1280       # 80 ms per audio frame (what openWakeWord likes)
 MIC_DEVICE = None          # None = Windows' default microphone (or pick one in Settings)
 
-# ---------------------------------------------------------------- wake word
-WAKE_MODEL = MODELS_DIR / "openwakeword" / "hey_turtle.onnx"
+# ---------------------------------------------------------------- the name and the wake word
+# To rename your assistant: change NAME, run  python train_wake_word.py  (about 20 minutes), restart,
+# then use "Teach ... my voice" in the tray menu so it learns how YOU say the new name.
+NAME = os.environ.get("TURTLE_NAME") or "Turtle"
+WAKE_MODEL = MODELS_DIR / "openwakeword" / f"hey_{NAME.lower()}.onnx"
+# Ways speech recognition might write the name (accents and quick speech included).
+_SOUNDS = {"turtle": r"t[eiu]r+t+l|tur?d+le|tuttle|tottle|turtel|turt|hurtle|myrtle|\btart[ou]\b",
+           "shelby": r"\bshel+[bv](y|ie|ey|i)\b|\bshell? ?be+\b|\bchelb(y|ie)\b",
+           "sheldon": r"\bshel+[dt][aeo]n\b", "nori": r"\bnor+(i|y|ie|ey|ee)\b", "bubbles": r"\bbub+[le]+s?\b"}
+WAKE_SOUNDS = _SOUNDS.get(NAME.lower(), rf"\b{NAME.lower()}\b")
 OWW_MELSPEC = MODELS_DIR / "openwakeword" / "melspectrogram.onnx"
 OWW_EMBEDDING = MODELS_DIR / "openwakeword" / "embedding_model.onnx"
 WAKE_THRESHOLD = 0.9       # 0..1. Higher = fewer false wake-ups, but harder to wake.
 HOTKEY = "ctrl+alt+t"      # press this to wake Turtle without speaking
 
 # ---------------------------------------------------------------- listening
-WHISPER_MODEL = "base.en"  # tiny.en (fastest) / base.en / small.en (most accurate)
+WHISPER_MODEL = "small.en"     # for your commands: small.en (hears best, about 1.4 s) / base.en (about 0.5 s)
+WAKE_WHISPER_MODEL = "base.en" # for double-checking "Hey Turtle": must be quick
+# Words Turtle hears often. Whisper then writes "Notion" instead of "ocean".
+WHISPER_WORDS = "Notion, Claude, Spotify, widget, screenshot, to-do list, CV, firewall."
 WHISPER_DIR = MODELS_DIR / "whisper"
 VAD_AGGRESSIVENESS = 2     # 0..3. Higher = stricter about what counts as speech.
 SILENCE_TO_STOP = 0.8      # seconds of silence that mean "I'm done talking"
@@ -69,14 +80,18 @@ CLAUDE_TIMEOUT = 45        # seconds before giving up and using Ollama instead
 OLLAMA_URL = "http://localhost:11434"
 OLLAMA_MODEL = "qwen3:8b"     # free local model (Qwen3 8B); smaller/faster: "llama3.2:3b"
 OLLAMA_TIMEOUT = 60
+OLLAMA_CONTEXT = 5120      # how much it can read at once (in word pieces); more needs more graphics memory
 
-HISTORY_TURNS = 6          # how many past question/answer pairs Turtle remembers
-FORGET_AFTER_MINUTES = 5   # start a fresh conversation after this much quiet
+HISTORY_TURNS = 12         # how many past question/answer pairs Turtle remembers
+KEEP_TALKS = True          # long-term memory: save every conversation on this laptop (see diary.py)
+FORGET_AFTER_MINUTES = 20  # start a fresh conversation after this much quiet
 
 # ---------------------------------------------------------------- voice
 PIPER_DIR = MODELS_DIR / "piper"
-PIPER_VOICE = "en_GB-alan-medium"   # also installed: "en_US-lessac-high", "en_US-ryan-high", "en_US-amy-medium"
+PIPER_VOICE = "en_GB-butler-kokoro"  # the natural voices are listed in natural_voice.py; also "en_GB-alan-medium" and others
+BACKUP_VOICE = "en_GB-alan-medium"   # used if the natural voice can't be loaded
 SPEAKING_VOLUME = 1.0               # 0.1 (quiet) .. 1.0 (full)
+VOICE_EXPRESSION = 0.5              # 0 = flat and calm, 0.5 = natural, 1 = very lively
 SPEAKING_RATE = 1.0                 # below 1 = faster, above 1 = slower
 
 # ---------------------------------------------------------------- apps Turtle can open
@@ -91,6 +106,7 @@ USER_NAME = ""             # your name, for "How can I help you, <name>?" (leave
 # ---------------------------------------------------------------- background
 WEATHER_CITY = ""          # for the weather, e.g. "London" (empty = don't look it up)
 INTERRUPT_BY_VOICE = True  # say "Hey Turtle" while Turtle is talking to stop it
+MASCOT_WALKS = True        # the mascot takes a stroll now and then
 SHOW_MASCOT = True         # the little turtle that lives on your desktop
 START_WITH_WINDOWS = True   # Turtle adds itself to Windows startup on first run
 

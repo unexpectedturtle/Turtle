@@ -14,6 +14,7 @@ Test every tool once:   python tools.py
 
 import datetime as dt
 import json
+import logging
 import os
 import re
 import subprocess
@@ -22,7 +23,10 @@ import time
 
 import config
 import media
+import store
 import pc
+
+log = logging.getLogger("turtle.tools")
 
 
 # ------------------------------------------------------------------ time & date
@@ -88,16 +92,35 @@ def open_website(url: str) -> str:
 
 
 # ------------------------------------------------------------------ reminders
+def _is_reminder(item) -> bool:
+    return (isinstance(item, dict) and isinstance(item.get("text"), str)
+            and isinstance(item.get("due"), (int, float)) and 0 < item["due"] < 4e9)
+
+
+ROUTINE_LATE = 30 * 60          # seconds
+
+
+def _routines() -> dict:
+    import routines
+    return routines.load()
+
+
+def run_due_routine(item, reminders) -> str:
+    """A timed routine's time has come: run it and return what to say."""
+    notes = run_actions([{"type": "routine", "name": item["routine"]}], reminders)[0]
+    return " ".join(notes)
+
+
 class Reminders:
     """A small to-remind list saved as JSON. Thread-safe."""
 
     def __init__(self, path=config.REMINDERS_FILE):
         self.path = path
         self.lock = threading.Lock()
-        self.items = json.loads(path.read_text("utf-8")) if path.exists() else []
+        self.items = [r for r in store.read_json(path, list) if _is_reminder(r)]
 
     def _save(self):
-        self.path.write_text(json.dumps(self.items, indent=2), "utf-8")
+        store.write_json(self.path, self.items)
 
     def any_due(self) -> bool:
         now = time.time()
@@ -120,7 +143,7 @@ class Reminders:
                     when = dt.datetime.combine(today + dt.timedelta(days=ahead), when.time())
         if when is None and minutes is not None:
             when = dt.datetime.now() + dt.timedelta(minutes=float(minutes))
-        if when is None:
+        if when is None or not dt.datetime.now() - dt.timedelta(minutes=1) < when < dt.datetime(2090, 1, 1):
             return "Sorry, I didn't catch when to remind you."
         with self.lock:
             item = {"text": text, "due": when.timestamp()}
@@ -151,7 +174,8 @@ class Reminders:
                         self.items.append({**item, "due": when.timestamp()})
                 self.items.sort(key=lambda r: r["due"])
                 self._save()
-        return due
+        # A routine that is very late (the laptop slept, or Turtle was off) waits for tomorrow.
+        return [r for r in due if not r.get("routine") or time.time() - r["due"] <= ROUTINE_LATE]
 
     def describe(self) -> str:
         """Upcoming reminders as text (the brain sees this so it can answer questions)."""
@@ -163,6 +187,27 @@ class Reminders:
                 + (" (every day)" if r.get("repeat") == "daily" else "")
                 for r in self.items)
 
+    def add_routine(self, name: str, at: str) -> str:
+        """Run a routine ("study mode") every day at this time. One time per routine."""
+        when = _parse_clock_time(at)
+        if when is None or name not in _routines():
+            return "Sorry, I didn't catch which routine and when."
+        with self.lock:
+            self.items = [r for r in self.items if r.get("routine") != name]
+            self.items.append({"text": f"{name} mode", "due": when.timestamp(), "repeat": "daily", "routine": name})
+            self.items.sort(key=lambda r: r["due"])
+            self._save()
+        return f"Okay, I'll start {name} mode every day at {when.strftime('%I:%M %p').lstrip('0')}."
+
+    def stop_routine(self, name: str) -> str:
+        with self.lock:
+            kept = [r for r in self.items if r.get("routine") != name]
+            if len(kept) == len(self.items):
+                return f"{name.title()} mode isn't timed."
+            self.items = kept
+            self._save()
+        return f"Okay, {name} mode won't start by itself any more."
+
     def cancel(self, kind: str = "reminder", what: str = "") -> str:
         """Cancel one reminder (by its words or time), or all of them."""
         words = what.lower().split()
@@ -170,11 +215,11 @@ class Reminders:
         words = [w for w in words if w not in ("all", "every", "of", "my", "the", "a", "an", "to", "for", "at", "that")]
         clock = _parse_clock_time(" ".join(words)) if words else None
         with self.lock:
-            matches = list(self.items)
+            matches = [r for r in self.items if not r.get("routine")]   # timed routines have their own "stop"
             if kind.startswith("alarm"):
                 matches = [r for r in matches if "alarm" in r["text"].lower() or "wake" in r["text"].lower()]
             elif kind.startswith("timer"):
-                matches = [r for r in matches if "timer" in r["text"].lower()]
+                matches = [r for r in matches if re.search(r"timer|focus", r["text"].lower())]
             if clock:
                 matches = [r for r in matches
                            if dt.datetime.fromtimestamp(r["due"]).strftime("%H:%M") == clock.strftime("%H:%M")]
@@ -189,9 +234,25 @@ class Reminders:
             self._save()
         return "Cancelled." if len(matches) == 1 else f"Cancelled {len(matches)}."
 
+    def time_left(self) -> str:
+        """How long until the next timer (or, without one, the next reminder)."""
+        with self.lock:
+            timers = [r for r in self.items if re.search(r"timer|focus", r["text"].lower())]
+            item = (timers or self.items or [None])[0]
+        if not item:
+            return "Nothing is running."
+        minutes = max(0.0, (item["due"] - time.time()) / 60)
+        if minutes > 60:
+            hours, rest = divmod(round(minutes), 60)
+            left = _say_duration(hours * 60) + (f" and {_say_duration(rest)}" if rest else "")
+        else:
+            left = _say_duration(minutes)
+        name = "your focus time" if "focus" in item["text"].lower() else "your timer" if timers else item["text"]
+        return f"{left} left until {name}." if not timers else f"{left} left on {name}."
+
     def clear(self) -> str:
         with self.lock:
-            self.items = []
+            self.items = [r for r in self.items if r.get("routine")]
             self._save()
         return "All reminders cleared."
 
@@ -240,24 +301,33 @@ def memory_reply(t: str):
     if re.fullmatch(r"what('s| is) my name|do you (know|remember) my name|who am i", t):
         name = memory.name()
         return (f"Your name is {name}." if name else "I don't know your name yet. Tell me: my name is..."), []
-    m = re.fullmatch(r"(?:please )?remember (?:that )?(.{3,200})", t)
-    if m and not re.match(r"(?:to|me to) ", m.group(1)):        # "remind me to..." style goes to reminders
+    m = re.fullmatch(r"(?:please )?(?:remember (?:that )?|(?:don't|do not|never) forget that )(.{3,200})", t)
+    if m and not re.match(r"(?:to|me to|when|how|if|whether|the time|that time) ", m.group(1)):        # "remind me to..." style goes to reminders
         swap = {"i": "you", "i'm": "you're", "am": "are", "my": "your", "me": "you", "mine": "yours", "myself": "yourself"}
         fact = " ".join(swap.get(word, word) for word in m.group(1).split())
         memory.add_fact(fact[:1].upper() + fact[1:])                  # "I study IT" -> "You study IT"
         return "Okay, I'll remember that.", []
     if re.fullmatch(r"what do you (know|remember) about me|what do you remember", t):
         data = memory.load()
+        import diary
+        talks = diary.count()
         if not data["name"] and not data["facts"]:
-            return "I don't know anything about you yet.", []
+            return ("No facts yet" + f", but I remember {talks} of our talks. Ask me about one." if talks
+                    else "I don't know anything about you yet."), []
         parts = ([f"Your name is {data['name']}."] if data["name"] else []) + data["facts"][-5:]
+        more = len(data["facts"]) - 5
+        if more > 0:
+            parts.append(f"And {more} more thing{'s' if more > 1 else ''}. Ask me about any of them.")
         return " ".join(p if p.endswith(".") else p + "." for p in parts), []
+    if re.fullmatch(r"(please )?(forget (that|this)|forget what i( just)? said|forget the last thing( i said)?|don't remember (that|this))", t):
+        return ("Okay, I've forgotten that." if memory.forget_last() else "There's nothing to forget."), [{"type": "forgot"}]
     if re.fullmatch(r"forget (everything|all)( about me)?|forget my name|delete (my|your) memory", t):
-        memory.forget_all()
+        if not memory.forget_all():
+            return "I forgot the facts, but I couldn't delete our old talks. Please try again in a moment.", [{"type": "forgot"}]
         hook = UI_HOOKS.get("name")
         if hook:
             hook("")
-        return "Okay, I've forgotten everything about you.", []
+        return "Okay, I've forgotten everything about you.", [{"type": "forgot"}]
     return None
 
 
@@ -269,20 +339,48 @@ def fix_misheard(text: str) -> str:
     return re.sub(r"\bmotion(?= (app|widget|page|shortcuts?)\b)", "notion", text, flags=re.IGNORECASE)
 
 
+CALLED = f"(?:turtle|{config.NAME.lower()})"       # it always answers to Turtle too
+
+
 def quick_reply(text: str):
     """
     Answer the simplest requests instantly, without asking the AI (saves a few seconds).
     Returns (spoken_reply, actions) or None if the brain should handle it.
     """
     t = re.sub(r"[,!?]|\.(?!\w)", "", text.lower()).strip()   # keep dots inside "github.com"
-    t = re.sub(r"^(hey )?turtle ", "", t)
+    t = re.sub(rf"^(hey )?{CALLED} ", "", t)
     t = fix_misheard(t)
+    extra = parse_extras(text)
+    if extra:
+        return "", [extra]
+    import clip
+    import files
+    import screen
+    import study
+    # "explain this error", "quiz me on...", "read this", "find my CV"
+    job = screen.parse(t) or study.parse(t) or clip.parse(t) or files.parse(t)
+    if job:
+        return "", [job]
     daily = parse_daily(t)
     if daily:
         return "", [daily]
     remembered = memory_reply(t)
     if remembered is not None:
         return remembered
+    if re.fullmatch(r"(who|what) are you|introduce yourself|what('s| is) your name", t):
+        return f"I'm {config.NAME}, your assistant on this laptop. Ask me what I can do.", []
+    if re.fullmatch(r"how are you( doing)?( today)?|how('s| is) it going|you (okay|ok|good)", t):
+        import random
+        return random.choice(["Slow and steady, thanks. What do you need?", "All good in my shell. What can I do?",
+                              "I'm great, thanks for asking. What's next?"]), []
+    if re.match(r"(bye|goodbye|good night|see you( later| soon| tomorrow)?)\b", t) and len(t.split()) <= 9 \
+            and not re.search(r"\b(means?|song|play|movie|remind|is|was)\b", t):
+        return ("Good night." if t.startswith("good night") else "See you."), [{"type": "sleep"}]
+    if re.fullmatch(r"(what (can you|you can) do|what can i (say|ask)( you)?|help( me)?)", t):
+        return ("I can open and close apps, play music, set reminders, give you a morning briefing, change volume, "
+                "brightness and laptop modes, take screenshots, take notes, do sums, type what you dictate, "
+                "keep your to-do list and calendar, find your files, read text you copied, explain what's on your screen, "
+                "translate, quiz you, run a focus timer, lock the laptop and search the web."), []
     if re.fullmatch(r"(what('s| is) the )?time( is it)?( now)?|what time is it( now)?", t):
         return f"It's {dt.datetime.now().strftime('%I:%M %p').lstrip('0')}.", []
     if re.fullmatch(r"(what('s| is) )?(today'?s |the )?date( today)?|what day is (it|today)( today)?", t):
@@ -290,7 +388,7 @@ def quick_reply(text: str):
     m = re.fullmatch(r"(?:please )?(?:open|launch|start) (?:the |my )?(.+?)(?: app)?(?: please)?", t)
     if m and m.group(1) not in media.SITES and _installed(m.group(1)):
         return f"Opening {m.group(1)}.", [{"type": "open_app", "name": m.group(1)}]
-    if re.fullmatch(r"(that's all|never ?mind|go to sleep|stop|goodbye|bye|thanks?|thank you)( turtle)?", t):
+    if re.fullmatch(r"(that's all|never ?mind|go to sleep|stop|goodbye|bye|thanks?|thank you)( " + CALLED + ")?", t):
         return "Okay.", [{"type": "sleep"}]
     # Laptop and music commands come first, so "turn off the keyboard light" isn't "turn off" = sleep.
     early = parse_laptop(t) or parse_music_or_web(t)
@@ -300,7 +398,7 @@ def quick_reply(text: str):
     about_it = re.match(r"(what|how|why|when|where|who|does|do|is|are)\b", t) or \
         re.search(r"\bmean(s|ing)?\b|\b(don't|do not) (want (to|you to) )?(go|turn|stop|be|shut)\b", t)
     if len(t.split()) <= 8 and not about_it and re.search(
-            r"\b(turn (it )?off|shut up|be quiet|go away|stop (it|talking|listening)|leave me alone|"
+            r"\b(turn (it )?off(?! (your|my|his|her|their|a) )|shut up|be quiet|go away|stop (it|talking|listening)|leave me alone|"
             r"go to sleep|not talking to you|i'?m not talking to you)\b", t):
         return "Okay.", [{"type": "sleep"}]
     job = parse_pc(t)
@@ -341,14 +439,16 @@ def parse_laptop(t: str):
     if number:
         value = int(number.group(1)) if number.group(1) else WORD_NUMBERS[number.group(2)]
     # --- Turtle's own settings page
-    if re.search(r"\b(turtle'?s? settings|settings (of|for) turtle|(your|the) (turtle )?settings|settings page|"
-                 r"change (your|turtle'?s?) settings)\b", t) and not re.search(r"\b(windows|system|display|sound)\b", t):
+    if re.search(rf"\b({CALLED}'?s? settings|settings (of|for) {CALLED}|(your|the) ({CALLED} )?settings|settings page|"
+                 rf"change (your|{CALLED}'?s?) settings)\b", t) and not re.search(r"\b(windows|system|display|sound)\b", t):
         return {"type": "laptop", "do": "settings", "value": 0}
     # --- desktop widgets: "make me a Claude widget", "close all widgets"
-    m = re.search(r"\b(claude|cloud|clod|notion|clock|time|system|stats|usage|music|spotify|all|the)?\s*widgets?\b", t)
+    m = re.search(r"\b(claude|cloud|clod|notion|clock|time|system|stats|usage|music|spotify|to[- ]?do(?: list)?|tasks?|all|the)?\s*widgets?\b", t)
     if m:
         kind = {"cloud": "claude", "clod": "claude", "time": "clock", "stats": "system", "usage": "system",
                 "spotify": "music", "the": None}.get(m.group(1), m.group(1))
+        if kind and re.match(r"to[- ]?do|task", kind):
+            kind = "todo"
         if re.search(r"\b(close|remove|delete|hide|get rid of)\b", t):
             return {"type": "widget", "kind": kind or "all", "show": False}
         if kind and kind != "all":
@@ -360,7 +460,8 @@ def parse_laptop(t: str):
     if re.search(rf"\b(dashboard|system (monitor|status|stats)|how('s| is) my (laptop|computer|pc) doing|"
                  rf"(cpu|gpu|ram|memory|processor) (usage|load|percentages?)|how much (ram|memory|cpu)|"
                  rf"(laptop|computer|pc|system) {numbers}|{numbers} (of|on|for) (my |the )?(laptop|computer|pc))\b", t) \
-            or re.fullmatch(rf"((show|open)( me)? )?(the |my )?{numbers}|what('s| is| does) the usage", t):
+            or re.fullmatch(rf"((show|open)( me)? )?(the |my )?{numbers}|what('s| is| does) the usage|"
+                            rf"(show|open|check)( me)?( the| my)? (cpu|gpu|ram|processor|graphics card|memory)", t):
         return {"type": "dashboard", "show": True}
     # --- performance modes (ASUS Armoury Crate modes)
     # Only "... mode" / "... profile", or a clear order ending in the mode's name. Never a question.
@@ -462,7 +563,7 @@ def parse_music_or_web(t: str):
     m = re.fullmatch(r"(?:can you |could you |please |just )*(?:play|put on)(?: me)? (?:the song |the video )?(.+?)"
                      r"(?: (?:in|on|from|with) (?:the )?(spotify|youtube)(?: app)?)?", t)
     if m and m.group(1) not in ("it", "that", "this", "again", "something") \
-            and not re.search(r"\bwith me\b|^(?:a )?(?:game|games|chess)\b", m.group(1)):
+            and not re.search(r"\bwith me\b|^(?:a )?(?:game|games|chess)\b|^(?:is|are|was|were|by ear)\b", m.group(1)):
         app = m.group(2) or ("youtube" if re.search(r"\bvideos?\b", m.group(1)) else "spotify")
         return {"type": "play_music", "query": m.group(1), "app": app}
     m = re.fullmatch(r"(?:i want to|i wanna|let me) (?:watch|see) (.+?)(?: on youtube)?", t)
@@ -494,18 +595,150 @@ NUMBER_WORDS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "fiv
 CLOCK = r"(\d{1,2}(?::\d{2})?\s*(?:am|pm|a m|p m)?|noon|midnight)"
 
 
+def parse_extras(text: str):
+    """Notes, sums, focus timer, coin, dice, jokes and "say that again". Uses the original
+    words so a note keeps its commas and a sum keeps its decimal points."""
+    import extras
+    raw = re.sub(rf"^\s*(hey )?{CALLED}[\s,.!?]*", "", text.strip(), flags=re.IGNORECASE).strip(" .!?")
+    raw = re.sub(r"^(?:please |(?:can|could) you )+", "", raw, flags=re.IGNORECASE)
+    low = raw.lower()
+    import todo
+    task = todo.parse(raw)
+    if task:
+        return task
+    import agenda
+    event = agenda.parse(raw)
+    if event:
+        return event
+    m = re.fullmatch(r"(?:take|make|add|write)(?: down)?(?: a)? note(?: that| saying| to)?[\s,:]+(.+)|note down(?: that)?[\s,:]+(.+)|note\s*[:,]\s*(.+)",
+                     raw, re.IGNORECASE)
+    if m:
+        return {"type": "note", "do": "add", "text": next(g for g in m.groups() if g)}
+    if re.fullmatch(r"(read|show|tell me|what are)( me)?( all)?( my| the)? notes", low):
+        return {"type": "note", "do": "read"}
+    if re.fullmatch(r"(delete|remove)( my| the)? last note", low):
+        return {"type": "note", "do": "delete_last"}
+    if re.fullmatch(r"(delete|clear|remove) all( my| the)? notes", low):
+        return {"type": "note", "do": "delete_all"}
+    if re.fullmatch(r"(say (that|it) again|repeat( that)?|what did you (just )?say|pardon|come again)", low):
+        return {"type": "repeat"}
+    m = re.fullmatch(r"(?:start|begin|set)(?: a| the| my)?(?: (\d{1,3}).?minute)? (?:focus|pomodoro)(?: session| timer| time)?"
+                     r"(?: for (\d{1,3}) minutes?)?", low)
+    if m:
+        return {"type": "focus", "minutes": max(1, min(180, int(m.group(1) or m.group(2) or 25)))}
+    if re.fullmatch(r"(flip|toss)( a)? coin|heads or tails", low):
+        return {"type": "fun", "what": "coin"}
+    if re.fullmatch(r"roll( a| the)? (dice|die)", low):
+        return {"type": "fun", "what": "dice"}
+    if re.fullmatch(r"(tell me|say)( me)?( a| another)? (joke|something funny)|make me laugh", low):
+        return {"type": "fun", "what": "joke"}
+    m = re.fullmatch(rf"(?:(?:hey )?{CALLED}[\s,.!]+)?(?:please |(?:can|could) you )*(?:type|dictate)(?: this| the words)?[\s,:]+"
+                     r"(?!(?:of|checking|safety|hints?|errors?|inference|systems?|one|two|1|2)\b)(.+)", text.strip(), re.IGNORECASE)
+    if m:
+        return {"type": "dictate", "text": m.group(1)}
+    m = re.fullmatch(r"(?:talk|speak)(?: a bit| a little)? (slower|faster|louder|quieter|softer)", low)
+    if m:
+        return {"type": "voice", "change": m.group(1)}
+    m = re.fullmatch(r"(?:change|switch|set)(?: your| the)? voice to (\w+)|use (?:the )?(\w+)(?:'s)? voice", low)
+    if m:
+        return {"type": "voice", "name": m.group(1) or m.group(2)}
+    m = re.fullmatch(r"(?:do a |do the )?(dance|spin|jump|somersault|flip|wave|stretch|swim|celebrate)(?: for me| hello| goodbye| at me)?|(?:eat|have)(?: some| your)? (lettuce)|feed the turtle", low)
+    if m:
+        trick = "eat" if "lettuce" in low or "feed" in low else {"somersault": "spin", "flip": "spin"}.get(m.group(1), m.group(1))
+        return {"type": "mascot", "do": trick}
+    if re.fullmatch(r"(walk around|go (for a )?walk|take a walk|start walking)", low):
+        return {"type": "mascot", "do": "walk_on"}
+    if re.fullmatch(r"(stop walking|stay still|stay (right )?there|don't move|sit still)", low):
+        return {"type": "mascot", "do": "walk_off"}
+    sum_text = re.sub(r"^(what(?:'s| is)|how much is|calculate|work out)\s+", "", low)
+    answer = extras.calculate(sum_text)
+    if answer is not None:
+        return {"type": "answer", "text": answer if answer.endswith(".") else f"That's {answer}."}
+    return None
+
+
+def change_voice(action) -> str:
+    """"Talk slower", "use Ryan's voice": saved like a choice in Settings."""
+    import settings
+    changed = {}
+    if action.get("name"):
+        wanted = str(action["name"]).lower()
+        from voice import installed_voices
+        voices = installed_voices()
+        wanted = "butler" if wanted == "jarvis" else wanted
+        found = [v for v in voices if f"-{wanted}-" in v.lower()]
+        if not found:
+            have = ", ".join(v.split("-")[1] for v in voices if "libritts" not in v)
+            return f"I don't have that voice. I have {have}."
+        changed["PIPER_VOICE"] = found[0]
+    change = action.get("change")
+    if change in ("slower", "faster"):            # SPEAKING_RATE: above 1 is slower
+        rate = config.SPEAKING_RATE * (1.15 if change == "slower" else 0.87)
+        changed["SPEAKING_RATE"] = round(min(1.5, max(0.65, rate)), 3)
+    elif change in ("louder", "quieter", "softer"):
+        volume = config.SPEAKING_VOLUME + (0.2 if change == "louder" else -0.2)
+        changed["SPEAKING_VOLUME"] = round(min(1.0, max(0.1, volume)), 2)
+    if not changed:
+        return "I didn't catch that."
+    if all(getattr(config, key) == value for key, value in changed.items()):
+        return "That's as far as I can go."
+    settings.save(changed)
+    for key, value in changed.items():
+        setattr(config, key, value)
+    hook = UI_HOOKS.get("voice")
+    if hook and ("PIPER_VOICE" in changed or "SPEAKING_RATE" in changed):
+        hook()
+    return "Okay. How's this?"
+
+
+# "My city is beautiful" is not an address.
+NOT_CITIES = set("""a an the very so really quite beautiful nice lovely great good bad big small huge tiny
+    busy quiet boring amazing clean dirty cold hot warm rainy sunny expensive cheap crowded far near in on not my
+    full known famous where here there""".split())
+
+
+def parse_timed_routine(t: str):
+    """"Start study mode every day at 7 pm", "stop the timed study mode"."""
+    import routines
+    known = "|".join(map(re.escape, routines.load()))
+    daily = r"(?:every ?day|daily|every (?P<part>morning|evening|night))"
+    stop = r"(?:stop|cancel|remove|turn off)"
+    m = (re.fullmatch(rf"{stop}(?: the| my)? (?:timed|daily)(?: the| my)? (?P<name>{known}) mode", t)
+         or re.fullmatch(rf"{stop}(?: the| my)? (?P<name>{known}) mode (?:every ?day|daily)", t))
+    if m:
+        return {"type": "routine_timer", "do": "stop", "name": m["name"]}
+    start = rf"(?:(?:start|activate|turn on|run|set|schedule) )?(?:my |the )?(?P<name>{known}) mode"
+    at = r"at (?P<hour>\d{1,2})(?::(?P<minute>\d\d))? ?(?P<ampm>[ap]\.? ?m\.?)?"
+    words = _plain_times(t)
+    m = re.fullmatch(rf"{start} {daily} {at}", words) or re.fullmatch(rf"{start} {at} {daily}", words)
+    if not m:
+        return None
+    hour, minute = int(m["hour"]), int(m["minute"] or 0)
+    ampm = m["ampm"][0] if m["ampm"] else {"morning": "a", "evening": "p", "night": "p"}.get(m["part"])
+    if hour > 23 or minute > 59:
+        return None
+    if not ampm and 1 <= hour <= 12:
+        return {"type": "answer", "text": f"Morning or evening? Say: start {m['name']} mode every day at {hour} pm."}
+    if ampm and hour <= 12:
+        hour = hour % 12 + (12 if ampm == "p" else 0)
+    return {"type": "routine_timer", "do": "set", "name": m["name"], "at": f"{hour:02d}:{minute:02d}"}
+
+
 def parse_daily(t: str):
     """Routines ("work mode"), the morning briefing, the weather and your city."""
     import routines
     t = re.sub(r"\b(please|for me)\b", "", t)
     t = re.sub(r"^(?:(?:hey|okay|ok|so|now) )?(?:(?:can|could) you )?", "", re.sub(r"\s+", " ", t).strip()).strip()
+    timed = parse_timed_routine(t)
+    if timed:
+        return timed
     m = re.fullmatch(r"(?:(?:start|activate|turn on|switch to|go to) )?(?:my |the )?([a-z]+) mode", t)
     if m and m.group(1) in routines.load():
         return {"type": "routine", "name": m.group(1)}
-    if re.fullmatch(r"good morning( turtle)?|brief me|((give|tell) me )?(my |the )?(morning |daily )?briefing", t):
+    if re.fullmatch(rf"good morning( {CALLED})?|brief me|((give|tell) me )?(my |the )?(morning |daily )?briefing", t):
         return {"type": "briefing"}
     m = re.fullmatch(r"(?:my city is|set my city to) ([^\W\d_](?:[^\W\d_]|[ .'-]){1,50})", t)
-    if m:
+    if m and m.group(1).split()[0] not in NOT_CITIES:
         return {"type": "city", "name": m.group(1).strip().title()}
     if config.WEATHER_CITY and re.fullmatch(r"(what's|what is|how's|how is|tell me)( the)? weather( like)?( today| now)?", t):
         return {"type": "weather"}
@@ -519,9 +752,20 @@ def parse_pc(t: str):
     if re.fullmatch(r"(how much battery( do i have)?( (is )?left)?|(what's|what is|check)( my| the)? battery( level| percentage)?|"
                     r"(my )?battery( level| percentage| status)?)", t):
         return {"type": "laptop", "do": "battery"}
+    if re.fullmatch(r"(turn off|shut ?down|switch off|power off|restart|reboot)( my| the)? (laptop|computer|pc)", t):
+        return {"type": "answer", "text": "I don't turn the laptop off, so you can't lose work by accident. I can lock it."}
     if re.fullmatch(r"lock( down)?( my| the)? (laptop|computer|pc|screen)|lock it", t):
         return {"type": "laptop", "do": "lock"}
-    if re.fullmatch(r"(take|capture|grab)( me)?( a| the)? (screenshot|screen shot|picture of (my|the) screen)|screenshot", t):
+    shot = r"(?:screen ?shot|screw ?shot|screen ?shut)"
+    m = re.fullmatch(rf"(?:open|show)(?: me)?(?: that| the| my)?(?: last| latest| recent)?(?: taken)? ?{shot}(s)?( folder)?", t)
+    if m:
+        return {"type": "laptop", "do": "open_screenshot", "value": "folder" if m.group(1) or m.group(2) else "last"}
+    if re.fullmatch(rf"(close|hide)( the| your| {CALLED}'?s?)? windows?", t):
+        return {"type": "own_windows"}
+    if re.fullmatch(r"(close|minimi[sz]e|hide)( all( of)?( the| my)?)? (everything|all windows)|minimi[sz]e( all)?( of)?( the| my)? windows|"
+                    r"(close|minimi[sz]e) all|show( me)?( the| my)? desktop", t):
+        return {"type": "laptop", "do": "show_desktop"}
+    if re.fullmatch(rf"(take|capture|grab)( me)?( a| the)? ({shot}|picture of (my|the) screen)|{shot}", t):
         return {"type": "laptop", "do": "screenshot"}
     m = re.fullmatch(r"(show|hide|close|open|bring back)( me)?( the| my| your)? (mascot|pet|little turtle)", t)
     if m:
@@ -560,6 +804,12 @@ def parse_reminder_control(t: str):
     if re.fullmatch(r"(what are|what's|list|read|show( me)?|tell me)( all)?( of)?( my| the)? (reminders|alarms|timers)|"
                     r"(do i have|have i got) (any )?(reminders|alarms|timers)( set)?", t):
         return {"type": "reminders", "do": "list"}
+    if re.fullmatch(r"how (long|much time|much longer)( is| do i have)?( (left|remaining))?"
+                    r"( (on|for|until|in)( my| the)? (timer|alarm|focus( timer| session| time)?|next reminder))?", t) \
+            and re.search(r"left|remaining|timer|alarm|focus|reminder|longer", t):
+        return {"type": "reminders", "do": "left"}
+    if re.fullmatch(r"(cancel|stop|end|finish)( the| my)? focus( session| mode| time)?", t):
+        return {"type": "reminders", "do": "cancel", "kind": "timers", "what": "focus"}
     m = re.fullmatch(r"(?:please |can you |could you )?(?:cancel|delete|remove|clear|stop)(?: (.*?))?"
                      r" ?\b(reminders?|alarms?|timers?)\b(?: (.*))?", t)
     if m:
@@ -669,6 +919,59 @@ def run_actions(actions, reminders: Reminders):
                     result = f"Timer set for {_say_duration(float(action['minutes']))}."
                 notes.append(result)
                 replace = True
+            elif kind == "note":
+                import extras
+                do = action.get("do")
+                notes.append(extras.add_note(action.get("text", "")) if do == "add" else
+                             extras.read_notes() if do == "read" else
+                             extras.delete_notes(last_only=do == "delete_last") if do in ("delete_last", "delete_all")
+                             else "I didn't catch that.")
+                replace = True
+            elif kind == "todo":
+                import todo
+                if action.get("do") == "show" and UI_HOOKS.get("widget"):
+                    UI_HOOKS["widget"]("todo", True)
+                notes.append(todo.run(action))
+                if notes[-1].startswith("Well done!") and UI_HOOKS.get("trick"):
+                    UI_HOOKS["trick"]("celebrate")
+                replace = True
+            elif kind == "calendar":
+                import agenda
+                notes.append(agenda.run(action, reminders))
+                replace = True
+            elif kind == "file":
+                import files
+                notes.append(files.run(action))
+                replace = True
+            elif kind == "answer":
+                notes.append(str(action.get("text", "")))
+                replace = True
+            elif kind == "fun":
+                import extras
+                notes.append(extras.fun(str(action.get("what"))))
+                replace = True
+            elif kind == "focus":
+                try:
+                    minutes = max(1, min(180, int(action.get("minutes") or 25)))
+                except (TypeError, ValueError, OverflowError):
+                    minutes = 25
+                reminders.cancel("timers", "all focus")       # a new session replaces the old one
+                reminders.add("Focus time is over. Take a short break", minutes)
+                notes.append(f"Focus mode: {minutes} minutes. I'll tell you when it's over.")
+                replace = True
+            elif kind == "dictate":
+                problem = pc.type_text(action.get("text", ""))
+                if problem:
+                    notes.append(problem)
+                replace = True
+            elif kind == "voice":
+                notes.append(change_voice(action))
+                replace = True
+            elif kind == "routine_timer":
+                name = str(action.get("name"))
+                notes.append(reminders.stop_routine(name) if action.get("do") == "stop"
+                             else reminders.add_routine(name, str(action.get("at"))))
+                replace = True
             elif kind == "routine":
                 import routines
                 name = str(action.get("name"))
@@ -695,8 +998,30 @@ def run_actions(actions, reminders: Reminders):
                 config.WEATHER_CITY = str(action["name"])
                 notes.append(f"Okay, I'll give you the weather for {action['name']}.")
                 replace = True
+            elif kind == "own_windows":
+                for name, args in (("dashboard", (False,)), ("widget", ("all", False))):
+                    hook = UI_HOOKS.get(name)
+                    if hook:
+                        hook(*args)
+                notes.append("I closed my windows. For another app, say close and its name.")
+                replace = True
             elif kind == "close_app" and action.get("name"):
                 notes.append(pc.close_app(str(action["name"])))
+                replace = True
+            elif kind == "mascot" and action.get("do"):
+                do = str(action["do"])
+                if do in ("walk_on", "walk_off"):
+                    import settings
+                    config.MASCOT_WALKS = do == "walk_on"
+                    settings.save({"MASCOT_WALKS": config.MASCOT_WALKS})
+                    notes.append("Okay, I'll walk around." if config.MASCOT_WALKS else "Okay, I'll stay put.")
+                else:
+                    hook = UI_HOOKS.get("trick")
+                    if hook:
+                        hook(do)
+                    notes.append({"dance": "Watch this!", "spin": "Wheee!", "jump": "Hup!",
+                                  "eat": "Yum, lettuce.", "wave": "Hello there!", "swim": "Splash!", "celebrate": "Hooray!",
+                                  "stretch": "Ahh, that's better."}.get(do, "Okay."))
                 replace = True
             elif kind == "mascot":
                 hook = UI_HOOKS.get("mascot")
@@ -707,6 +1032,8 @@ def run_actions(actions, reminders: Reminders):
             elif kind == "reminders":
                 if action.get("do") == "cancel":
                     notes.append(reminders.cancel(str(action.get("kind") or "reminder"), str(action.get("what") or "")))
+                elif action.get("do") == "left":
+                    notes.append(reminders.time_left())
                 else:
                     listed = reminders.describe()
                     notes.append("You have no reminders." if listed == "none" else f"Your reminders: {listed}.")
@@ -733,7 +1060,7 @@ def run_actions(actions, reminders: Reminders):
                 what = str(action.get("kind") or "all")
                 if hook:
                     hook(what, bool(action.get("show", True)))
-                notes.append(f"Here's your {what} widget." if action.get("show", True) else "Widgets closed.")
+                notes.append(f"Here's your {'to-do' if what == 'todo' else what} widget." if action.get("show", True) else "Widgets closed.")
                 replace = True
             elif kind == "dashboard":
                 hook = UI_HOOKS.get("dashboard")
@@ -756,6 +1083,10 @@ def run_actions(actions, reminders: Reminders):
                     notes.append(pc.battery())
                 elif do == "lock":
                     notes.append(pc.lock())
+                elif do == "open_screenshot":
+                    notes.append(pc.open_screenshot(value == "folder"))
+                elif do == "show_desktop":
+                    notes.append(pc.show_desktop())
                 elif do == "screenshot":
                     notes.append(pc.screenshot())
                 elif do == "mode":
@@ -774,13 +1105,15 @@ def run_actions(actions, reminders: Reminders):
                 elif do == "keyboard":
                     notes.append(laptop.keyboard_light(int(value)))
                 elif do == "brightness":
-                    notes.append(laptop.set_brightness(int(value)))
+                    notes.append(laptop.set_brightness(max(10, int(value))))      # never an almost black screen
                 elif do == "brightness_change":
                     notes.append(laptop.change_brightness(int(value)))
                 elif do == "volume":
                     notes.append(laptop.set_volume(int(value)))
                 elif do == "mute":
                     notes.append(laptop.mute())
+                else:                                    # the AI made something up, like "turn off"
+                    notes.append("I can't do that one yet.")
                 replace = True
             elif kind == "google_search" and action.get("query"):
                 notes.append(media.google(str(action["query"])))
@@ -793,7 +1126,8 @@ def run_actions(actions, reminders: Reminders):
             elif kind == "sleep":
                 sleep = True
         except Exception as error:
-            notes.append(f"Sorry, that didn't work: {error}")
+            log.exception("The action %r failed: %s", kind, error)
+            notes.append("Sorry, that didn't work.")
     return notes, sleep, replace
 
 

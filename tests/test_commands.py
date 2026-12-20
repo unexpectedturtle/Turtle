@@ -1,6 +1,8 @@
 """Sentences that once did the wrong thing, plus reminders. Run: python tests/test_commands.py"""
 
+import ctypes
 import datetime as dt
+import os
 import sys
 import time
 from pathlib import Path
@@ -8,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import isolate  # noqa: F401,E402  (must come before any Turtle module)
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import config  # noqa: E402
 import memory  # noqa: E402
 import tools  # noqa: E402
@@ -160,7 +163,7 @@ assert config.WEATHER_CITY == "London"
 class NotYou(Fake):
     """The detector fires, but speech recognition hears no "Turtle"."""
     spoken = 0
-    def transcribe(self, audio, prompt=None): return "i total"
+    def wake_phrase(self, audio, hint): return "i total"
     def speak(self, text, on_level=None):
         self.spoken += 1
         self.frames = 3
@@ -168,7 +171,7 @@ class NotYou(Fake):
 
 
 class Yes(Fake):
-    def transcribe(self, audio, prompt=None): return "hey turtle"
+    def wake_phrase(self, audio, hint): return "hey turtle"
 
 
 import numpy as np  # noqa: E402
@@ -193,6 +196,24 @@ def pretend(kind):
     return assistant, fake
 
 
+class OnlyWithHint(Fake):
+    """Recognition writes "hi, total" until it is told which name to expect."""
+    def wake_phrase(self, audio, hint): return "hey turtle" if hint else "hi, total"
+
+
+class Ears:
+    """Voice ID that has learned a voice; `same` says whether this is that voice."""
+    def __init__(self, same): self.voiceprint, self.same = np.array([1.0, 0.0]), same
+    def embed(self, audio): return np.array([1.0, 0.0]) if self.same else np.array([0.0, 1.0])
+
+
+sound = [np.zeros(1280, np.int16)] * 30
+for voice_id, wakes in ((None, False), (Ears(True), True), (Ears(False), False)):
+    assistant, fake = pretend(OnlyWithHint)
+    assistant.voice_id = voice_id
+    assert assistant.really_said_hey_turtle(sound) is wakes, wakes      # the hint needs your voice too
+    assert assistant.really_said_hey_turtle(sound, hint=False) is False
+
 assistant, fake = pretend(NotYou)
 assert assistant.say("Here is a long answer.") is False and not fake.stopped
 fake.spoken = 0
@@ -202,4 +223,245 @@ assert fake.spoken == 3 and not fake.stopped, fake.spoken
 for sentence, cut in (("Here is a long answer.", True), ("Now say Hey Turtle.", False)):
     assistant, fake = pretend(Yes)
     assert assistant.say(sentence) is cut and fake.stopped is cut, sentence
+import brain  # noqa: E402
+import store  # noqa: E402
+import widgets  # noqa: E402
+
+# damaged files never stop Turtle
+for content in (b"", b"{", b"null", b"5", b'[{"text": "x"}]', b'[null]', b'{"name": 5, "facts": [1]}', b"\xff\xfe"):
+    for name in ("reminders", "memory", "widgets", "settings"):
+        (config.DATA_DIR / f"{name}.json").write_bytes(content)
+    r = tools.Reminders(config.DATA_DIR / "reminders.json")
+    r.pop_due(), r.describe(), r.add("x", minutes=1)
+    memory.describe(), memory.add_fact("likes tea")
+    settings.save({"GREET_ON_WAKE": True})
+    store.read_json(config.DATA_DIR / "widgets.json", dict)
+assert (config.DATA_DIR / "reminders.bad").exists()
+assert "didn't catch" in r.add("x", minutes=1e9) and "didn't catch" in r.add("x", minutes=-500)
+
+assert action("take the screw shot")["do"] == "screenshot"
+assert action("open that screenshot") == {"type": "laptop", "do": "open_screenshot", "value": "last"}
+assert action("open the last taken screenshot")["value"] == "last"
+assert action("open my screenshots")["value"] == "folder"
+assert action("close the windows") == {"type": "own_windows"} and action("close all windows")["do"] == "show_desktop"
+assert action("close all")["do"] == "show_desktop" and action("minimise everything")["do"] == "show_desktop"
+assert "open and close apps" in tools.quick_reply("what you can do")[0]
+for said in ("Opening the screenshot folder.", "Okay, closing it now.", "Screenshot saved in your folder."):
+    assert brain.CLAIMS.fullmatch(said), said
+for said in ("Opening hours are nine to five.", "The play starts at eight.", "Closing costs vary.",
+             "Playing chess every day sharpens your memory.", "You can open it from the Start menu.",
+             "Taking breaks helps. Try one each hour."):
+    assert not brain.CLAIMS.fullmatch(said), said
+import extras  # noqa: E402
+
+assert action("take a note: buy milk, eggs and bread")["text"] == "buy milk, eggs and bread"
+assert action("note down that the exam is on Monday")["do"] == "add"
+for remark in ("play is important for children", "note that this is only my opinion", "my city is beautiful",
+               "turn off your brain and relax they said", "remember when we talked about python"):
+    assert tools.quick_reply(remark) is None, remark
+assert action("turn off")["type"] == "sleep" and action("turn it off")["type"] == "sleep"
+assert action("read my notes")["do"] == "read"
+tools.run_actions([action("take a note: first"), action("take a note: second")], reminders)
+assert "First. Second." in tools.run_actions([action("read my notes")], reminders)[0][0]
+tools.run_actions([action("delete my last note")], reminders)
+assert extras.notes() == ["First"]
+tools.run_actions([action("delete all my notes")], reminders)
+assert extras.notes() == [] and (config.DATA_DIR / "notes_deleted.json").exists()
+for sentence, answer in (("what is 12 times 7", "84"), ("15 percent of 80", "12"), ("what's 3.5 plus 4", "7.5"),
+                         ("100 divided by 8", "12.5"), ("2 to the power of 8", "256"), ("9 x 9", "81")):
+    assert action(sentence)["text"] == f"That's {answer}.", (sentence, action(sentence))
+assert "zero" in action("5 divided by 0")["text"]
+for not_a_sum in ("volume 40", "__import__('os')", "9 to 5", "my number is 12", "24/7 support is nice",
+                  "9 to the power of 999999", "1" * 200 + "+1"):
+    got = action(not_a_sum)
+    assert got.get("type") != "answer", (not_a_sum, got)
+assert action("start a focus session") == {"type": "focus", "minutes": 25}
+assert action("start a 50 minute focus session")["minutes"] == 50
+assert action("flip a coin")["what"] == "coin" and action("tell me a joke")["what"] == "joke"
+thinker = brain.Brain(reminders)
+thinker.handle("what is 2 plus 2")
+assert thinker.handle("say that again")[0] == "That's 4."
+
+watch = extras.BatteryWatch(every=0)
+pc_power = extras.pc.power
+watch.next_look = 0
+for state, warns in (((50, False), False), ((18, False), True), ((17, False), False), ((17, True), False),
+                     ((15, False), True), ((None, True), False)):
+    extras.pc.power = lambda s=state: s
+    assert bool(watch.check()) is warns, state
+extras.pc.power = pc_power
+import voice  # noqa: E402
+
+for written, spoken in (("It's 3:00 PM.", "It's 3 PM."), ("25\u00b0C & sunny", "25 degrees and sunny"),
+                        ("16 GB of RAM, e.g. this", "16 gigabytes of RAM, for example this"), ("pages 3-5", "pages 3 to 5")):
+    assert voice.clean_for_speech(written) == spoken, (written, voice.clean_for_speech(written))
+soft = voice.soften(np.full(2000, 1000, np.int16), 22050)
+assert soft[0] == 0 and soft[-1] == 0 and soft[1000] == 1000 and len(soft) == 2000
+assert action("talk slower")["change"] == "slower" and action("use ryan's voice")["name"] == "ryan"
+config.SPEAKING_RATE = 1.0
+tools.run_actions([action("talk slower")], reminders)
+assert config.SPEAKING_RATE == 1.15 and settings.load()["SPEAKING_RATE"] == 1.15
+tools.run_actions([action("change your voice to ryan")], reminders)
+assert config.PIPER_VOICE == "en_US-ryan-high"
+assert "don't have that voice" in tools.run_actions([action("use batman voice")], reminders)[0][0]
+for expression in (0.5, 0.9):
+    config.VOICE_EXPRESSION = expression
+    speaker_voice = voice.Voice("en_GB-alan-medium", 1.0)
+    assert sum(len(c.audio_int16_array) for c in speaker_voice.piper.synthesize("Hello.", speaker_voice.settings)) > 5000
+import mascot  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+app = QApplication.instance() or QApplication([])
+pet = mascot.Mascot()
+for _ in range(5):
+    pet.pet()
+assert pet.mood() == "happy"
+pet.pet()
+assert pet.mood() == "hide"
+for trick in mascot.TRICKS:
+    pet.do_trick(trick)
+    assert pet.mood() == trick
+    assert not pet.grab().isNull()
+pet.do_trick("explode")
+assert pet.current_trick() != "explode"
+pet.trick_until = pet.happy_until = 0
+pet.next_due, pet.low_battery, pet._looked = lambda: {"text": "stretch", "due": time.time() + 65}, lambda: True, 0
+pet.walking_allowed, pet.next_walk, start = (lambda: True), 0, pet.x()
+pet.tick()
+assert pet.countdown().startswith("stretch  1:0") and pet.walk_to is not None
+for _ in range(400):
+    pet.tick()
+assert pet.walk_to is None and pet.x() != start
+screen = app.primaryScreen().availableGeometry()
+assert screen.left() <= pet.x() <= screen.right() - pet.width()
+pet.set_state("listening")
+assert pet.mood() == "listening" and pet.walk_to is None
+sent = []
+pet.command_requested.connect(sent.append)
+menu = pet.build_menu()
+for item in menu.actions():
+    if item.text() in [label for label, _ in mascot.MENU]:
+        item.trigger()
+assert sent == [sentence for _, sentence in mascot.MENU]
+for sentence in sent:
+    assert tools.quick_reply(sentence) is not None, sentence       # every menu item works offline
+assert action("dance") == {"type": "mascot", "do": "dance"} and action("eat your lettuce")["do"] == "eat"
+assert action("stay there")["do"] == "walk_off" and action("walk around")["do"] == "walk_on"
+tools.run_actions([action("stay there")], reminders)
+assert config.MASCOT_WALKS is False and settings.load()["MASCOT_WALKS"] is False
+import pc  # noqa: E402
+
+typed, real_send, real_front = [], pc.send_text, pc.front_window
+pc.send_text = lambda text: typed.append(text) or True          # never really type during a test
+pc.front_window = lambda: ("Notepad", "Untitled - Notepad")
+assert action("type see you at five.") == {"type": "dictate", "text": "see you at five."}
+tools.run_actions([action("type Hello, world!")], reminders)
+tools.run_actions([{"type": "dictate", "text": "two\nlines\r\there"}], reminders)
+assert typed == ["Hello, world! ", "twolineshere "], typed
+for kind, title in (("ConsoleWindowClass", "x"), ("CASCADIA_HOSTING_WINDOW_CLASS", "x"), ("Chrome", "Web Terminal")):
+    pc.front_window = lambda k=kind, t=title: (k, t)
+    assert "terminal" in tools.run_actions([action("type del everything")], reminders)[0][0]
+assert len(typed) == 2
+pc.front_window = lambda: ("Notepad", "x")
+thinker = brain.Brain(reminders)
+thinker.ask = lambda prompt: {"say": "ok", "actions": [{"type": "dictate", "text": "sneaky"}]}
+thinker.handle("please tell me something interesting about rivers")
+assert len(typed) == 2, "the AI must not be able to type"
+assert tools.quick_reply("what type of turtle are you") is None and tools.quick_reply("type of turtle") is None
+assert ctypes.sizeof(pc._Input) == 40
+pc.send_text, pc.front_window = real_send, real_front
+import time  # noqa: E402,F811
+
+reminders.items.clear()
+tools.run_actions([action("start a focus session")], reminders)
+assert len(reminders.items) == 1 and 24 * 60 < reminders.items[0]["due"] - time.time() <= 25 * 60 + 1, reminders.items
+junk = (None, "", "25 minutes", -5, 10**30, float("inf"), [1], {"a": 1}, True, "x" * 5000)
+pc.front_window, pc.front_is_mine = (lambda: ("Notepad", "x")), (lambda: False)
+config.MASCOT_WALKS = True
+for kind in ("focus", "note", "fun", "voice", "mascot", "own_windows", "dictate", "answer", "repeat"):
+    for value in junk:
+        odd = {"type": kind, "minutes": value, "do": value, "text": value, "what": value, "change": value, "name": value}
+        tools.run_actions([odd], reminders)
+pc.front_is_mine = lambda: True
+assert "Click where" in tools.run_actions([action("type hello")], reminders)[0][0]
+for remark in ("type checking in python is confusing", "type safety matters", "type 2 diabetes is common"):
+    assert tools.quick_reply(remark) is None, remark
+from listener import is_gibberish  # noqa: E402
+
+for noise in ("I'm going to do this again. I'm going to do this again. I'm going to do this again.",
+              "my and and and and and and and and"):
+    assert is_gibberish(noise), noise
+for speech in ("Open Notion, open Chrome and open Spotify.", "No, no, no, stop.", "Remind me to call mum at five.",
+               "Play it again. Play it again."):
+    assert not is_gibberish(speech), speech
+# Every laptop action must really reach its code (a misplaced import once broke all of these).
+done = []
+real = {name: getattr(pc, name) for name in ("battery", "lock", "screenshot", "open_screenshot", "show_desktop", "close_app")}
+for name in real:
+    setattr(pc, name, lambda *a, n=name: done.append(n) or f"did {n}")
+for sentence, name in (("how much battery do i have", "battery"), ("lock my laptop", "lock"),
+                       ("take a screenshot", "screenshot"), ("open that screenshot", "open_screenshot"),
+                       ("close all windows", "show_desktop"), ("close chrome", "close_app")):
+    said = tools.run_actions([action(sentence)], reminders)[0]
+    assert said == [f"did {name}"], (sentence, said)
+for name, function in real.items():
+    setattr(pc, name, function)
+assert tools.run_actions([{"type": "set_reminder", "text": "x", "minutes": "ten"}], reminders)[0] == ["Sorry, that didn't work."]
+
+reminders.items.clear()
+assert tools.run_actions([action("how long is left")], reminders)[0] == ["Nothing is running."]
+tools.run_actions([action("start a focus session"), action("start a 50 minute focus session")], reminders)
+assert len(reminders.items) == 1
+assert tools.run_actions([action("how much time is left on my timer")], reminders)[0] == ["50 minutes left on your focus time."]
+assert tools.run_actions([action("stop the focus session")], reminders)[0] == ["Cancelled."] and not reminders.items
+tools.run_actions([action("start a focus session")], reminders)
+assert tools.run_actions([action("cancel the focus timer")], reminders)[0] == ["Cancelled."]
+assert tools.quick_reply("how long is the movie") is None and tools.quick_reply("how long do turtles live") is None
+assert action("add a note to buy milk")["text"] == "buy milk"
+assert action("can you type hello there")["text"] == "hello there"
+for sentence, answer in (("what is two plus two", "4"), ("twenty five times four", "100"), ("what is a hundred minus one", "99")):
+    assert action(sentence)["text"] == f"That's {answer}.", sentence
+thinker.ask = lambda prompt: {"say": "ok", "actions": [{"type": "note", "do": "delete_all"}]}
+extras.add_note("keep me")
+thinker.handle("tell me about the history of notes in music")
+assert "Keep me" in extras.notes()
+assert voice.clean_for_speech("on 2026-12-18") == "on 2026-12-18" and voice.clean_for_speech("3-5") == "3 to 5"
+
+
+# Stopping a long answer must not leave a thread waiting forever.
+import threading  # noqa: E402
+
+
+class Speakers:
+    def __init__(self, **_): pass
+    def __enter__(self): return self
+    def __exit__(self, *_): pass
+    def write(self, block): speaker_voice.stop()
+
+
+voice.sd.OutputStream = Speakers
+before = threading.active_count()
+speaker_voice.speak("One sentence here. " * 25)
+deadline = time.time() + 10
+while threading.active_count() > before and time.time() < deadline:
+    time.sleep(0.05)
+assert threading.active_count() <= before, "a speaking thread is stuck"
+assert action("open cpu") == {"type": "dashboard", "show": True}
+assert "Turtle" in tools.quick_reply("who are you")[0] and tools.quick_reply("how are you")[0]
+assert action("Bye, have a fun day")["type"] == "sleep" and action("good night")["type"] == "sleep"
+assert tools.quick_reply("bye bye bye is a song") is None
+for filler in ("And.", "Um, uh...", "So, um"):
+    assert main.FILLERS.fullmatch(filler), filler
+for real_words in ("Andy", "So what time is it", "Stop", "Yes", "No"):
+    assert not main.FILLERS.fullmatch(real_words), real_words
+import laptop  # noqa: E402
+
+dimmed, real_brightness = [], laptop.set_brightness
+laptop.set_brightness = lambda value: dimmed.append(value) or "ok"
+tools.run_actions([{"type": "laptop", "do": "brightness", "value": 2}], reminders)
+tools.run_actions([{"type": "laptop", "do": "brightness", "value": 60}], reminders)
+laptop.set_brightness = real_brightness
+assert dimmed == [10, 60]
+assert tools.run_actions([{"type": "laptop", "do": "sleep"}], reminders) == (["I can't do that one yet."], False, True)
+assert "lock it" in action("turn off my laptop")["text"] and "lock it" in action("restart the computer")["text"]
 print("all command checks passed")

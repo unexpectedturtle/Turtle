@@ -1,0 +1,312 @@
+"""
+agenda.py - your calendar: "I have a meeting tomorrow at 3", "what do I have today?".
+
+Saved in data/calendar.json, only on this laptop (it isn't connected to Google or Outlook).
+Turtle tells you 15 minutes before something starts.
+"""
+
+import datetime as dt
+import re
+import threading
+import time
+
+import config
+import store
+
+WARN_MINUTES = 15
+MAX_EVENTS = 500
+DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+          "november", "december"]
+_lock = threading.RLock()
+
+
+def _file():
+    return config.DATA_DIR / "calendar.json"
+
+
+def events() -> list:
+    """Every event, soonest first: {"text", "date": "2026-12-20", "time": "15:00" or "", "warn": seconds or 0}."""
+    good = []
+    for e in store.read_json(_file(), list):
+        try:
+            dt.date.fromisoformat(e["date"])
+            if e.get("time"):
+                dt.time.fromisoformat(e["time"])
+            good.append({"text": str(e["text"])[:120], "date": e["date"], "time": e.get("time") or "", "warn": float(e.get("warn") or 0)})
+        except (KeyError, TypeError, ValueError):
+            continue
+    return sorted(good, key=lambda e: (e["date"], e["time"]))
+
+
+def _save(items):
+    old = (dt.date.today() - dt.timedelta(days=60)).isoformat()
+    store.write_json(_file(), [e for e in items if e["date"] >= old][-MAX_EVENTS:])
+
+
+def _start(event) -> dt.datetime:
+    return dt.datetime.fromisoformat(f"{event['date']}T{event['time'] or '00:00'}")
+
+
+def clock(when) -> str:
+    return (f"{when:%I:%M %p}" if when.minute else f"{when:%I %p}").lstrip("0")
+
+
+def day_name(day: dt.date) -> str:
+    ahead = (day - dt.date.today()).days
+    if ahead in (0, 1):
+        return ("today", "tomorrow")[ahead]
+    return f"on {day:%A}" if 1 < ahead < 7 else f"on {day:%A}, {day.day} {day:%B}"
+
+
+def _describe(event, with_day=False) -> str:
+    return event["text"] + (f" {day_name(_start(event).date())}" if with_day else "") \
+        + (f" at {clock(_start(event))}" if event["time"] else "")
+
+
+# ------------------------------------------------------------------ understanding days and times
+EVENT = (r"(?:meeting|appointment|event|exam|test|class|lesson|lecture|seminar|call|interview|party|dinner|lunch|breakfast|dentist|doctor|"
+         r"birthday|flight|train|match|game|concert|gym|training|workout|deadline|presentation|date|trip|holiday|wedding|shift|haircut)")
+_DAY = rf"(?:(?:on |this |next )?(?:{'|'.join(DAYS)})|day after tomorrow|the day after tomorrow|tomorrow|today|tonight)"
+_DATE = rf"(?:on )?(?:the )?(\d{{1,2}})(?:st|nd|rd|th)?(?: of)? ({'|'.join(MONTHS)})|(?:on )?({'|'.join(MONTHS)}) (?:the )?(\d{{1,2}})(?:st|nd|rd|th)?\b|on the (\d{{1,2}})(?:st|nd|rd|th)"
+_TIME = r"\b(?:at|from|around|by) (\d{1,2}(?::[0-5]\d)?) ?(am|pm|a\.?m\.?|p\.?m\.?|o'?clock)?(?![\w:])|\b(\d{1,2}(?::[0-5]\d)?) ?(am|pm|a\.m\.|p\.m\.)(?!\w)|\b(?:at )?(noon|midnight)\b"
+
+
+def when_in(text: str):
+    """Take the day and time out of a sentence: (date or None, "15:00" or "", the rest of the words)."""
+    from tools import HOURS, _plain_times
+    low = _plain_times(re.sub(r"\s+", " ", text.lower()))
+    low = re.sub(r"\b(at|from|around|by) (" + "|".join(HOURS) + r")\b", lambda m: f"{m.group(1)} {HOURS[m.group(2)]}", low)
+    if len(low) == len(text):                       # nothing rewritten: keep the capitals you would expect
+        low_text = text
+    else:
+        low_text = low
+    today, day, hour = dt.date.today(), None, ""
+
+    def cut(match):
+        nonlocal low, low_text
+        low_text = low_text[:match.start()] + " " + low_text[match.end():]
+        low = low[:match.start()] + " " + low[match.end():]
+
+    m = re.search(_DATE, low)
+    if m:
+        number = int(m.group(1) or m.group(4) or m.group(5))
+        month = m.group(2) or m.group(3)
+        try:
+            if month:
+                day = dt.date(today.year, MONTHS.index(month) + 1, number)
+                if day < today:
+                    day = day.replace(year=today.year + 1)
+            else:
+                year, number_of_month = today.year, today.month
+                for _ in range(12):                 # "on the 31st": the next month that has one
+                    try:
+                        day = dt.date(year, number_of_month, number)
+                        if day >= today:
+                            break
+                    except ValueError:
+                        pass
+                    number_of_month += 1
+                    if number_of_month > 12:
+                        year, number_of_month = year + 1, 1
+        except ValueError:
+            day = None
+        if day:
+            cut(m)
+    evening = re.search(r"\b(tonight|evening|night|afternoon)\b", low)
+    morning = re.search(r"\bmorning\b", low)
+    if day is None:
+        m = re.search(rf"\b{_DAY}\b", low)
+        if m:
+            word = m.group(0)
+            if "after tomorrow" in word:
+                day = today + dt.timedelta(days=2)
+            elif word == "tomorrow":
+                day = today + dt.timedelta(days=1)
+            elif word in ("today", "tonight"):
+                day = today
+            else:
+                ahead = (DAYS.index(word.split()[-1]) - today.weekday()) % 7
+                day = today + dt.timedelta(days=ahead or 7)
+            cut(m)
+    m = re.search(_TIME, low)
+    if m:
+        if m.group(5):
+            hour = "12:00" if m.group(5) == "noon" else "00:00"
+        else:
+            h, _, minute = (m.group(1) or m.group(3)).partition(":")
+            h, half = int(h), (m.group(2) or m.group(4) or "")[:1]
+            if half == "p" and h < 12:
+                h += 12
+            elif half == "a" and h == 12:
+                h = 0
+            elif half not in ("a", "p") and not morning and (1 <= h <= 7 or evening and h <= 11):
+                h += 12                             # "a meeting at 3" is in the afternoon
+            hour = f"{h:02d}:{minute or '00'}" if h <= 23 else ""
+        if hour:
+            cut(m)
+    rest = re.sub(r"\b(?:in the )?(?:morning|afternoon|evening)\b|\bat night\b", " ", low_text, flags=re.IGNORECASE)
+    rest = re.sub(r"\s+", " ", rest).strip(" ,.!?")
+    return day, hour, re.sub(r"\s+(?:on|at|for|the)$", "", rest)
+
+
+# ------------------------------------------------------------------ changing and reading it
+def add(text, day: dt.date, hour="") -> str:
+    text = " ".join(str(text).split()).strip(" .,")[:120]
+    text = text[:1].upper() + text[1:] or "Something"
+    event = {"text": text, "date": day.isoformat(), "time": hour, "warn": 0}
+    start, now = _start(event), dt.datetime.now()
+    if hour and start < now - dt.timedelta(minutes=1):
+        return f"That time has already passed {day_name(day)}."
+    if hour:
+        early = start - dt.timedelta(minutes=WARN_MINUTES)
+        event["warn"] = (early if early > now + dt.timedelta(minutes=5) else start).timestamp()
+    with _lock:
+        saved = events()
+        if any((e["text"].lower(), e["date"], e["time"]) == (text.lower(), event["date"], hour) for e in saved):
+            return f"{_describe(event, True)} is already in your calendar."
+        _save(saved + [event])
+        clash = next((e for e in saved if hour and e["date"] == event["date"] and e["time"]
+                      and abs((_start(e) - start).total_seconds()) < 1800), None)
+    return f"It's in your calendar: {_describe(event, True)}." + (f" Careful, you also have {_describe(clash)}." if clash else "")
+
+
+def on_day(day: dt.date) -> list:
+    return [e for e in events() if e["date"] == day.isoformat()]
+
+
+def read(day=None, span="day", reminders=None) -> str:
+    today = dt.date.today()
+    day = day or today
+    if span == "next":
+        coming = [e for e in events() if _start(e) >= dt.datetime.now() or (not e["time"] and e["date"] >= today.isoformat())]
+        return f"Next: {_describe(coming[0], True)}." if coming else "There's nothing coming up in your calendar."
+    if span == "week":
+        last = (today + dt.timedelta(days=7)).isoformat()
+        coming = [e for e in events() if today.isoformat() <= e["date"] <= last]
+        if not coming:
+            return "Your next seven days are free."
+        more = f" And {len(coming) - 6} more." if len(coming) > 6 else ""
+        return "In the next seven days: " + ". ".join(_describe(e, True) for e in coming[:6]) + "." + more
+    found = [_describe(e) for e in on_day(day)]
+    for r in reminders.items if reminders else []:
+        due = dt.datetime.fromtimestamp(r["due"])
+        if due.date() == day:
+            found.append(f"a reminder, {r['text']}, at {clock(due)}")
+    name = day_name(day)
+    name = name[:1].upper() + name[1:]
+    return f"{name} you have: " + ". ".join(found[:8]) + "." if found else f"{name} you have nothing in your calendar."
+
+
+def find(words: str) -> list:
+    """Coming events that match these words."""
+    said = {w for w in re.findall(r"\w+", words.lower()) if w not in ("the", "my", "a", "an", "with", "to")}
+    today = dt.date.today().isoformat()
+    return [e for e in events() if said and e["date"] >= today and said <= set(re.findall(r"\w+", e["text"].lower()))]
+
+
+def remove(words: str) -> str:
+    day, hour, rest = when_in(words)
+    with _lock:
+        matches = [e for e in find(rest) if (day is None or e["date"] == day.isoformat()) and (not hour or e["time"] == hour)]
+        if not matches:
+            return f"I can't find {rest or 'that'} in your calendar."
+        if len(matches) > 1:
+            return f"There are {len(matches)}: " + ". ".join(_describe(e, True) for e in matches[:4]) + ". Tell me which day."
+        _save([e for e in events() if e != matches[0]])
+    return f"I took {_describe(matches[0], True)} out of your calendar."
+
+
+def pop_soon() -> list:
+    """Sentences for events that are about to start. Each is said once."""
+    now = time.time()
+    with _lock:
+        saved = events()
+        due = [e for e in saved if e["warn"] and e["warn"] <= now]
+        if not due:
+            return []
+        for e in due:
+            e["warn"] = 0
+        _save(saved)
+    said = []
+    for e in due:
+        minutes = round((_start(e).timestamp() - now) / 60)
+        if minutes >= -10:                          # not for things missed while the laptop was off
+            said.append(f"{e['text']} starts in {minutes} minute{'s' if minutes != 1 else ''}." if minutes > 0
+                        else f"{e['text']} starts now.")
+    return said
+
+
+# ------------------------------------------------------------------ understanding what you said
+def parse(raw: str):
+    """A calendar request as an action, or None."""
+    raw = re.sub(r"\s+", " ", raw).strip(" .!?")
+    low = raw.lower()
+    book = r"(?:my |the )?(?:calendar|schedule|agenda|diary)"
+    # --- reading it
+    if re.match(r"(?:what|do i|am i|show|read|tell|check|when|how|is there)\b", low):
+        m = re.fullmatch(rf"(?:when(?:'s| is)) (?:my |the )?(?:next )?(.*{EVENT}.*)", low)
+        if m and find(m.group(1)):
+            return {"type": "calendar", "do": "when", "text": m.group(1)}
+        asks = re.match(rf"(?:what(?:'s| is)(?: there)?(?: next| coming up)? (?:on|in) {book}|what(?:'s| is) {book}(?: like)?|what(?:'s| is) (?:my day|my week) like|what do i have(?: on| planned)?|"
+                        rf"what have i got(?: on)?|(?:show|read|tell|check)(?: me)? {book}|do i have (?:anything|something|any (?:meetings?|events?|plans?|appointments?|exams?|class(?:es)?|lessons?))(?: on| planned)?|"
+                        rf"am i (?:free|busy)|what(?:'s| is) next in {book})\b", low)
+        if asks:
+            day, hour, rest = when_in(low[asks.end():])
+            if re.search(r"\bnext\b", low[:asks.end()]):
+                return {"type": "calendar", "do": "read", "span": "next"}
+            if re.search(r"\bweek\b", low):
+                return {"type": "calendar", "do": "read", "span": "week"}
+            if rest in ("", "for", "planned", "else") and (day or "what do i have" not in low and "what have i got" not in low):
+                return {"type": "calendar", "do": "read", "date": (day or dt.date.today()).isoformat()}
+        return None
+    # --- taking something out
+    m = re.fullmatch(rf"(?:cancel|delete|remove|take) (.+?)(?: (?:from|out of|off) {book})?(?: (?:on |for )?({_DAY}))?", raw, re.IGNORECASE)
+    if m and re.match(r"cancel|delete|remove|take", low):
+        words = re.sub(rf"\s*(?:from|out of|off) {book}", "", raw.split(" ", 1)[1], flags=re.IGNORECASE)
+        named = re.search(rf"(?:from|out of|off) {book}\b", low)
+        if named or (re.search(rf"\b{EVENT}\b", low) and not re.search(r"\b(?:reminder|alarm|timer)s?\b", low) and find(when_in(words)[2])):
+            return {"type": "calendar", "do": "remove", "text": words}
+    # --- adding something
+    m = re.fullmatch(rf"(?:add|put|schedule|create|make|book|write|set up) (.+?) (?:to|in|into|on) {book}\b ?(.*)", raw, re.IGNORECASE)
+    if m:
+        day, hour, rest = when_in(f"{m.group(1)} {m.group(2)}")
+    else:
+        m = re.fullmatch(rf"(?:(?:add|schedule|create|make|book|set up)|i(?:'ve got| have|'ve)(?: got)?|there(?:'s| is)) (.*\b{EVENT}s?\b.*)", raw, re.IGNORECASE)
+        if not m or re.search(r"\b(?:remind|alarm|timer|note|list|playlist|if|because|when|every|used to)\b", low):
+            return None
+        day, hour, rest = when_in(m.group(1))
+        if day is None and not hour:
+            return None                             # "I have a meeting" alone: no day, so not for the calendar
+    rest = re.sub(r"^(?:an?|the|my|that|that i have) ", "", rest, flags=re.IGNORECASE)
+    if not rest or len(rest.split()) > 8 or re.search(r"[,;?]|\b(?:can|could|would) you\b", rest):
+        return None                                 # a long story: the AI works out what you mean
+    return {"type": "calendar", "do": "add", "text": rest, "date": day.isoformat() if day else "", "at": hour}
+
+
+def run(action, reminders=None) -> str:
+    do, text = action.get("do"), str(action.get("text") or "")
+    try:
+        day = dt.date.fromisoformat(str(action.get("date") or "")[:10])
+    except ValueError:
+        day = None
+    if do == "add":
+        hour = str(action.get("at") or "")
+        hour = hour if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", hour) else ""
+        if not text.strip():
+            return "What should I put in your calendar?"
+        if day is None:
+            if not hour:
+                return f"Which day is {text}? Say it again with the day."
+            day = dt.date.today()                   # only a time: the next time the clock shows it
+            if dt.datetime.combine(day, dt.time.fromisoformat(hour)) < dt.datetime.now():
+                day += dt.timedelta(days=1)
+        if day < dt.date.today():
+            return "That day has already passed."
+        return add(text, day, hour)
+    if do == "remove":
+        return remove(text)
+    if do == "when":
+        found = find(re.sub(r"\bnext\b", "", text))
+        return f"{_describe(found[0], True)}." if found else "I can't find that in your calendar."
+    return read(day, str(action.get("span") or "day"), reminders)

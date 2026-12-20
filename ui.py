@@ -1,17 +1,17 @@
 """
 ui.py - Turtle's main window and the system-tray icon (PySide6 / Qt).
 
-The window: a glass sphere with a glowing turtle inside, two orbit rings, a light platform,
-your words on the left, Turtle's answer on the right, and voice bars around the mic button.
+The big window: the shell inside a metal ring, its answer on a glass plate above a light stage,
+what it is doing on the left, and the clock, laptop and connection on the right. Short answers use
+a small window; click its emblem for the big one. The pictures are in the assets folder.
 Moods:
-    listening  - emerald green, voice bars follow your voice
-    thinking   - teal, the orbits spin faster
-    speaking   - bright green, the sphere and bars move with Turtle's voice
+    listening  - bright blue, the voice bars follow your voice
+    thinking   - violet-blue, the light runs faster around the ring
+    speaking   - cyan, the shell and bars move with the voice
     sleeping   - window fades out
-Buttons: mic = talk, the bar-chart icon = laptop dashboard, gear = settings, >_ = log, x = hide.
-Drag anywhere else to move the window.
+Drag anywhere that isn't a button to move the window.
 
-Everything is drawn by hand with QPainter 60 times per second.
+Everything else is drawn with QPainter, 40 times per second.
 
 Test it on its own (a demo that cycles through the moods):   python ui.py
 """
@@ -20,20 +20,40 @@ import math
 import random
 import sys
 import time
+from pathlib import Path
 
 from PySide6.QtCore import QEasingCurve, QPointF, QPropertyAnimation, QRectF, Qt, QTimer, Signal, QObject
-from PySide6.QtGui import (QAction, QColor, QFont, QIcon, QLinearGradient, QPainter, QPainterPath, QPen,
-                           QPixmap, QRadialGradient)
+from PySide6.QtGui import (QAction, QColor, QFont, QFontMetricsF, QIcon, QLinearGradient, QPainter, QPainterPath, QPen,
+                           QPixmap, QPolygonF, QRadialGradient)
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
-# Colours for each mood: (main glow, accent). Emerald green, like the Turtle design.
+import config
+
+ASSETS = Path(__file__).resolve().parent / "assets"
+BLUE, LIGHT = QColor(0, 160, 255), QColor(110, 205, 255)
+TEXT, DIM, GOOD = QColor(228, 242, 252), QColor(135, 178, 205), QColor(0, 235, 170)
+PANEL = 236                      # how wide the side panels are
+
+# Colours for each mood: (main glow, accent).
 PALETTE = {
-    "listening": (QColor(0, 230, 160), QColor(120, 255, 210)),
-    "thinking": (QColor(0, 200, 230), QColor(140, 255, 240)),
-    "speaking": (QColor(20, 240, 170), QColor(190, 255, 230)),
-    "idle": (QColor(0, 190, 140), QColor(90, 230, 190)),
+    "listening": (QColor(0, 150, 255), QColor(90, 205, 255)),
+    "thinking": (QColor(70, 110, 255), QColor(150, 175, 255)),
+    "speaking": (QColor(0, 200, 255), QColor(120, 240, 255)),
+    "idle": (QColor(0, 130, 210), QColor(90, 180, 225)),
 }
 STATUS_TEXT = {"listening": "Listening...", "thinking": "Thinking...", "speaking": "Speaking...", "idle": "Ready"}
+
+
+# Right-click menus: the same dark glass as the window.
+MENU_STYLE = """
+QMenu { background: #061626; color: #E4F2FC; border: 1px solid #1E6FA8; padding: 6px; font-family: Bahnschrift; font-size: 10pt; }
+QMenu::item { padding: 6px 26px 6px 22px; }
+QMenu::item:selected { background: #0B4A78; color: white; }
+QMenu::item:disabled { color: #6EBEE8; }
+QMenu::separator { height: 1px; background: #16405F; margin: 5px 8px; }
+QMenu::indicator { width: 10px; height: 10px; left: 6px; border: 1px solid #3CBEFF; }
+QMenu::indicator:checked { background: #3CBEFF; }
+"""
 
 
 def mix(a: QColor, b: QColor, t: float) -> QColor:
@@ -49,38 +69,25 @@ def alpha(color: QColor, a: int) -> QColor:
     return c
 
 
-def turtle_path(cx: float, cy: float, size: float) -> QPainterPath:
-    """A little turtle seen from the side (shell, head, legs), centred on cx, cy."""
-    s = size
-    path = QPainterPath()
-    shell = QPainterPath()                     # dome-shaped shell
-    shell.moveTo(cx - 0.62 * s, cy + 0.12 * s)
-    shell.cubicTo(cx - 0.55 * s, cy - 0.55 * s, cx + 0.45 * s, cy - 0.58 * s, cx + 0.55 * s, cy + 0.12 * s)
-    shell.closeSubpath()
-    path.addPath(shell)
-    path.addRoundedRect(QRectF(cx - 0.7 * s, cy + 0.08 * s, 1.36 * s, 0.13 * s), 0.06 * s, 0.06 * s)  # rim
-    path.addEllipse(QPointF(cx + 0.78 * s, cy - 0.02 * s), 0.2 * s, 0.16 * s)                        # head
-    path.addRoundedRect(QRectF(cx + 0.5 * s, cy - 0.02 * s, 0.25 * s, 0.13 * s), 0.05 * s, 0.05 * s)  # neck
-    for x in (-0.42, 0.28):                                                                           # legs
-        path.addRoundedRect(QRectF(cx + x * s, cy + 0.15 * s, 0.17 * s, 0.2 * s), 0.07 * s, 0.07 * s)
-    tail = QPainterPath()
-    tail.moveTo(cx - 0.68 * s, cy + 0.1 * s)
-    tail.lineTo(cx - 0.86 * s, cy + 0.2 * s)
-    tail.lineTo(cx - 0.66 * s, cy + 0.2 * s)
-    tail.closeSubpath()
-    path.addPath(tail)
-    return path.simplified()
+def face(size, spacing=0.0, weight=QFont.Normal) -> QFont:
+    """The lettering: Bahnschrift, a technical-looking font that comes with Windows."""
+    font = QFont("Bahnschrift")
+    font.setPointSizeF(size)
+    font.setWeight(weight)
+    if spacing:
+        font.setLetterSpacing(QFont.AbsoluteSpacing, spacing)
+    return font
 
 
 class OrbWindow(QWidget):
-    """The main Turtle window: a glass sphere with a turtle inside, orbit rings, a voice wave."""
+    """The main window: the shell in its ring, the answer, and live panels on both sides."""
 
     mic_clicked = Signal()
     dashboard_clicked = Signal()
     settings_clicked = Signal()
     log_clicked = Signal()
 
-    W, H = 860, 450               # the big window: for long answers and "show me" requests
+    W, H = 1000, 600              # the big window: for long answers and "show me" requests
     SMALL_W, SMALL_H = 560, 132   # the small window: for quick questions (time, "open Spotify"...)
 
     def __init__(self):
@@ -106,6 +113,15 @@ class OrbWindow(QWidget):
         self.wave = [0.0] * 40       # recent loudness values, drawn as the bars around the mic
         self.hover = None
         self.drag_from = None
+        self.art = {}                # pictures, scaled for this screen
+        self.layers = {}             # ready-made pictures of the parts that rarely change (see _layer)
+        self.facts = {}              # "core", "voice", "online": main.py fills these in
+        self.cpu = self.ram = self.looked = 0.0
+        try:
+            from sysstats import SystemStats
+            self.stats = SystemStats()
+        except Exception:
+            self.stats = None
         self.buttons = {}            # name -> QRectF, filled in while painting
         self.compact = True          # start small; grow when an answer needs room
 
@@ -115,7 +131,7 @@ class OrbWindow(QWidget):
 
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._tick)
-        self.timer.start(16)         # ~60 frames per second
+        self.timer.start(25)         # 40 frames per second
 
     # -------------------------------------------------------------- called from main
     def set_state(self, state):
@@ -222,437 +238,434 @@ class OrbWindow(QWidget):
         self.wave = self.wave[1:] + [self.level]
 
         goal_color, goal_accent = PALETTE.get(self.state, PALETTE["idle"])
-        self.color = mix(self.color, goal_color, 0.08)
-        self.accent = mix(self.accent, goal_accent, 0.08)
+        self.color = mix(self.color, goal_color, 0.12)
+        self.accent = mix(self.accent, goal_accent, 0.12)
 
-        goal_spin = {"thinking": 3.0, "speaking": 1.0, "listening": 0.5}.get(self.state, 0.25)
+        goal_spin = {"thinking": 4.5, "speaking": 1.5, "listening": 0.8}.get(self.state, 0.4)
         self.spin_speed += (goal_spin - self.spin_speed) * 0.05
         self.spin = (self.spin + self.spin_speed) % 360
         self.update()
 
     # -------------------------------------------------------------- drawing
+    def _art(self, name, width):
+        """A picture from the assets folder, scaled once for this screen and then reused."""
+        ratio = self.devicePixelRatioF()
+        key = (name, width, ratio)
+        if key not in self.art:
+            picture = QPixmap(str(ASSETS / f"{name}.png"))
+            if not picture.isNull():
+                picture = picture.scaledToWidth(round(width * ratio), Qt.SmoothTransformation)
+                picture.setDevicePixelRatio(ratio)
+            self.art[key] = picture
+        return self.art[key]
+
+    def _draw_art(self, p, name, width, cx, cy, opacity=1.0):
+        picture = self._art(name, width)
+        if picture.isNull():                    # the assets folder is missing: carry on without it
+            return
+        size = picture.deviceIndependentSize()
+        p.setOpacity(opacity)
+        p.drawPixmap(QPointF(cx - size.width() / 2, cy - size.height() / 2), picture)
+        p.setOpacity(1.0)
+
+    def _layer(self, p, name, area, stamp, draw):
+        """Draw something once and keep the picture; draw it again only when `stamp` changes."""
+        ratio = self.devicePixelRatioF()
+        old_stamp, picture = self.layers.get(name, (None, None))
+        if picture is None or old_stamp != (stamp, ratio):
+            picture = QPixmap(math.ceil(area.width() * ratio), math.ceil(area.height() * ratio))
+            picture.setDevicePixelRatio(ratio)
+            picture.fill(Qt.transparent)
+            q = QPainter(picture)
+            q.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
+            q.translate(-area.topLeft())
+            draw(q)
+            q.end()
+            self.layers[name] = ((stamp, ratio), picture)
+        p.drawPixmap(area.topLeft(), picture)
+
     def paintEvent(self, event):
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
         w, h = self.width(), self.height()
         t = time.time() - self.started
-        if self.compact:
-            self._paint_compact(p, w, h, t)
-            p.end()
-            return
-        cx, cy = w / 2, 150                 # centre of the sphere
-        breathe = 0.5 + 0.5 * math.sin(t * (2.6 if self.state == "thinking" else 1.4))
-        radius = 74 + 4 * breathe + (10 * self.level if self.state in ("speaking", "listening") else 0)
         self.buttons = {}
-
-        self._draw_background(p, w, h)
-        self._draw_platform(p, cx, cy + radius + 22, breathe)
-        self._draw_orbits(p, cx, cy, radius, front=False)
-        self._draw_sphere(p, cx, cy, radius, breathe, t)
-        self._draw_orbits(p, cx, cy, radius, front=True)
-        self._draw_title(p, w, cy + radius + 66)
-        self._draw_status_pill(p, t)
-        self._draw_window_buttons(p, w)
-        self._draw_bubbles(p, w, cy)
-        self._draw_voice(p, w, h, t)
-        self._draw_icons(p, w, h)
+        (self._paint_compact if self.compact else self._paint_big)(p, w, h, t)
         p.end()
 
-    def _paint_compact(self, p, w, h, t):
-        """The small window: sphere on the left, status + words in the middle, voice bars below."""
-        self.buttons = {}
+    def _words(self):
+        """What to show: (your words, its words)."""
+        greeting = f"Hello, {self.user_name}.\nHow can I help you?" if self.user_name else "Hello.\nHow can I help you?"
+        answer = self.caption_turtle or ("" if self.caption_you else greeting)
+        return self.caption_you, answer
+
+    # ---------------------------------------------------- the big window
+    def _paint_big(self, p, w, h, t):
+        self._layer(p, "backdrop", QRectF(0, 0, w, h), None, lambda q: self._draw_backdrop(q, w, h))
+        cx, cy = w / 2, 196
+        loud = self.level if self.state in ("speaking", "listening") else 0.0
         breathe = 0.5 + 0.5 * math.sin(t * (2.6 if self.state == "thinking" else 1.4))
-        panel = QLinearGradient(0, 0, 0, h)
-        panel.setColorAt(0, QColor(4, 12, 10, 240))
-        panel.setColorAt(1, QColor(2, 6, 6, 246))
-        p.setPen(QPen(alpha(self.color, 70), 1.2))
-        p.setBrush(panel)
-        p.drawRoundedRect(QRectF(1, 1, w - 2, h - 2), h / 2 - 1, h / 2 - 1)
-        p.save()
-        clip = QPainterPath()
-        clip.addRoundedRect(QRectF(1, 1, w - 2, h - 2), h / 2 - 1, h / 2 - 1)
-        p.setClipPath(clip)
+
+        # light moving around the ring: faster while thinking
         p.setBrush(Qt.NoBrush)
-        for width, fade in ((8, 0.15), (1.3, 0.9)):    # a glowing arc along the bottom, like the big window
-            p.setPen(QPen(alpha(self.color, 150 * fade), width))
-            p.drawArc(QRectF(-w * 0.1, h - 22, w * 1.2, 260), 20 * 16, 140 * 16)
+        for radius, start, span, way in ((178, 20, 34, 1), (178, 200, 34, 1), (150, 100, 22, -1.6), (150, 280, 22, -1.6)):
+            box = QRectF(cx - radius, cy - radius, radius * 2, radius * 2)
+            for width, a in ((8, 45), (2.4, 230)):
+                p.setPen(QPen(alpha(self.accent, a), width, Qt.SolidLine, Qt.FlatCap))
+                p.drawArc(box, int((start + self.spin * way) * 16), span * 16)
+
+        # the shell, glowing with the voice
+        bob = math.sin(t * 1.5) * 3
+        glow = QRadialGradient(QPointF(cx, cy - 16 + bob), 165)
+        glow.setColorAt(0, alpha(self.color, 55 + 25 * breathe + 110 * loud))
+        glow.setColorAt(1, alpha(self.color, 0))
+        p.setPen(Qt.NoPen)
+        p.setBrush(glow)
+        p.drawEllipse(QPointF(cx, cy - 16 + bob), 165, 165)
+        self._draw_art(p, "shell", 262, cx, cy - 22 + bob)
+        self._layer(p, "name", QRectF(cx - 190, cy + 48, 380, 44), None, lambda q: self._draw_name(q, cx, cy + 70))
+        self._layer(p, "answer", QRectF(cx - 222, 304, 444, 190), self._words(), lambda q: self._draw_answer(q, cx, 306))
+        self._draw_mic(p, cx, h - 62, t)
+
+        self._look_at_laptop()
+        facts = (time.strftime("%d %H:%M"), round(self.cpu), round(self.ram), str(self.facts))
+        self._layer(p, "states", QRectF(20, 56, 252, 324), self.state, lambda q: self._tilted(q, 28, self._draw_states))
+        self._layer(p, "facts", QRectF(w - 272, 56, 252, 462), facts, lambda q: self._tilted(q, w - 28 - PANEL, self._draw_facts))
+        self._tilted(p, 28, lambda q: self._draw_wave(q, t))
+        for k, name in enumerate(("stats", "settings", "terminal")):
+            self.buttons[name] = QRectF(36, h - 167 + k * 44, PANEL - 16, 40)
+        rows = {name: self.buttons[name] for name in ("stats", "settings", "terminal")}
+        self._layer(p, "menu", QRectF(28, h - 176, PANEL, 148), self.hover if self.hover in rows else None,
+                    lambda q: self._draw_menu(q, rows))
+        self._draw_window_buttons(p, w)
+
+    def _tilted(self, p, x, draw):
+        """The side panels lean a little towards you."""
+        right = x > self.W / 2
+        p.save()
+        p.translate(x, 60 + (PANEL * 0.035 if right else 0))
+        p.shear(0, -0.035 if right else 0.035)
+        draw(p)
         p.restore()
 
-        # sphere with the turtle, its orbit and a mini platform
-        cx, cy, r = 68, h / 2 - 4, 34 + 2 * breathe + (5 * self.level if self.state in ("speaking", "listening") else 0)
-        for width, a in ((7, 30), (1.3, 120)):
-            p.setPen(QPen(alpha(self.color, a), width))
-            p.setBrush(Qt.NoBrush)
-            p.drawEllipse(QPointF(cx, cy + r + 8), r * 1.15, 6)
-        self._draw_orbits(p, cx, cy, r, front=False)
-        self._draw_sphere(p, cx, cy, r, breathe, t)
-        self._draw_orbits(p, cx, cy, r, front=True)
-        self.buttons["expand"] = QRectF(cx - r, cy - r, 2 * r, 2 * r)   # click the sphere = big window
+    def _look_at_laptop(self):
+        if self.stats and time.time() - self.looked > 2:     # a quick look, every two seconds
+            self.looked = time.time()
+            self.cpu = self.stats._cpu() or 0.0
+            self.ram = self.stats._memory()[0]
 
-        # status line
-        x0 = 132
-        pulse = 0.5 + 0.5 * math.sin(t * 4)
-        p.setPen(Qt.NoPen)
-        p.setBrush(alpha(self.color, 150 + 105 * pulse))
-        p.drawEllipse(QPointF(x0 + 4, 30), 4, 4)
-        font = QFont("Segoe UI", 8)
-        font.setLetterSpacing(QFont.AbsoluteSpacing, 2)
-        p.setFont(font)
-        p.setPen(alpha(self.accent, 230))
-        p.drawText(QRectF(x0 + 16, 21, 200, 18), Qt.AlignVCenter, "TURTLE  •  " + STATUS_TEXT.get(self.state, "Ready").upper())
+    def _panel(self, p, rect, cut=12, solid=205):
+        """A sheet of dark glass with cut corners and bright edges."""
+        x, y, r, b = rect.left(), rect.top(), rect.right(), rect.bottom()
+        path = QPainterPath(QPointF(x + cut, y))
+        for point in ((r - cut, y), (r, y + cut), (r, b - cut), (r - cut, b), (x + cut, b), (x, b - cut), (x, y + cut)):
+            path.lineTo(*point)
+        path.closeSubpath()
+        glass = QLinearGradient(0, y, 0, b)
+        glass.setColorAt(0, QColor(8, 30, 48, solid))
+        glass.setColorAt(1, QColor(3, 12, 22, solid + 10))
+        p.setPen(QPen(alpha(BLUE, 120), 1.1))
+        p.setBrush(glass)
+        p.drawPath(path)
+        p.setPen(QPen(alpha(LIGHT, 230), 2))
+        p.drawLine(QPointF(x, y + cut), QPointF(x + cut, y))
+        p.drawLine(QPointF(r - cut, b), QPointF(r, b - cut))
 
-        # close button
-        box = QRectF(w - 52, 16, 26, 26)
-        self.buttons["close"] = box
-        c = box.center()
-        p.setPen(QPen(QColor(255, 255, 255) if self.hover == "close" else alpha(self.accent, 170), 1.3))
-        p.drawLine(QPointF(c.x() - 4, c.y() - 4), QPointF(c.x() + 4, c.y() + 4))
-        p.drawLine(QPointF(c.x() + 4, c.y() - 4), QPointF(c.x() - 4, c.y() + 4))
-
-        # words: Turtle's answer, or what you said, or a greeting
-        greeting = f"How can I help you, {self.user_name}?" if self.user_name else "How can I help you?"
-        if self.caption_turtle:
-            text, color, italic = self.caption_turtle, QColor(225, 255, 245), False
-        elif self.caption_you:
-            text, color, italic = f"“{self.caption_you}”", QColor(190, 220, 210), True
-        else:
-            text, color, italic = (greeting if self.state == "listening" else ""), QColor(225, 255, 245), False
-        font = QFont("Segoe UI", 11)
-        font.setItalic(italic)
-        p.setFont(font)
+    def _text(self, p, rect, text, size, color=TEXT, align=Qt.AlignLeft | Qt.AlignVCenter, spacing=0.0, weight=QFont.Normal):
+        p.setFont(face(size, spacing, weight))
         p.setPen(color)
-        p.drawText(QRectF(x0, 40, w - x0 - 40, 46), Qt.AlignLeft | Qt.AlignVCenter | Qt.TextWordWrap, text)
+        p.drawText(rect, align, text)
 
-        # voice bars
-        active = self.state in ("listening", "speaking")
-        bars = 52
-        for k in range(bars):
-            x = x0 + k * ((w - x0 - 50) / bars)
-            value = self.wave[-1 - (k % len(self.wave))] if active else 0.0
-            height = 2 + (value * 22 * (0.6 + 0.4 * math.sin(k * 1.7 + t * 9)) if active else 1.5 * abs(math.sin(t * 1.5 + k * 0.4)))
-            p.setPen(QPen(alpha(self.accent, 90 + 150 * (1 - k / bars)), 2, Qt.SolidLine, Qt.RoundCap))
-            p.drawLine(QPointF(x, h - 30 - height / 2), QPointF(x, h - 30 + height / 2))
-
-    def _draw_background(self, p, w, h):
-        # Dark glass panel, a faint green edge, and big glowing arcs in the corners.
-        panel = QLinearGradient(0, 0, 0, h)
-        panel.setColorAt(0, QColor(4, 10, 9, 238))
-        panel.setColorAt(1, QColor(2, 6, 6, 246))
-        p.setPen(QPen(alpha(self.color, 55), 1.2))
-        p.setBrush(panel)
-        p.drawRoundedRect(QRectF(1, 1, w - 2, h - 2), 22, 22)
+    def _draw_backdrop(self, p, w, h):
+        room = QLinearGradient(0, 0, 0, h)
+        room.setColorAt(0, QColor(3, 8, 14, 246))
+        room.setColorAt(0.7, QColor(4, 14, 24, 246))
+        room.setColorAt(1, QColor(2, 7, 12, 250))
+        frame = QPainterPath()
+        frame.addRoundedRect(QRectF(1, 1, w - 2, h - 2), 20, 20)
+        p.setPen(QPen(alpha(BLUE, 90), 1.2))
+        p.setBrush(room)
+        p.drawPath(frame)
         p.save()
-        clip = QPainterPath()
-        clip.addRoundedRect(QRectF(1, 1, w - 2, h - 2), 22, 22)
-        p.setClipPath(clip)
+        p.setClipPath(frame)
         p.setBrush(Qt.NoBrush)
-        for rect, start, span, a in [(QRectF(-260, -330, 560, 560), 200, 110, 70),
-                                     (QRectF(w - 210, h - 190, 520, 520), 95, 85, 150),
-                                     (QRectF(-w * 0.2, h - 60, w * 1.4, 420), 30, 120, 90)]:
-            glow = alpha(self.color, a)
-            for width, fade in ((9, 0.15), (4, 0.35), (1.4, 1.0)):
-                p.setPen(QPen(alpha(glow, a * fade), width, Qt.SolidLine, Qt.RoundCap))
-                p.drawArc(rect, start * 16, span * 16)
-        floor = QRadialGradient(QPointF(w / 2, h + 40), w * 0.55)
-        floor.setColorAt(0, alpha(self.color, 45))
-        floor.setColorAt(1, alpha(self.color, 0))
+        for width, a in ((16, 18), (7, 45), (2, 190)):       # the lamp in the ceiling
+            p.setPen(QPen(QColor(150, 215, 255, a), width))
+            p.drawArc(QRectF(w / 2 - 260, -118, 520, 130), 180 * 16, 180 * 16)
+        floor = QRadialGradient(QPointF(w / 2, h - 30), w * 0.5)
+        floor.setColorAt(0, alpha(BLUE, 70))
+        floor.setColorAt(1, alpha(BLUE, 0))
         p.setPen(Qt.NoPen)
         p.setBrush(floor)
         p.drawRect(QRectF(0, 0, w, h))
         p.restore()
+        self._draw_art(p, "ring", 412, w / 2, 196, 0.95)
+        self._draw_art(p, "stage", 470, w / 2, h - 86)
 
-    def _draw_platform(self, p, cx, y, breathe):
-        # Glowing rings the sphere hovers above, plus a soft beam of light.
-        beam = QLinearGradient(0, y - 60, 0, y)
-        beam.setColorAt(0, alpha(self.color, 0))
-        beam.setColorAt(1, alpha(self.color, 70 + 40 * breathe))
-        p.setPen(Qt.NoPen)
-        p.setBrush(beam)
+        self._panel(p, QRectF(28, h - 176, PANEL, 148))      # the menu
+
+    def _draw_name(self, p, cx, y):
+        font = face(25, 9, QFont.DemiBold)
         path = QPainterPath()
-        path.moveTo(cx - 16, y - 60)
-        path.lineTo(cx + 16, y - 60)
-        path.lineTo(cx + 46, y)
-        path.lineTo(cx - 46, y)
-        path.closeSubpath()
+        name = config.NAME.upper()
+        width = QFontMetricsF(font).horizontalAdvance(name) - 9
+        path.addText(QPointF(cx - width / 2, y + 12), font, name)
+        path.setFillRule(Qt.WindingFill)         # this font's letters are made of overlapping strokes
+        path = path.simplified()
+        metal = QLinearGradient(0, y - 12, 0, y + 14)
+        metal.setColorAt(0, QColor(245, 250, 255))
+        metal.setColorAt(0.5, QColor(150, 172, 190))
+        metal.setColorAt(1, QColor(215, 232, 245))
+        p.setPen(QPen(QColor(2, 8, 14, 190), 4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.setBrush(metal)
         p.drawPath(path)
-        p.setBrush(Qt.NoBrush)
-        for rx, ry, width, a in [(150, 24, 1.0, 60), (118, 18, 1.4, 110), (82, 12, 3.0, 200), (46, 7, 2.0, 255)]:
-            for glow_w, fade in ((width + 6, 0.18), (width, 1.0)):
-                p.setPen(QPen(alpha(self.accent if rx < 60 else self.color, a * fade), glow_w))
-                p.drawEllipse(QPointF(cx, y), rx, ry)
-        # little ticks on the outer ring
-        p.setPen(QPen(alpha(self.color, 90), 1))
-        for k in range(48):
-            angle = math.radians(k * 7.5 + self.spin * 0.4)
-            p.drawLine(QPointF(cx + 160 * math.cos(angle), y + 27 * math.sin(angle)),
-                       QPointF(cx + 168 * math.cos(angle), y + 28.5 * math.sin(angle)))
+        p.setPen(Qt.NoPen)
+        p.drawPath(path)
 
-    def _orbit_points(self, cx, cy, rx, ry, tilt, start, end, steps=90):
-        points = []
-        for k in range(steps + 1):
-            a = math.radians(start + (end - start) * k / steps)
-            x, y = rx * math.cos(a), ry * math.sin(a)
-            tr = math.radians(tilt)
-            points.append(QPointF(cx + x * math.cos(tr) - y * math.sin(tr), cy + x * math.sin(tr) + y * math.cos(tr)))
-        return points
+    def _draw_answer(self, p, cx, top):
+        """Your words (small) and the answer, in the glass plate above the light."""
+        you, answer = self._words()
+        answer = answer if len(answer) <= 420 else answer[:417].rsplit(" ", 1)[0] + "..."
+        you = f"“{you if len(you) <= 60 else you[:57] + '...'}”" if you else ""
+        wide, flags = 440, Qt.AlignHCenter | Qt.AlignVCenter | Qt.TextWordWrap
+        size = 12 if len(answer) < 90 else 10.5 if len(answer) < 260 else 9.5
+        needed = QFontMetricsF(face(size)).boundingRect(QRectF(0, 0, wide - 44, 400), flags, answer).height() if answer else 0
+        height = max(72, needed + (20 if you else 0) + 24)
+        rect = QRectF(cx - wide / 2, top, wide, height)
+        self._panel(p, rect, 16)
+        y = top + 10
+        if you:
+            self._text(p, QRectF(rect.left() + 20, y, wide - 40, 20 if answer else height - 20), you, 9 if answer else 11,
+                       QColor(140, 185, 210), Qt.AlignHCenter | Qt.AlignVCenter)
+            y += 20
+        if answer:
+            self._text(p, QRectF(rect.left() + 22, y, wide - 44, rect.bottom() - y - 10), answer, size, TEXT, flags)
 
-    def _draw_orbits(self, p, cx, cy, radius, front):
-        # Two tilted orbit rings. The back half is drawn behind the sphere, the front half in front.
-        for rx, ry, tilt, speed, a in [(radius * 2.1, radius * 0.42, -14, 1.0, 190), (radius * 1.75, radius * 0.3, 10, -1.6, 120)]:
-            start, end = (0, 180) if front else (180, 360)
-            points = self._orbit_points(cx, cy, rx, ry, tilt, start, end)
-            path = QPainterPath(points[0])
-            for point in points[1:]:
-                path.lineTo(point)
-            for width, fade in ((5, 0.18), (1.4, 1.0)):
-                p.setPen(QPen(alpha(self.color, a * fade * (1 if front else 0.55)), width))
-                p.setBrush(Qt.NoBrush)
-                p.drawPath(path)
-            # a bright dot travelling around the orbit
-            angle = (self.spin * speed) % 360
-            if (0 <= angle < 180) == front:
-                dot = self._orbit_points(cx, cy, rx, ry, tilt, angle, angle, 1)[0]
-                glow = QRadialGradient(dot, 9)
-                glow.setColorAt(0, QColor(230, 255, 245, 255))
-                glow.setColorAt(0.4, alpha(self.accent, 200))
-                glow.setColorAt(1, alpha(self.accent, 0))
+    def _draw_states(self, p):
+        """Left panel: the voice, and what it is doing right now."""
+        self._panel(p, QRectF(0, 0, PANEL, 306))
+        self._text(p, QRectF(18, 14, PANEL - 30, 24), f"{config.NAME.upper()} AI ASSISTANT", 11, TEXT, spacing=0.6)
+        p.setPen(QPen(alpha(BLUE, 120), 1))
+        p.drawLine(18, 44, PANEL - 18, 44)
+        p.drawLine(18, 122, PANEL - 18, 122)
+        for k, name in enumerate(("listening", "thinking", "speaking", "idle")):
+            y, on, accent = 134 + k * 41, self.state == name, PALETTE[name][1]
+            if on:
+                row = QLinearGradient(10, 0, PANEL - 10, 0)
+                row.setColorAt(0, alpha(BLUE, 70))
+                row.setColorAt(1, alpha(BLUE, 8))
+                p.fillRect(QRectF(10, y, PANEL - 20, 34), row)
+                glow = QRadialGradient(QPointF(32, y + 17), 16)
+                glow.setColorAt(0, alpha(accent, 150))
+                glow.setColorAt(1, alpha(accent, 0))
                 p.setPen(Qt.NoPen)
                 p.setBrush(glow)
-                p.drawEllipse(dot, 9, 9)
+                p.drawEllipse(QPointF(32, y + 17), 16, 16)
+            p.setPen(Qt.NoPen)
+            p.setBrush(accent if on else QColor(40, 72, 96))
+            p.drawEllipse(QPointF(32, y + 17), 7, 7)
+            self._text(p, QRectF(54, y, 150, 34), STATUS_TEXT[name], 12, TEXT if on else QColor(105, 145, 170))
 
-    def _draw_sphere(self, p, cx, cy, r, breathe, t):
-        # Outer glow
-        glow = QRadialGradient(QPointF(cx, cy), r * 2.2)
-        glow.setColorAt(0.4, alpha(self.color, 60 + 50 * self.level))
-        glow.setColorAt(0.6, alpha(self.color, 16))
-        glow.setColorAt(1, alpha(self.color, 0))
-        p.setPen(Qt.NoPen)
-        p.setBrush(glow)
-        p.drawEllipse(QPointF(cx, cy), r * 2.2, r * 2.2)
-        # Glass body: dark inside, bright green rim
-        body = QRadialGradient(QPointF(cx, cy + r * 0.15), r)
-        body.setColorAt(0, QColor(3, 26, 22, 240))
-        body.setColorAt(0.72, QColor(3, 34, 28, 235))
-        body.setColorAt(0.9, alpha(self.color.darker(160), 220))
-        body.setColorAt(1, alpha(self.accent, 250))
-        p.setBrush(body)
-        p.setPen(QPen(alpha(self.accent, 200), 1.5))
-        p.drawEllipse(QPointF(cx, cy), r, r)
-        # Faint grid lines on the glass
-        p.save()
-        clip = QPainterPath()
-        clip.addEllipse(QPointF(cx, cy), r - 2, r - 2)
-        p.setClipPath(clip)
-        p.setPen(QPen(alpha(self.color, 26), 1))
-        for k in range(-3, 4):
-            p.drawEllipse(QPointF(cx, cy), r * abs(math.cos(math.radians(k * 25 + self.spin * 0.5))), r)
-            p.drawLine(QPointF(cx - r, cy + k * r / 4), QPointF(cx + r, cy + k * r / 4))
-        # The turtle, gently bobbing, glowing more when Turtle talks
-        bob = math.sin(t * 1.6) * 3
-        shape = turtle_path(cx - 6, cy + 6 + bob, r * 0.6)
-        for width, a in ((10, 40), (4, 90)):
-            p.setPen(QPen(alpha(self.accent, a + 80 * self.level), width))
-            p.setBrush(Qt.NoBrush)
-            p.drawPath(shape)
-        fill = QLinearGradient(cx, cy - r * 0.4, cx, cy + r * 0.3)
-        fill.setColorAt(0, alpha(self.accent, 255))
-        fill.setColorAt(1, alpha(self.color, 230))
-        p.setPen(Qt.NoPen)
-        p.setBrush(fill)
-        p.drawPath(shape)
-        # shell pattern + eye
-        p.setPen(QPen(QColor(4, 40, 32, 200), 1.6))
-        s, x0, y0 = r * 0.6, cx - 6, cy + 6 + bob
-        for a, b in [((-0.3, -0.33), (-0.1, 0.1)), ((0.12, -0.36), (0.1, 0.1)), ((-0.48, -0.05), (0.42, -0.08))]:
-            p.drawLine(QPointF(x0 + a[0] * s, y0 + a[1] * s), QPointF(x0 + b[0] * s, y0 + b[1] * s))
-        p.setBrush(QColor(4, 40, 32))
-        p.setPen(Qt.NoPen)
-        p.drawEllipse(QPointF(x0 + 0.84 * s, y0 - 0.06 * s), 0.035 * s, 0.035 * s)
-        p.restore()
-        # Shine on the glass
-        shine = QRadialGradient(QPointF(cx - r * 0.35, cy - r * 0.45), r * 0.6)
-        shine.setColorAt(0, QColor(255, 255, 255, 70))
-        shine.setColorAt(1, QColor(255, 255, 255, 0))
-        p.setBrush(shine)
-        p.drawEllipse(QPointF(cx, cy), r, r)
+    def _draw_wave(self, p, t):
+        """The voice, in the left panel."""
+        active = self.state in ("listening", "speaking")
+        bars = 33
+        for k in range(bars):
+            middle = abs(k - bars // 2)
+            value = self.wave[-1 - middle] if active else 0.0
+            fade = 1 - middle / (bars / 2 + 1)
+            height = 3 + 60 * value * (0.45 + 0.55 * abs(math.sin(k * 1.9 + t * 6))) * (0.35 + 0.65 * fade) \
+                + 4 * fade * abs(math.sin(t * 2 + k * 0.5))
+            x = 18 + (k + 0.5) * (PANEL - 36) / bars
+            p.setPen(QPen(alpha(self.accent, 90 + 165 * fade), 2.6, Qt.SolidLine, Qt.RoundCap))
+            p.drawLine(QPointF(x, 83 - height / 2), QPointF(x, 83 + height / 2))
 
-    def _draw_title(self, p, w, y):
-        font = QFont("Segoe UI", 15, QFont.Light)
-        font.setLetterSpacing(QFont.AbsoluteSpacing, 11)
-        p.setFont(font)
-        p.setPen(QColor(225, 255, 245, 235))
-        p.drawText(QRectF(0, y, w + 11, 26), Qt.AlignHCenter, "TURTLE")
-        font = QFont("Segoe UI", 7)
-        font.setLetterSpacing(QFont.AbsoluteSpacing, 4)
-        p.setFont(font)
-        p.setPen(alpha(self.accent, 190))
-        p.drawText(QRectF(0, y + 28, w + 4, 14), Qt.AlignHCenter, "AI ASSISTANT")
-        p.setPen(QPen(alpha(self.color, 120), 1))
-        p.drawLine(QPointF(w / 2 - 140, y + 35), QPointF(w / 2 - 80, y + 35))
-        p.drawLine(QPointF(w / 2 + 80, y + 35), QPointF(w / 2 + 140, y + 35))
+    def _draw_facts(self, p):
+        """Right panel: the clock, how busy the laptop is, the brain, the voice lock and the internet."""
+        now = time.localtime()
+        self._panel(p, QRectF(0, 0, PANEL, 92))
+        self._text(p, QRectF(18, 8, 200, 48), time.strftime("%H:%M", now), 29, QColor(170, 222, 255))
+        self._text(p, QRectF(18, 56, 200, 24), f"{time.strftime('%a, %b', now)} {now.tm_mday}, {now.tm_year}", 11, TEXT)
 
-    def _draw_status_pill(self, p, t):
-        rect = QRectF(18, 18, 178, 30)
-        path = QPainterPath()
-        path.moveTo(rect.left() + 10, rect.top())
-        path.lineTo(rect.right(), rect.top())
-        path.lineTo(rect.right() - 14, rect.bottom())
-        path.lineTo(rect.left(), rect.bottom())
-        path.lineTo(rect.left(), rect.top() + 10)
-        path.closeSubpath()
-        p.setPen(QPen(alpha(self.color, 110), 1))
-        p.setBrush(QColor(0, 30, 24, 170))
-        p.drawPath(path)
-        pulse = 0.5 + 0.5 * math.sin(t * 4)
-        p.setPen(Qt.NoPen)
-        p.setBrush(alpha(self.color, 150 + 105 * pulse))
-        p.drawEllipse(QPointF(rect.left() + 16, rect.center().y()), 4.5, 4.5)
-        font = QFont("Segoe UI", 9)
-        p.setFont(font)
-        p.setPen(QColor(210, 255, 238))
-        p.drawText(QRectF(rect.left() + 28, rect.top(), 100, rect.height()), Qt.AlignVCenter,
-                   STATUS_TEXT.get(self.state, "Ready"))
-        p.setPen(QPen(alpha(self.accent, 220), 1.6, Qt.SolidLine, Qt.RoundCap))
-        for k in range(7):
-            value = self.wave[-1 - k * 3] if self.state in ("listening", "speaking") else 0.05
-            height = 3 + (value * 22 + 4 * abs(math.sin(t * 5 + k))) * (1 if self.state != "idle" else 0.3)
-            x = rect.left() + 122 + k * 5
-            p.drawLine(QPointF(x, rect.center().y() - height / 2), QPointF(x, rect.center().y() + height / 2))
-
-    def _draw_window_buttons(self, p, w):
-        rect = QRectF(w - 108, 18, 90, 26)
-        p.setPen(QPen(alpha(self.color, 90), 1))
-        p.setBrush(QColor(0, 24, 20, 160))
-        p.drawRoundedRect(rect, 13, 13)
-        for k, name in enumerate(("minimize", "close")):
-            box = QRectF(rect.left() + 12 + k * 40, rect.top() + 3, 26, 20)
-            self.buttons[name] = box
-            color = QColor(255, 255, 255) if self.hover == name else QColor(190, 235, 220)
-            p.setPen(QPen(color, 1.3))
-            c = box.center()
-            if name == "minimize":
-                p.drawLine(QPointF(c.x() - 5, c.y()), QPointF(c.x() + 5, c.y()))
-            else:
-                p.drawLine(QPointF(c.x() - 4.5, c.y() - 4.5), QPointF(c.x() + 4.5, c.y() + 4.5))
-                p.drawLine(QPointF(c.x() + 4.5, c.y() - 4.5), QPointF(c.x() - 4.5, c.y() + 4.5))
-
-    def _bubble(self, p, rect, text, bright, size):
-        path = QPainterPath()
-        path.addRoundedRect(rect, 6, 6)
-        p.setPen(QPen(alpha(self.color, 150 if bright else 70), 1.2))
-        p.setBrush(QColor(0, 30, 24, 200 if bright else 150))
-        p.drawPath(path)
-        p.setPen(QColor(220, 255, 242, 240) if bright else QColor(190, 215, 205, 200))
-        font = QFont("Segoe UI", size)
-        font.setItalic(not bright)
-        p.setFont(font)
-        p.drawText(rect.adjusted(12, 8, -12, -8), Qt.AlignVCenter | Qt.TextWordWrap, text)
-
-    def _measure(self, text, size, width):
-        from PySide6.QtGui import QFontMetrics
-        metrics = QFontMetrics(QFont("Segoe UI", size))
-        return metrics.boundingRect(0, 0, int(width - 24), 1000, Qt.TextWordWrap, text).height() + 18
-
-    def _draw_bubbles(self, p, w, cy):
-        # Turtle's words on the right (like the design), your words on the left.
-        greeting = f"How can I help you, {self.user_name}?" if self.user_name else "How can I help you?"
-        turtle = self.caption_turtle or (greeting if self.state == "listening" and not self.caption_you else "")
-        if turtle:
-            text = turtle if len(turtle) < 260 else turtle[:257] + "..."
-            width = 250 if len(text) > 40 else 64 + len(text) * 6.2
-            height = min(self._measure(text, 10, width), 200)
-            self._bubble(p, QRectF(w - width - 26, cy - height / 2, width, height), text, True, 10)
-        if self.caption_you:
-            text = f"“{self.caption_you}”"
-            text = text if len(text) < 160 else text[:157] + "...”"
-            width = 210 if len(text) > 34 else 60 + len(text) * 6
-            height = min(self._measure(text, 9, width), 140)
-            self._bubble(p, QRectF(26, cy - height / 2 + 20, width, height), text, False, 9)
-
-    def _draw_voice(self, p, w, h, t):
-        # The mic button in the middle, with voice bars spreading out to each side.
-        c = QPointF(w / 2, h - 62)
-        self.buttons["mic"] = QRectF(c.x() - 30, c.y() - 30, 60, 60)
-        glow = QRadialGradient(c, 58)
-        glow.setColorAt(0, alpha(self.color, 90 + 100 * self.level))
-        glow.setColorAt(1, alpha(self.color, 0))
-        p.setPen(Qt.NoPen)
-        p.setBrush(glow)
-        p.drawEllipse(c, 58, 58)
-        p.setBrush(QColor(0, 26, 20, 235))
-        p.setPen(QPen(alpha(self.accent, 255 if self.hover == "mic" else 210), 2))
-        p.drawEllipse(c, 27, 27)
-        p.setPen(QPen(alpha(self.color, 90), 1))
+        busiest = max(self.cpu, self.ram)
+        word, color = (("Optimal", GOOD) if busiest < 75 else ("Busy", QColor(255, 200, 60)) if busiest < 92
+                       else ("Very busy", QColor(255, 90, 130)))
+        self._panel(p, QRectF(0, 100, PANEL, 74))
+        circle = QRectF(18, 117, 40, 40)
         p.setBrush(Qt.NoBrush)
-        p.drawEllipse(c, 33, 33)
-        # microphone glyph
-        p.setPen(QPen(QColor(220, 255, 240), 2, Qt.SolidLine, Qt.RoundCap))
+        p.setPen(QPen(QColor(24, 62, 88), 6, Qt.SolidLine, Qt.FlatCap))
+        p.drawEllipse(circle)
+        p.setPen(QPen(color, 6, Qt.SolidLine, Qt.FlatCap))
+        p.drawArc(circle, 90 * 16, int(-360 * 16 * max(2.0, self.cpu) / 100))
+        self._text(p, QRectF(74, 106, 140, 20), "System status", 9.5, DIM)
+        self._text(p, QRectF(74, 124, 140, 24), word, 13, color, weight=QFont.DemiBold)
+        self._text(p, QRectF(74, 147, 150, 18), f"CPU {self.cpu:.0f}%   Memory {self.ram:.0f}%", 8, DIM)
+
+        self._panel(p, QRectF(0, 182, PANEL, 262))
+        rows = (("chip", "AI core", self.facts.get("core", "Starting...")),
+                ("shield", "Voice lock", self.facts.get("voice", "Starting...")),
+                ("globe", "Internet", self.facts.get("online", "Checking...")))
+        for k, (icon, title, value) in enumerate(rows):
+            y = 196 + k * 60
+            self._glyph(p, icon, QPointF(38, y + 22), LIGHT, 1.5)
+            p.setPen(QPen(alpha(BLUE, 80), 1))
+            p.drawLine(QPointF(66, y + 4), QPointF(66, y + 40))
+            self._text(p, QRectF(80, y, 145, 22), title, 9.5, DIM)
+            self._text(p, QRectF(80, y + 19, 145, 24), value, 11.5, TEXT)
+        p.setPen(QPen(alpha(BLUE, 90), 1))
+        p.drawLine(18, 382, PANEL - 18, 382)
+        self._text(p, QRectF(0, 390, PANEL, 20), "ALWAYS HERE.", 8.5, DIM, Qt.AlignCenter, 2)
+        self._text(p, QRectF(0, 410, PANEL, 20), "ALWAYS SMART.", 8.5, DIM, Qt.AlignCenter, 2)
+
+    def _draw_menu(self, p, rows):
+        for (name, row), label in zip(rows.items(), ("Dashboard", "Settings", "Open the log")):
+            on = self.hover == name
+            if on:
+                p.fillRect(row, alpha(BLUE, 60))
+            self._glyph(p, name, QPointF(row.left() + 24, row.center().y()), QColor("white") if on else LIGHT, 1.5)
+            self._text(p, QRectF(row.left() + 48, row.top(), 150, 40), label, 11.5, QColor("white") if on else TEXT)
+
+    def _glyph(self, p, name, c, color, width):
+        """The little line drawings."""
+        p.setPen(QPen(color, width, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.setBrush(Qt.NoBrush)
+        x, y = c.x(), c.y()
+        line = lambda a, b, d, e: p.drawLine(QPointF(x + a, y + b), QPointF(x + d, y + e))  # noqa: E731
+        if name == "chip":
+            p.drawRoundedRect(QRectF(x - 9, y - 9, 18, 18), 2, 2)
+            p.drawRect(QRectF(x - 4, y - 4, 8, 8))
+            for k in (-5, 0, 5):
+                for a, b, d, e in ((k, -13, k, -9), (k, 9, k, 13), (-13, k, -9, k), (9, k, 13, k)):
+                    line(a, b, d, e)
+        elif name == "shield":
+            path = QPainterPath(QPointF(x, y - 13))
+            path.lineTo(x + 11, y - 9)
+            path.cubicTo(x + 11, y + 4, x + 7, y + 10, x, y + 14)
+            path.cubicTo(x - 7, y + 10, x - 11, y + 4, x - 11, y - 9)
+            path.closeSubpath()
+            p.drawPath(path)
+            line(-4, 0, -1, 4)
+            line(-1, 4, 5, -4)
+        elif name == "globe":
+            p.drawEllipse(c, 12, 12)
+            p.drawEllipse(c, 5, 12)
+            line(-12, 0, 12, 0)
+            line(-10, -6, 10, -6)
+            line(-10, 6, 10, 6)
+        elif name == "settings":
+            p.drawEllipse(c, 3.5, 3.5)
+            p.drawEllipse(c, 7, 7)
+            for k in range(8):
+                a = math.radians(k * 45)
+                line(7 * math.cos(a), 7 * math.sin(a), 10 * math.cos(a), 10 * math.sin(a))
+        elif name == "terminal":
+            p.drawRoundedRect(QRectF(x - 11, y - 8, 22, 16), 2, 2)
+            line(-7, -3, -3, 0)
+            line(-3, 0, -7, 3)
+            line(0, 4, 6, 4)
+        elif name == "stats":
+            line(-10, 9, 10, 9)
+            for k, height in enumerate((7, 15, 10)):
+                p.drawRect(QRectF(x - 8 + k * 6, y + 9 - height, 4, height))
+
+    def _draw_mic(self, p, cx, cy, t):
+        """The microphone button, standing in the light of the stage."""
+        c = QPointF(cx, cy - 18)
+        self.buttons["mic"] = QRectF(c.x() - 30, c.y() - 30, 60, 60)
+        size = 46 + 26 * self.level
+        glow = QRadialGradient(c, size)
+        glow.setColorAt(0, alpha(self.color, 150))
+        glow.setColorAt(1, alpha(self.color, 0))
+        p.setPen(Qt.NoPen)
+        p.setBrush(glow)
+        p.drawEllipse(c, size, size)
+        p.setBrush(QColor(4, 22, 38, 235))
+        p.setPen(QPen(QColor("white") if self.hover == "mic" else self.accent, 2))
+        p.drawEllipse(c, 25, 25)
+        p.setPen(QPen(TEXT, 2, Qt.SolidLine, Qt.RoundCap))
         p.setBrush(Qt.NoBrush)
         p.drawRoundedRect(QRectF(c.x() - 5, c.y() - 13, 10, 17), 5, 5)
         p.drawArc(QRectF(c.x() - 9, c.y() - 7, 18, 16), 200 * 16, 140 * 16)
         p.drawLine(QPointF(c.x(), c.y() + 9), QPointF(c.x(), c.y() + 13))
-        # voice bars
-        active = self.state in ("listening", "speaking")
-        for side in (-1, 1):
-            for k in range(34):
-                x = c.x() + side * (46 + k * 6.2)
-                value = self.wave[-1 - (k % len(self.wave))] if active else 0.0
-                fade = 1 - k / 36
-                height = 2 + (value * 46 * (0.6 + 0.4 * math.sin(k * 1.7 + t * 9)) + 3 * abs(math.sin(t * 2 + k))) * fade
-                if not active:
-                    height = 2 + 1.5 * abs(math.sin(t * 1.5 + k * 0.4))
-                p.setPen(QPen(alpha(self.accent, 70 + 170 * fade), 2, Qt.SolidLine, Qt.RoundCap))
-                p.drawLine(QPointF(x, c.y() - height / 2), QPointF(x, c.y() + height / 2))
 
-    def _draw_icons(self, p, w, h):
-        y = h - 62
-        icons = [("settings", 34), ("terminal", 70), ("stats", 106), ("brain", w - 70), ("link", w - 34)]
-        for name, x in icons:
-            c = QPointF(x, y)
-            self.buttons[name] = QRectF(x - 15, y - 15, 30, 30)
-            p.setPen(QPen(alpha(self.color, 230 if self.hover == name else 120), 1.2))
-            p.setBrush(QColor(0, 26, 20, 200))
-            p.drawEllipse(c, 14, 14)
-            p.setPen(QPen(QColor(200, 255, 235) if self.hover == name else alpha(self.accent, 220), 1.5,
-                          Qt.SolidLine, Qt.RoundCap))
-            p.setBrush(Qt.NoBrush)
-            if name == "settings":
-                p.drawEllipse(c, 3, 3)
-                for k in range(8):
-                    a = math.radians(k * 45)
-                    p.drawLine(QPointF(c.x() + 5 * math.cos(a), c.y() + 5 * math.sin(a)),
-                               QPointF(c.x() + 7.5 * math.cos(a), c.y() + 7.5 * math.sin(a)))
-            elif name == "terminal":
-                p.drawLine(QPointF(c.x() - 6, c.y() - 4), QPointF(c.x() - 2, c.y()))
-                p.drawLine(QPointF(c.x() - 2, c.y()), QPointF(c.x() - 6, c.y() + 4))
-                p.drawLine(QPointF(c.x() + 1, c.y() + 5), QPointF(c.x() + 6, c.y() + 5))
-            elif name == "stats":
-                for k, height in enumerate((5, 10, 7)):
-                    p.drawLine(QPointF(c.x() - 4 + k * 4, c.y() + 5), QPointF(c.x() - 4 + k * 4, c.y() + 5 - height))
-            elif name == "brain":
-                p.drawEllipse(QRectF(c.x() - 7, c.y() - 6, 14, 12))
-                p.drawLine(QPointF(c.x(), c.y() - 6), QPointF(c.x(), c.y() + 6))
-                p.drawArc(QRectF(c.x() - 5, c.y() - 3, 5, 5), 90 * 16, 180 * 16)
-                p.drawArc(QRectF(c.x(), c.y() - 1, 5, 5), 270 * 16, 180 * 16)
-            elif name == "link":
-                p.drawRoundedRect(QRectF(c.x() - 8, c.y() - 3, 9, 6), 3, 3)
-                p.drawRoundedRect(QRectF(c.x() - 1, c.y() - 3, 9, 6), 3, 3)
+    def _draw_window_buttons(self, p, w):
+        for k, name in enumerate(("minimize", "close")):
+            box = QRectF(w - 82 + k * 32, 16, 28, 26)
+            self.buttons[name] = box
+            c = box.center()
+            p.setPen(QPen(QColor("white") if self.hover == name else LIGHT, 1.5, Qt.SolidLine, Qt.RoundCap))
+            if name == "minimize":
+                p.drawLine(QPointF(c.x() - 5, c.y()), QPointF(c.x() + 5, c.y()))
+            else:
+                p.drawLine(QPointF(c.x() - 5, c.y() - 5), QPointF(c.x() + 5, c.y() + 5))
+                p.drawLine(QPointF(c.x() + 5, c.y() - 5), QPointF(c.x() - 5, c.y() + 5))
+
+    # ---------------------------------------------------- the small window
+    def _paint_compact(self, p, w, h, t):
+        """The emblem on the left, status and words in the middle, voice bars below."""
+        self._panel(p, QRectF(2, 2, w - 4, h - 4), 22, 238)
+        cx, cy = 70, h / 2
+        loud = self.level if self.state in ("speaking", "listening") else 0.0
+        size = 58 + 8 * loud
+        glow = QRadialGradient(QPointF(cx, cy), size)
+        glow.setColorAt(0, alpha(self.color, 25 + 70 * loud))
+        glow.setColorAt(0.8, alpha(self.color, 50 + 100 * loud))
+        glow.setColorAt(1, alpha(self.color, 0))
+        p.setPen(Qt.NoPen)
+        p.setBrush(glow)
+        p.drawEllipse(QPointF(cx, cy), size, size)
+        self._draw_art(p, "emblem", 112, cx, cy)
+        p.setBrush(Qt.NoBrush)
+        for start in (0, 180):
+            p.setPen(QPen(alpha(self.accent, 230), 2))
+            p.drawArc(QRectF(cx - 54, cy - 54, 108, 108), int((start + self.spin) * 16), 40 * 16)
+        self.buttons["expand"] = QRectF(cx - 52, cy - 52, 104, 104)             # click the emblem = big window
+
+        x0 = 140
+        p.setPen(Qt.NoPen)
+        p.setBrush(alpha(self.accent, 180 + 75 * math.sin(t * 4)))
+        p.drawEllipse(QPointF(x0 + 4, 27), 4, 4)
+        self._text(p, QRectF(x0 + 16, 17, 300, 20), f"{config.NAME.upper()}  •  {STATUS_TEXT[self.state].upper()}", 8.5,
+                   self.accent, spacing=1.6)
+        box = QRectF(w - 48, 14, 28, 26)
+        self.buttons["close"] = box
+        c = box.center()
+        p.setPen(QPen(QColor("white") if self.hover == "close" else LIGHT, 1.5, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(QPointF(c.x() - 4, c.y() - 4), QPointF(c.x() + 4, c.y() + 4))
+        p.drawLine(QPointF(c.x() + 4, c.y() - 4), QPointF(c.x() - 4, c.y() + 4))
+
+        you, answer = self._words()
+        text, color = (answer.replace("\n", " "), TEXT) if answer else (f"“{you}”", QColor(150, 195, 220))
+        self._text(p, QRectF(x0, 38, w - x0 - 34, 50), text, 11.5 if len(text) < 80 else 10.5, color,
+                   Qt.AlignLeft | Qt.AlignVCenter | Qt.TextWordWrap)
+
+        active = self.state in ("listening", "speaking")
+        bars = 56
+        for k in range(bars):
+            x = x0 + 2 + k * ((w - x0 - 40) / bars)
+            value = self.wave[-1 - (k % len(self.wave))] if active else 0.0
+            height = 2 + value * 22 * (0.6 + 0.4 * math.sin(k * 1.7 + t * 9)) + 1.5 * abs(math.sin(t * 1.5 + k * 0.4))
+            p.setPen(QPen(alpha(self.accent, 80 + 160 * (1 - k / bars)), 2, Qt.SolidLine, Qt.RoundCap))
+            p.drawLine(QPointF(x, h - 26 - height / 2), QPointF(x, h - 26 + height / 2))
 
 
 # ------------------------------------------------------------------ tray icon
-def make_icon(color=QColor(0, 210, 255), size=64) -> QIcon:
-    """Draw a little glowing orb to use as the tray icon."""
+def make_icon(color=QColor(0, 190, 255), size=64) -> QIcon:
+    """The tray icon: one glowing plate of the shell (simple, so it stays clear when tiny)."""
     pixmap = QPixmap(size, size)
     pixmap.fill(Qt.transparent)
     p = QPainter(pixmap)
     p.setRenderHint(QPainter.Antialiasing)
-    grad = QRadialGradient(QPointF(size * 0.4, size * 0.38), size * 0.55)
-    grad.setColorAt(0, QColor(255, 255, 255))
-    grad.setColorAt(0.35, color)
-    grad.setColorAt(1, color.darker(300))
-    p.setBrush(grad)
-    p.setPen(QPen(color.lighter(130), size * 0.05))
-    p.drawEllipse(QRectF(size * 0.08, size * 0.08, size * 0.84, size * 0.84))
+
+    def plate(radius):
+        return QPolygonF([QPointF(size / 2 + radius * math.cos(math.radians(60 * k + 30)),
+                                  size / 2 + radius * math.sin(math.radians(60 * k + 30))) for k in range(6)])
+    p.setBrush(QColor(4, 20, 34))
+    p.setPen(QPen(color, size * 0.09, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    p.drawPolygon(plate(size * 0.43))
+    p.setPen(Qt.NoPen)
+    p.setBrush(color.lighter(135))
+    p.drawPolygon(plate(size * 0.2))
     p.end()
     return QIcon(pixmap)
 
@@ -670,15 +683,16 @@ class TrayIcon(QSystemTrayIcon):
 
     def __init__(self, startup_enabled=False):
         super().__init__(make_icon())
-        self.setToolTip("Turtle - starting up...")
+        self.setToolTip(f"{config.NAME} - starting up...")
         menu = QMenu()
+        menu.setStyleSheet(MENU_STYLE)
         self.status_action = QAction("Starting up...")
         self.status_action.setEnabled(False)
         menu.addAction(self.status_action)
         menu.addSeparator()
-        talk = menu.addAction("Talk to Turtle  (Ctrl+Alt+T)")
+        talk = menu.addAction(f"Talk to {config.NAME}  (Ctrl+Alt+T)")
         talk.triggered.connect(self.talk_requested)
-        menu.addAction("Teach Turtle my voice...").triggered.connect(self.teach_requested)
+        menu.addAction(f"Teach {config.NAME} my voice...").triggered.connect(self.teach_requested)
         self.pause_action = menu.addAction("Pause listening")
         self.pause_action.setCheckable(True)
         self.pause_action.toggled.connect(self._on_pause)
@@ -690,7 +704,7 @@ class TrayIcon(QSystemTrayIcon):
         menu.addAction("Settings...").triggered.connect(self.settings_requested)
         menu.addAction("Open log").triggered.connect(self.log_requested)
         menu.addSeparator()
-        menu.addAction("Quit Turtle").triggered.connect(self.quit_requested)
+        menu.addAction(f"Quit {config.NAME}").triggered.connect(self.quit_requested)
         self.menu = menu  # keep a reference so Python doesn't delete it
         self.setContextMenu(menu)
         self.activated.connect(self._on_click)
@@ -700,12 +714,12 @@ class TrayIcon(QSystemTrayIcon):
             self.talk_requested.emit()
 
     def _on_pause(self, paused):
-        self.setIcon(make_icon(QColor(110, 110, 120) if paused else QColor(0, 210, 255)))
+        self.setIcon(make_icon(QColor(110, 110, 120) if paused else QColor(0, 190, 255)))
         self.pause_toggled.emit(paused)
 
     def set_status(self, text):
         self.status_action.setText(text)
-        self.setToolTip(f"Turtle - {text}")
+        self.setToolTip(f"{config.NAME} - {text}")
 
 
 # ------------------------------------------------------------------ demo

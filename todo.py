@@ -1,0 +1,185 @@
+"""
+todo.py - your to-do list: "add homework to my list", "what's left to do", "I finished the homework".
+
+Saved in data/todo.json. The desktop widget (widgets.py) and your voice change the same list, from
+two different threads, so every change happens under a lock.
+"""
+
+import difflib
+import re
+import threading
+
+import config
+import store
+
+MAX_TASKS = 100
+_lock = threading.RLock()
+
+
+def _file():
+    return config.DATA_DIR / "todo.json"
+
+
+def tasks() -> list:
+    """Every task as {"text": ..., "done": True or False}, oldest first."""
+    with _lock:
+        return [{"text": t["text"], "done": t.get("done") is True} for t in store.read_json(_file(), list)
+                if isinstance(t, dict) and isinstance(t.get("text"), str) and t["text"].strip()]
+
+
+def open_tasks() -> list:
+    return [t["text"] for t in tasks() if not t["done"]]
+
+
+def _tidy(text) -> str:
+    text = " ".join(str(text).split()).strip(" .,!?")[:200]
+    return text[:1].upper() + text[1:]
+
+
+def add(text) -> str:
+    text = _tidy(text)
+    if not text:
+        return "What should I add to your list?"
+    with _lock:
+        saved = tasks()
+        if any(t["text"].lower() == text.lower() and not t["done"] for t in saved):
+            return f"{text} is already on your list."
+        if len(saved) >= MAX_TASKS:                    # make room, but never by dropping something unfinished
+            saved = [t for t in saved if not t["done"]]
+        if len(saved) >= MAX_TASKS:
+            return "Your list is full. Finish something first."
+        store.write_json(_file(), saved + [{"text": text, "done": False}])
+    return f"Added to your list: {text}."
+
+
+def read() -> str:
+    left = open_tasks()
+    if not left:
+        return "Your to-do list is empty. Nice." if not tasks() else "Everything on your list is done. Well done!"
+    if len(left) == 1:
+        return f"One thing left: {left[0]}."
+    shown = left[:6]
+    more = f" And {len(left) - 6} more." if len(left) > 6 else ""
+    return f"You have {len(left)} things to do: " + ". ".join(shown) + "." + more
+
+
+def _words(text) -> set:
+    skip = {"the", "a", "an", "my", "to", "do", "for", "of", "and", "some", "task", "it"}
+    return {w for w in re.findall(r"\w+", text.lower()) if w not in skip}
+
+
+def find(spoken, done=False):
+    """The task that was meant ("homework" -> "Do my maths homework"), or None."""
+    said = _words(spoken)
+    texts = [t["text"] for t in tasks() if t["done"] == done]
+    if not said:
+        return None
+    for text in texts:
+        if _words(text) == said:
+            return text
+    inside = [text for text in texts if said <= _words(text)]
+    if inside:
+        return min(inside, key=len)
+    close = difflib.get_close_matches(str(spoken).lower(), [t.lower() for t in texts], n=1, cutoff=0.75)
+    return next((t for t in texts if close and t.lower() == close[0]), None)
+
+
+def set_done(text, done=True):
+    """Tick (or untick) the task with exactly this text."""
+    with _lock:
+        saved = tasks()
+        for task in saved:
+            if task["text"] == text and task["done"] != done:
+                task["done"] = done
+                break
+        store.write_json(_file(), saved)
+
+
+def finish(spoken) -> str:
+    task = find(spoken)
+    if not task:
+        return f"I can't find {spoken} on your list."
+    set_done(task)
+    left = len(open_tasks())
+    return f"Well done! {task} is finished. " + ("That was the last one." if not left else f"{left} left.")
+
+
+def remove(spoken) -> str:
+    with _lock:
+        task = find(spoken) or find(spoken, done=True)
+        if not task:
+            return f"I can't find {spoken} on your list."
+        saved = tasks()
+        del saved[next(i for i, t in enumerate(saved) if t["text"] == task)]
+        store.write_json(_file(), saved)
+    return f"I took {task} off your list."
+
+
+def clear(finished_only=False) -> str:
+    with _lock:
+        store.write_json(_file(), [t for t in tasks() if finished_only and not t["done"]])
+    return "I cleared the finished tasks." if finished_only else "Your to-do list is empty now."
+
+
+def changed():
+    """A number that changes whenever the list is saved (so the widget knows when to redraw)."""
+    try:
+        return _file().stat().st_mtime_ns
+    except OSError:
+        return 0
+
+
+# ------------------------------------------------------------------ understanding what you said
+LIST = r"(?:(?:my|the|your) )?(?:(?:to[- ]?do|two do|task|shopping)s? )?(?:list|to[- ]?dos?)"
+
+
+def parse(raw: str):
+    """A to-do request as an action, or None. `raw` keeps its capitals and commas."""
+    low = re.sub(r"\s+", " ", raw.lower()).strip(" .!?")
+    raw = re.sub(r"\s+", " ", raw).strip(" .!?")
+    m = re.fullmatch(rf"(?:add|put|write)(?: down)? (.+?),? (?:to|on|in|into) ({LIST})", raw, re.IGNORECASE)
+    if m:
+        what = m.group(1)
+        if "shopping" in m.group(2).lower() and not re.match(r"(buy|get)\b", what, re.IGNORECASE):
+            what = "Buy " + what
+        return {"type": "todo", "do": "add", "text": what}
+    m = re.fullmatch(r"(?:(?:add|make|create) )?(?:a )?(?:new )?(?:task|to[- ]?do)(?:\s*[:,]\s*| to | called )(.+)", raw, re.IGNORECASE)
+    if m:
+        return {"type": "todo", "do": "add", "text": m.group(1)}
+    if re.fullmatch(rf"(?:what(?:'s| is)(?: left)? on|read(?: me)?|tell me|check) {LIST}|what(?:'s| is) {LIST}|"
+                    r"what(?:'s| is) left(?: to do)?|what (?:do i have|have i got|else do i have) (?:left )?to do(?: today)?|"
+                    r"what(?:'s| are) my (?:tasks|to[- ]?dos)|what should i do (?:today|next)", low):
+        return {"type": "todo", "do": "read"}
+    if re.fullmatch(rf"(?:show|open)(?: me)? {LIST}", low):
+        return {"type": "todo", "do": "show"}
+    if re.fullmatch(rf"(?:clear|delete|empty|remove)(?: all)?(?: of)? {LIST}", low):
+        return {"type": "todo", "do": "clear"}
+    if re.fullmatch(rf"(?:clear|delete|remove)(?: all)?(?: the| my)? (?:finished|done|completed) (?:tasks|things|ones|to[- ]?dos)(?: from {LIST})?", low):
+        return {"type": "todo", "do": "clear_finished"}
+    m = re.fullmatch(rf"(?:remove|delete|take|cross) (.+?) (?:off|from|off of) {LIST}", low)
+    if m:
+        return {"type": "todo", "do": "done" if low.startswith("cross") else "remove", "text": m.group(1)}
+    m = re.fullmatch(r"(?:mark|tick|check|cross) (?:off )?(.+?)(?: off| as (?:done|finished|complete[d]?)| done)", low) \
+        or re.fullmatch(r"(?:tick|check|cross) off (.+)", low)
+    if m:
+        return {"type": "todo", "do": "done", "text": m.group(1)}
+    # "I finished the homework" only counts when the homework really is on the list.
+    m = re.fullmatch(r"(?:i(?:'ve| have)?(?: just)? )?(?:finished|completed|did|done)(?: with)? (.+)|(.+) is (?:done|finished)", low)
+    if m and find(m.group(1) or m.group(2)):
+        return {"type": "todo", "do": "done", "text": m.group(1) or m.group(2)}
+    return None
+
+
+def run(action) -> str:
+    do, text = action.get("do"), str(action.get("text") or "")
+    if do == "add":
+        return add(text)
+    if do == "done":
+        return finish(text)
+    if do == "remove":
+        return remove(text)
+    if do == "clear":
+        return clear()
+    if do == "clear_finished":
+        return clear(finished_only=True)
+    return read()

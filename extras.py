@@ -1,0 +1,145 @@
+"""
+extras.py - small handy things Turtle can do on its own, instantly and offline:
+notes, sums, a focus timer, coin and dice, a joke, and a low-battery warning.
+"""
+
+import ast
+import operator
+import random
+import re
+import time
+
+import config
+import pc
+import store
+
+# ------------------------------------------------------------------ notes
+MAX_NOTES = 100
+
+
+def _notes_file():
+    return config.DATA_DIR / "notes.json"
+
+
+def notes() -> list:
+    return [n for n in store.read_json(_notes_file(), list) if isinstance(n, str)]
+
+
+def add_note(text: str) -> str:
+    text = " ".join(str(text).split())[:300]
+    if not text:
+        return "What should the note say?"
+    store.write_json(_notes_file(), (notes() + [text[:1].upper() + text[1:]])[-MAX_NOTES:])
+    return "Noted."
+
+
+def read_notes() -> str:
+    saved = notes()
+    if not saved:
+        return "You have no notes."
+    first = "Your notes: " if len(saved) <= 5 else f"You have {len(saved)} notes. The latest five: "
+    return first + " ".join(n.rstrip(".") + "." for n in saved[-5:])
+
+
+def delete_notes(last_only=False) -> str:
+    saved = notes()
+    if not saved:
+        return "You have no notes."
+    if last_only:
+        store.write_json(_notes_file(), saved[:-1])
+        return "I deleted your last note."
+    # Keep a copy, in case it was said by mistake.
+    store.write_json(_notes_file().with_name("notes_deleted.json"), saved)
+    store.write_json(_notes_file(), [])
+    return "All notes deleted."
+
+
+# ------------------------------------------------------------------ sums
+_OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,
+        ast.Pow: operator.pow, ast.USub: operator.neg}
+_WORDS = [(r"\bmultiplied by\b|\btimes\b|(?<=\d) ?x ?(?=\d)", "*"), (r"\bdivided by\b|\bover\b", "/"),
+          (r"\bplus\b", "+"), (r"\bminus\b|\btake away\b", "-"),
+          (r"\bto the power of\b", "**"), (r"\bsquared\b", "**2"), (r"\bcubed\b", "**3")]
+
+
+def _value(node):
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+        return node.value
+    if isinstance(node, ast.BinOp) and type(node.op) in _OPS:
+        left, right = _value(node.left), _value(node.right)
+        if isinstance(node.op, ast.Pow) and (abs(right) > 12 or abs(left) > 1e6):
+            raise ValueError("too big")
+        return _OPS[type(node.op)](left, right)
+    if isinstance(node, ast.UnaryOp) and type(node.op) in _OPS:
+        return _OPS[type(node.op)](_value(node.operand))
+    raise ValueError("not a sum")
+
+
+NUMBERS = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve "
+                                      "thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
+NUMBERS.update({w: (i + 2) * 10 for i, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split())})
+NUMBERS["a hundred"] = NUMBERS["hundred"] = 100
+
+
+def calculate(text: str):
+    """'12 times 7' -> '84'. None if it isn't simple arithmetic. Never runs code."""
+    t = text.lower().replace(",", "").replace("\u00d7", "*").replace("\u00f7", "/").replace("\u2212", "-")
+    t = re.sub(r"\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[- ](one|two|three|four|five|six|seven|eight|nine)\b",
+               lambda m: str(NUMBERS[m.group(1)] + NUMBERS[m.group(2)]), t)
+    t = re.sub(r"\b(" + "|".join(sorted(NUMBERS, key=len, reverse=True)) + r")\b", lambda m: str(NUMBERS[m.group(1)]), t)
+    t = re.sub(r"(\d+(?:\.\d+)?) ?(?:%|percent) of (\d+(?:\.\d+)?)", r"(\1/100*\2)", t)
+    for pattern, symbol in _WORDS:
+        t = re.sub(pattern, symbol, t)
+    if len(t) > 80 or not re.fullmatch(r"[\d\s.+\-*/()]+", t) or not re.search(r"\d[\s)]*(\*\*|[+\-*/])|/100\*", t):
+        return None
+    try:
+        result = _value(ast.parse(t.strip(), mode="eval").body)
+        if abs(result) > 1e15:
+            return "That number is too big to say."
+    except ZeroDivisionError:
+        return "You can't divide by zero."
+    except (SyntaxError, ValueError, OverflowError, RecursionError):
+        return None
+    result = round(result, 4)
+    return str(int(result)) if result == int(result) else str(result)
+
+
+# ------------------------------------------------------------------ fun
+JOKES = ["Why did the programmer quit? Because they didn't get arrays.",
+         "I would tell you a UDP joke, but you might not get it.",
+         "Why do turtles never forget? Turtle recall.",
+         "There are ten kinds of people: those who understand binary, and those who don't.",
+         "Why was the computer cold? It left its Windows open.",
+         "A SQL query walks into a bar, goes up to two tables, and asks: may I join you?"]
+
+
+def fun(what: str) -> str:
+    if what == "coin":
+        return random.choice(["Heads.", "Tails."])
+    if what == "dice":
+        return f"You rolled a {random.randint(1, 6)}."
+    return random.choice(JOKES)
+
+
+# ------------------------------------------------------------------ battery watch
+class BatteryWatch:
+    """Says once when the battery gets low and you're not plugged in."""
+
+    def __init__(self, level=20, every=60):
+        self.level, self.every = level, every
+        self.next_look = time.time() + 30
+        self.warned = False
+
+    def check(self):
+        if time.time() < self.next_look:
+            return None
+        self.next_look = time.time() + self.every
+        percent, plugged = pc.power()
+        if percent is None:
+            return None
+        if plugged or percent > self.level + 5:
+            self.warned = False
+        elif percent <= self.level and not self.warned:
+            self.warned = True
+            return f"Your battery is at {percent} percent. Time to plug in."
+        return None

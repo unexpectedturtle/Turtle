@@ -88,10 +88,12 @@ def find(spoken: str):
     """'discord' -> ('discord', AppID). Returns (None, None) if there's no such app."""
     key = re.sub(r"[^\w\s.+&'-]", "", spoken.lower()).strip()
     key = re.sub(r"^(the|my) ", "", key).removesuffix(" app").removesuffix(" application").strip()
-    key = ALIASES.get(key, key)
     apps = installed_apps()
     if not key or not apps:
         return None, None
+    alias = ALIASES.get(key, key)
+    if any(n.startswith(alias) for n in apps):       # only if you really have that one
+        key = alias
     if key in apps:
         return key, apps[key]
     # "spotify" -> "spotify", "word" -> "word", "excel" -> "excel", "steam" -> "steam"

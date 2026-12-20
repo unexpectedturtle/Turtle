@@ -20,7 +20,8 @@ requests               # talks to Ollama, the offline brain
 ddgs                   # DuckDuckGo web search (no key needed)
 
 # --- Voice (text-to-speech) ---
-piper-tts              # natural offline voice
+kokoro-onnx            # the natural offline voices
+piper-tts              # more offline voices, and it makes the wake word training speech
 
 # --- Window, orb and tray icon ---
 PySide6

@@ -8,8 +8,13 @@ openWakeWord turns each 80 ms of audio into numbers ("features") and our custom 
 Test it on its own:   python wake_word.py
 """
 
+from collections import deque
+
 import compat  # noqa: F401  (must come before openwakeword)
 import config
+from audio import loudness
+
+QUIET = 0.03     # nobody is talking below this (a voice is usually 0.15 to 1.0)
 
 
 class WakeWordDetector:
@@ -28,13 +33,16 @@ class WakeWordDetector:
         )
         self.name = next(iter(self.model.models))  # "hey_turtle"
         self.hits = 0
+        self.loud = deque(maxlen=25)      # how loud the last 2 seconds were
 
     def process(self, frame) -> bool:
         """Feed one 80 ms frame. Returns True when "Hey Turtle" is heard."""
         score = self.model.predict(frame)[self.name]
         self.peak = max(getattr(self, "peak", 0.0), score)  # for the diagnostics in the log
+        # The model can score near-silence as high as 1.0, so it only counts if someone spoke.
+        self.loud.append(loudness(frame))
         # Require two frames in a row above the threshold: fewer accidental wake-ups.
-        self.hits = self.hits + 1 if score >= self.threshold else 0
+        self.hits = self.hits + 1 if score >= self.threshold and max(self.loud) >= QUIET else 0
         if self.hits >= 2:
             self.reset()
             return True

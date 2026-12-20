@@ -32,10 +32,13 @@ SR = config.SAMPLE_RATE
 CLIP_SECONDS = 3.0
 CLIP_SAMPLES = int(CLIP_SECONDS * SR)
 WINDOW = 16                       # embedding frames the model looks at (~1.3 s of audio)
-CACHE = config.MODELS_DIR / "openwakeword" / "training_cache.npz"
+NAME = config.NAME
+EXTRA = "" if NAME.lower() == "turtle" else f"_{NAME.lower()}"       # every name has its own files
+CACHE = config.MODELS_DIR / "openwakeword" / f"training_cache{EXTRA}.npz"
 USER_DIR = config.DATA_DIR / "wake_samples"
+POSITIVE = USER_DIR / f"positive{EXTRA}"          # you, saying the name
 
-POSITIVE_TEXTS = ["Hey Turtle", "Hey, Turtle", "Hey Turtle!", "Hey turtle.", "Hey Turtle?", "hey turtle"]
+POSITIVE_TEXTS = [f"Hey {NAME}", f"Hey, {NAME}", f"Hey {NAME}!", f"Hey {NAME.lower()}.", f"Hey {NAME}?", f"hey {NAME.lower()}"]
 
 # Things that sound a bit like the wake word, so the model learns the difference.
 CONFUSABLE = [
@@ -47,6 +50,17 @@ CONFUSABLE = [
     "hey thermal", "hey tunnel", "hey people", "hey table", "hey hey", "hello", "hi there",
     "hey Tara", "hey Tito", "hey turn it up", "take a turn", "hey Dad", "hey Mom",
 ]
+if EXTRA:             # another name has other sound-alikes
+    SIMILAR = {"shelby": ["hey Shelly", "hey Sheldon", "hey Shelley", "hey Chelsea", "hey shall we", "hey Shell", "shall be",
+                          "it shall be fine", "hey Selby", "hey Melby", "hey Sheila", "hey Kelby", "hey Colby", "hey Toby",
+                          "hey Shelter", "hey Elby", "hey Bobby", "hey Sherry", "hey shelf", "hey baby"],
+               "sheldon": ["hey Shelby", "hey Shelly", "hey Weldon", "hey Seldon", "hey shoulder", "hey children", "hey Shannon",
+                           "hey Elton", "hey Sharon", "seldom", "hey Eldon", "hey shelter"],
+               "nori": ["hey Laurie", "hey Rory", "hey Tori", "hey Norma", "hey Norman", "hey Cory", "hey sorry", "hey story",
+                        "hey Dory", "hey Noah", "hey Nora", "hey glory"],
+               "bubbles": ["hey trouble", "hey doubles", "hey Bob", "hey baubles", "hey bubble wrap", "hey Barbara", "hey pebbles",
+                           "hey Bubba", "hey puzzles", "hey buddy", "hey couples"]}.get(NAME.lower(), [])
+    CONFUSABLE = [c for c in CONFUSABLE if NAME.lower() not in c.lower()] + [NAME, f"the {NAME}"] + SIMILAR * 2
 
 SUBJECTS = ["I", "We", "My friend", "The teacher", "Our team", "She", "He", "They", "The weather", "This app"]
 VERBS = ["think", "want", "said", "need", "saw", "remember", "like", "finished", "started", "heard"]
@@ -185,7 +199,7 @@ def build_synthetic_dataset(rng):
     n_pos = 3000
     clips_train, clips_val = [], []
     for i in range(n_pos):
-        progress("Hey Turtle clips", i, n_pos)
+        progress(f"Hey {NAME} clips", i, n_pos)
         text = rng.choice(POSITIVE_TEXTS)
         if i % 12 == 0 and voices.singles:
             voice_index = i // 12 % len(voices.singles)
@@ -236,7 +250,7 @@ def build_synthetic_dataset(rng):
 
 
 STREAM_SECONDS = 8.0
-STREAM_CACHE = config.MODELS_DIR / "openwakeword" / "training_cache_streams.npz"
+STREAM_CACHE = config.MODELS_DIR / "openwakeword" / f"training_cache_streams{EXTRA}.npz"
 
 
 def build_stream_negatives(rng, count=900):
@@ -302,11 +316,11 @@ def load_user_samples(rng):
     """Your own recordings, each copied into several noisy versions."""
     import wave
     pos, neg = [], []
-    for kind, out, copies in [("positive", pos, 16), ("negative", neg, 1)]:
+    for kind, out, copies in [(POSITIVE.name, pos, 16), ("negative", neg, 1)]:
         for wav_path in sorted((USER_DIR / kind).glob("*.wav")):
             with wave.open(str(wav_path)) as w:
                 audio = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
-            if kind == "positive":
+            if out is pos:
                 audio = trim_to_speech(audio)
                 out.extend(augment(place_at_end(audio, rng), rng) for _ in range(copies))
             else:  # long recording of normal talking: cut it into 3 s pieces
@@ -317,7 +331,7 @@ def load_user_samples(rng):
     features = load_feature_extractor()
     pos_emb = embed(features, pos)[:, -WINDOW:] if pos else np.zeros((0, WINDOW, 96), np.float32)
     neg_emb = embed(features, neg)[:, -WINDOW:] if neg else np.zeros((0, WINDOW, 96), np.float32)
-    print(f"  added {len(pos)} clips of your voice saying Hey Turtle, {len(neg)} of normal talk")
+    print(f"  added {len(pos)} clips of your voice saying Hey {NAME}, {len(neg)} of normal talk")
     return pos_emb, neg_emb
 
 
@@ -368,7 +382,7 @@ class TinyNet:
                 helper.make_node("Gemm", ["hidden_relu", "W2", "b2"], ["logit"]),
                 helper.make_node("Sigmoid", ["logit"], ["score"]),
             ],
-            name="hey_turtle",
+            name=f"hey_{NAME.lower()}",
             inputs=[helper.make_tensor_value_info("input", TensorProto.FLOAT, ["batch", WINDOW, 96])],
             outputs=[helper.make_tensor_value_info("score", TensorProto.FLOAT, ["batch", 1])],
             initializer=[numpy_helper.from_array(a, n) for a, n in
@@ -412,7 +426,7 @@ def train_and_save(data, user_pos=None, user_neg=None, seed=0):
 
     recall = rate(data["pos_val"])
     false_alarm = rate(np.concatenate([data["neg_val"], data["stream_val"]]))
-    print(f"  held-out voices: detects {recall:.1%} of 'Hey Turtle', false alarms on {false_alarm:.3%} of other audio")
+    print(f"  held-out voices: detects {recall:.1%} of 'Hey {NAME}', false alarms on {false_alarm:.3%} of other audio")
     if user_pos is not None and len(user_pos):
         print(f"  your recordings: detects {rate(user_pos):.1%}")
     net.save_onnx(config.WAKE_MODEL)
@@ -423,21 +437,21 @@ def train_and_save(data, user_pos=None, user_neg=None, seed=0):
 # ------------------------------------------------------------------ recording your voice
 def record_user_samples(count=20):
     import sounddevice as sd
-    for sub in ("positive", "negative"):
-        (USER_DIR / sub).mkdir(parents=True, exist_ok=True)
-    existing = len(list((USER_DIR / "positive").glob("*.wav")))
+    for folder in (POSITIVE, USER_DIR / "negative"):
+        folder.mkdir(parents=True, exist_ok=True)
+    existing = len(list(POSITIVE.glob("*.wav")))
 
     save = save_wav
 
-    print(f"\nI'll record you saying 'Hey Turtle' {count} times.")
+    print(f"\nI'll record you saying 'Hey {NAME}' {count} times.")
     print("Vary it: normal, quiet, loud, fast, slow, near and far from the laptop.\n")
     for i in range(count):
-        input(f"[{i + 1}/{count}] Press Enter, then say 'Hey Turtle'...")
+        input(f"[{i + 1}/{count}] Press Enter, then say 'Hey {NAME}'...")
         audio = sd.rec(int(2.0 * SR), samplerate=SR, channels=1, dtype="int16")
         sd.wait()
-        save(USER_DIR / "positive" / f"hey_turtle_{existing + i:03d}.wav", audio[:, 0])
+        save(POSITIVE / f"hey_{NAME.lower()}_{existing + i:03d}.wav", audio[:, 0])
     input("\nLast step: press Enter, then talk normally for 30 seconds (read something aloud, "
-          "do NOT say Hey Turtle)...")
+          f"do NOT say Hey {NAME})...")
     audio = sd.rec(int(30 * SR), samplerate=SR, channels=1, dtype="int16")
     sd.wait()
     save(USER_DIR / "negative" / f"talk_{int(time.time())}.wav", audio[:, 0])
