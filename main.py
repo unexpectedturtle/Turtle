@@ -466,28 +466,40 @@ class Assistant(threading.Thread):
             self.mic.clear()
             self.detector.reset()
 
+        check = None                   # the double-check of a "Hey Turtle", running beside the voice
+
+        def double_check(sound):
+            # Check BEFORE stopping: the detector can be fooled, even by Turtle's own voice,
+            # and that mustn't silence an alarm.
+            waker = getattr(self, "waker_voice", None)
+            if self.really_said_hey_turtle(sound, hint=False):          # strict: an alarm may be ringing
+                log.info("Interrupted by 'Hey Turtle'")
+                self.interrupted = True
+                self.voice.stop()
+            else:
+                self.waker_voice = waker
+                self.detector.reset()
+
         def while_speaking(level):
+            nonlocal check
             self.bridge.level.emit(level)
-            while listen and not self.interrupted:
+            # While a check runs, leave the sound waiting: it may be the rest of your sentence.
+            while listen and not self.interrupted and not (check and check.is_alive()):
                 frame = self.mic.read(timeout=0)
                 if frame is None:
                     break
                 heard.append(frame)
                 del heard[:-30]
                 if self.detector.process(frame):
-                    # Check BEFORE stopping (playback pauses a moment): the detector can be
-                    # fooled, even by Turtle's own voice, and that mustn't silence an alarm.
-                    waker = getattr(self, "waker_voice", None)
-                    if self.really_said_hey_turtle(list(heard), hint=False):     # strict: an alarm may be ringing
-                        log.info("Interrupted by 'Hey Turtle'")
-                        self.interrupted = True
-                        self.voice.stop()
-                    else:
-                        self.waker_voice = waker
-                        heard.clear()
-                        self.detector.reset()
+                    # On its own thread: speech recognition takes about a second, and doing it
+                    # here froze the voice in the middle of a word.
+                    check = threading.Thread(target=double_check, args=(list(heard),), daemon=True)
+                    heard.clear()
+                    check.start()
 
         self.voice.speak(text, on_level=while_speaking)
+        if check:
+            check.join()               # speech recognition is used by one thread at a time
         if listen:
             self.detector.reset()
         if not self.interrupted:       # otherwise keep it: it's the rest of your sentence

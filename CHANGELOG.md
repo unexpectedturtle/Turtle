@@ -25,6 +25,7 @@ next number and the date.
 - When Turtle asks you something (your username, a city), it takes your next words as the answer, even if they contain "Turtle"
 - The small window shows what Turtle heard, which brain answered, a Stop button, and why nothing happened ("I didn't catch that")
 - The mascot shows what it is saying in its bubble, with sound waves
+- Turtle's voice no longer breaks up in the middle of words while it double-checks for "Hey Turtle"
 - Keyboard colours now work on newer ASUS keyboards (tested on a ROG Strix G16 G614FM)
 - The offline AI no longer starts a random job after "nope" or "cool"
 - Instant answers for more wordings: "no thanks", "tell me the time", "turn up the volume", "set timer 5 minutes", "turn on the next music", "read my note"
