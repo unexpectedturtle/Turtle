@@ -99,6 +99,39 @@ def _is_reminder(item) -> bool:
 
 ROUTINE_LATE = 30 * 60          # seconds
 
+# The Pomodoro method: focus, short break, and a long break after every 4th round. Then it ends.
+SHORT_BREAK, LONG_BREAK, ROUNDS = 5, 15, 4
+
+
+def _next_pomodoro(item):
+    """The timer that follows this one, and what to say now. (None, words) when the set is over."""
+    state = item["pomodoro"]
+    number, work = state["round"], state["work"]
+    if time.time() - item["due"] > ROUTINE_LATE:        # the laptop slept: don't fire old breaks
+        return None, "Your Pomodoro stopped while the laptop was away."
+    if state["phase"] == "focus":
+        minutes = LONG_BREAK if number >= ROUNDS else SHORT_BREAK
+        following = {"round": number, "work": work, "phase": "break"}
+        words = f"Round {number} is done. Take a {minutes} minute {'long ' if number >= ROUNDS else ''}break."
+        label = "Pomodoro focus break"
+    elif number >= ROUNDS:
+        return None, "Your Pomodoro set is finished. Well done!"
+    else:
+        minutes = work
+        following = {"round": number + 1, "work": work, "phase": "focus"}
+        words = f"Break is over. Round {number + 1} of {ROUNDS}: {work} minutes of focus."
+        label = "Pomodoro focus"
+    return {"text": label, "due": time.time() + minutes * 60, "pomodoro": following}, words
+
+
+def log_focus(minutes: int):
+    """Remember finished focus time, for "study this week" on the dashboard."""
+    path = config.DATA_DIR / "focus_log.json"
+    days = store.read_json(path, dict)
+    today = dt.date.today().isoformat()
+    days[today] = days.get(today, 0) + int(minutes)
+    store.write_json(path, days)
+
 
 def _routines() -> dict:
     import routines
@@ -166,7 +199,17 @@ class Reminders:
             due = [r for r in self.items if r["due"] <= time.time()]
             if due:
                 self.items = [r for r in self.items if r["due"] > time.time()]
-                for item in due:
+                for index, item in enumerate(due):
+                    if isinstance(item.get("pomodoro"), dict):
+                        following, words = _next_pomodoro(item)
+                        if following:
+                            self.items.append(following)
+                        if item["pomodoro"]["phase"] == "focus" and time.time() - item["due"] <= ROUTINE_LATE:
+                            log_focus(item["pomodoro"]["work"])
+                        due[index] = {**item, "text": words}
+                        continue
+                    if item.get("focus") and time.time() - item["due"] <= ROUTINE_LATE:
+                        log_focus(item["focus"])
                     if item.get("repeat") == "daily":            # ring again tomorrow
                         when = dt.datetime.fromtimestamp(item["due"])
                         while when.timestamp() <= time.time():
@@ -176,6 +219,14 @@ class Reminders:
                 self._save()
         # A routine that is very late (the laptop slept, or Turtle was off) waits for tomorrow.
         return [r for r in due if not r.get("routine") or time.time() - r["due"] <= ROUTINE_LATE]
+
+    def start_timer(self, text: str, minutes: float, **extra):
+        """A focus or Pomodoro timer. A new one replaces the old one."""
+        with self.lock:
+            self.items = [r for r in self.items if "pomodoro" not in r and "focus" not in r]
+            self.items.append({"text": text, "due": time.time() + minutes * 60, **extra})
+            self.items.sort(key=lambda r: r["due"])
+            self._save()
 
     def describe(self) -> str:
         """Upcoming reminders as text (the brain sees this so it can answer questions)."""
@@ -219,7 +270,7 @@ class Reminders:
             if kind.startswith("alarm"):
                 matches = [r for r in matches if "alarm" in r["text"].lower() or "wake" in r["text"].lower()]
             elif kind.startswith("timer"):
-                matches = [r for r in matches if re.search(r"timer|focus", r["text"].lower())]
+                matches = [r for r in matches if re.search(r"timer|focus|pomodoro", r["text"].lower())]
             if clock:
                 matches = [r for r in matches
                            if dt.datetime.fromtimestamp(r["due"]).strftime("%H:%M") == clock.strftime("%H:%M")]
@@ -237,7 +288,7 @@ class Reminders:
     def time_left(self) -> str:
         """How long until the next timer (or, without one, the next reminder)."""
         with self.lock:
-            timers = [r for r in self.items if re.search(r"timer|focus", r["text"].lower())]
+            timers = [r for r in self.items if re.search(r"timer|focus|pomodoro", r["text"].lower())]
             item = (timers or self.items or [None])[0]
         if not item:
             return "Nothing is running."
@@ -247,6 +298,10 @@ class Reminders:
             left = _say_duration(hours * 60) + (f" and {_say_duration(rest)}" if rest else "")
         else:
             left = _say_duration(minutes)
+        if "pomodoro" in item:
+            state = item["pomodoro"]
+            what = "focus" if state["phase"] == "focus" else "break"
+            return f"{left} left of {what}, round {state['round']} of {ROUNDS}."
         name = "your focus time" if "focus" in item["text"].lower() else "your timer" if timers else item["text"]
         return f"{left} left until {name}." if not timers else f"{left} left on {name}."
 
@@ -630,10 +685,14 @@ def parse_extras(text: str):
         return {"type": "answer", "text": "Say: delete my last note, or delete all my notes."}
     if re.fullmatch(r"(say (that|it) again|repeat( that)?|what did you (just )?say|pardon|come again)", low):
         return {"type": "repeat"}
-    m = re.fullmatch(r"(?:start|begin|set)(?: a| the| my)?(?: (\d{1,3}).?minute)? (?:focus|pomodoro)(?: session| timer| time)?"
+    m = re.fullmatch(r"(?:start|begin|set)(?: a| the| my)?(?: (\d{1,3}).?minute)? focus(?: session| timer| time)?"
                      r"(?: for (\d{1,3}) minutes?)?", low)
     if m:
         return {"type": "focus", "minutes": max(1, min(180, int(m.group(1) or m.group(2) or 25)))}
+    m = re.fullmatch(r"(?:(?:start|begin|set)(?: a| the| my)? )?(?:(\d{1,3}).?minute )?pomodoro(?: session| timer| method| mode)?"
+                     r"(?: for (\d{1,3}) minutes?)?", low)
+    if m:
+        return {"type": "pomodoro", "minutes": max(1, min(90, int(m.group(1) or m.group(2) or 25)))}
     if re.fullmatch(r"(flip|toss)( a)? coin|heads or tails", low):
         return {"type": "fun", "what": "coin"}
     if re.fullmatch(r"roll( a| the)? (dice|die)", low):
@@ -816,8 +875,9 @@ def parse_reminder_control(t: str):
                     r"( (on|for|until|in)( my| the)? (timer|alarm|focus( timer| session| time)?|next reminder))?", t) \
             and re.search(r"left|remaining|timer|alarm|focus|reminder|longer", t):
         return {"type": "reminders", "do": "left"}
-    if re.fullmatch(r"(cancel|stop|end|finish)( the| my)? focus( session| mode| time)?", t):
-        return {"type": "reminders", "do": "cancel", "kind": "timers", "what": "focus"}
+    m = re.fullmatch(r"(?:cancel|stop|end|finish)(?: the| my)? (focus|pomodoro)(?: session| mode| time| timer)?", t)
+    if m:
+        return {"type": "reminders", "do": "cancel", "kind": "timers", "what": m.group(1)}
     m = re.fullmatch(r"(?:please |can you |could you )?(?:cancel|delete|remove|clear|stop)(?: (.*?))?"
                      r" ?\b(reminders?|alarms?|timers?)\b(?: (.*))?", t)
     if m:
@@ -963,9 +1023,16 @@ def run_actions(actions, reminders: Reminders):
                     minutes = max(1, min(180, int(action.get("minutes") or 25)))
                 except (TypeError, ValueError, OverflowError):
                     minutes = 25
-                reminders.cancel("timers", "all focus")       # a new session replaces the old one
-                reminders.add("Focus time is over. Take a short break", minutes)
+                reminders.start_timer("Focus time is over. Take a short break", minutes, focus=minutes)
                 notes.append(f"Focus mode: {minutes} minutes. I'll tell you when it's over.")
+                replace = True
+            elif kind == "pomodoro":
+                try:
+                    minutes = max(1, min(90, int(action.get("minutes") or 25)))
+                except (TypeError, ValueError, OverflowError):
+                    minutes = 25
+                reminders.start_timer("Pomodoro focus", minutes, pomodoro={"round": 1, "work": minutes, "phase": "focus"})
+                notes.append(f"Pomodoro started. Round 1 of {ROUNDS}: {minutes} minutes of focus, then a {SHORT_BREAK} minute break.")
                 replace = True
             elif kind == "dictate":
                 problem = pc.type_text(action.get("text", ""))

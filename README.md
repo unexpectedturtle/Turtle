@@ -58,6 +58,7 @@ Claude Code.
 - **Study quiz**: *"quiz me on computer networking"*: 5 questions, say *"skip"* or *"stop the quiz"*. It works best after you've taught Turtle your voice, so it doesn't take someone else's talk as your answer.
 - **Notes**: *"take a note: buy a USB stick"*, *"read my notes"*, *"delete my last note"*.
 - **Sums**: *"what is 15 percent of 80"*, *"12 times 7"*.
+- **Pomodoro**: *"start pomodoro"* (25 minutes of focus, 5 minute breaks, a 15 minute break after round 4), *"how long is left"*, *"stop the pomodoro"*.
 - **Focus timer**: *"start a focus session"* (25 minutes), *"start a 50 minute focus session"*, *"how long is left"*, *"stop the focus session"*.
 - **Also**: *"say that again"*, *"flip a coin"*, *"roll a dice"*, *"tell me a joke"*, *"what can you do"*, and a warning when the battery gets low.
 - **Screenshots**: *"take a screenshot"*, *"open that screenshot"*, *"close all windows"* (minimises them), *"close the window"* (closes Turtle's own panels).

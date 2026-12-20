@@ -59,6 +59,7 @@ Actions you can use:
 - {"type": "screen", "do": "explain" | "error"}   Looks at the window on the user's screen and explains it (or the error in it).
 - {"type": "quiz", "topic": "<topic>"}   Starts a spoken quiz.
 - {"type": "focus", "minutes": 25}   Starts a focus timer.
+- {"type": "pomodoro", "minutes": 25}   Starts the Pomodoro method: focus and break rounds.
 - {"type": "briefing"}   The time, today's reminders, battery and weather.
 - {"type": "routine", "name": "work" | "study" | "relax"}   Runs a routine (several jobs at once).
 - {"type": "close_app", "name": "<app name>"}   Closes an app's windows.

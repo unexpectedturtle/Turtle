@@ -16,6 +16,7 @@ next number and the date.
 - Translator and study quiz
 - Natural voices (Kokoro); the British butler is the new default
 - Notes, sums, focus timer and jokes
+- Pomodoro method: focus and break rounds
 - Mascot: sleeps inside its shell, waves, swims, stretches, celebrates
 - MIT license, contributing guide, version history and project to-do list
 
