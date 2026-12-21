@@ -429,6 +429,10 @@ def quick_reply(text: str, remote=False, _split=True):
         found = [quick_reply(p, remote, _split=False) for p in parts]
         if all(found) and not any(len(f[1]) > 1 for f in found) and all(f[1] for f in found):
             actions = [a for f in found for a in f[1]]
+            alone = {"webcheck", "pccheck", "dictate", "telegram", "lab", "routine_timer", "routine", "copied", "screen", "quiz", "translate",
+                     "file", "tutor", "news", "disk", "clear_reminders", "sleep"}      # these need your full attention, one at a time
+            if any(a["type"] in alone for a in actions):
+                return None                       # the brain decides: nothing is silently dropped
             # "Open the music. Play the music." is one wish said twice, and music takes seconds to start
             if not any(actions.count(a) > 1 for a in actions) and sum(a["type"] == "play_music" for a in actions) <= 1:
                 return " ".join(f[0] for f in found if f[0]), actions
