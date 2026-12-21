@@ -483,8 +483,10 @@ def quick_reply(text: str, remote=False, _split=True):
     if send:
         return "", [{"type": "telegram", "do": "contact_send", "name": send["name"].lower(), "say": send["say"].strip(),
                      "voice": bool(send["voice"])}]
-    call = re.fullmatch(r"(?:please )?(?:call|ring|phone|voice ?message|send (?:me )?a voice (?:message|note) to) (?:my )?(?:phone|me|telegram)"
-                        r"(?: on telegram| with telegram)?(?: and (?:say|tell me|tell) (.{1,300}))?", t)
+    me = r"(?:my |the )?(?:phone|telegram|mobile|cell)"
+    call = re.fullmatch(rf"(?:please )?(?:(?:call|ring|phone) (?:{me}|me)|(?:send|give|record|make) (?:me |{me} )?(?:a |the )?(?:voice ?)(?:message|note)(?: (?:to|on|for) (?:{me}|me))?"
+                        rf"|(?:a |the )?voice ?(?:message|note)(?: (?:to|on|for) (?:{me}|me))?)"
+                        r"(?: on telegram| with telegram| on (?:my |the )?(?:phone|telegram))?(?: (?:and (?:say|tell me|tell)|saying|that says|to say) (.{1,300}))?", t)
     if call:
         return "", [{"type": "telegram", "do": "call", "say": call.group(1) or ""}]
     job = webcheck.parse(t) or pcsec.parse(t)

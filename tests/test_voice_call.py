@@ -14,6 +14,7 @@ import voice_note
 
 # the phrases
 for phrase, say in (("call my phone", ""), ("Call my phone.", ""), ("ring my phone", ""), ("call me on telegram", ""),
+                    ("Send voice message to the telegram.", ""), ("send me a voice message", ""), ("record a voice message saying hello there", "hello there"),
                     ("send a voice message to my phone", ""), ("call my phone and say dinner is ready", "dinner is ready"),
                     ("please call my phone and tell me the laundry is done", "the laundry is done")):
     got = tools.quick_reply(phrase)
