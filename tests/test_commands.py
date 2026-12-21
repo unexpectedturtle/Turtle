@@ -464,6 +464,12 @@ laptop.set_brightness = real_brightness
 assert dimmed == [10, 60]
 assert tools.run_actions([{"type": "laptop", "do": "sleep"}], reminders) == (["I can't do that one yet."], False, True)
 assert "lock it" in action("turn off my laptop")["text"] and "lock it" in action("restart the computer")["text"]
+# said the way people really say it (from the log)
+for words, minutes in (("Put the timer for the five minutes.", 5), ("start a five minute timer", 5), ("set a 10 minute timer", 10),
+                       ("put a timer for two hours", 120), ("start a 30 second timer", 0.5)):
+    got = tools.quick_reply(words)
+    assert got and got[1][0]["type"] == "set_reminder" and got[1][0]["minutes"] == minutes and got[1][0].get("timer"), (words, got)
+
 # a reminder whose time is nonsense is refused, never an error
 for bad in ("ten", float("nan"), float("inf"), 1e300, None, [5]):
     assert "didn't catch" in tools.Reminders().add("x", minutes=bad), bad

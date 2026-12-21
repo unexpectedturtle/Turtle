@@ -10,6 +10,7 @@ next number and the date.
 **Added**
 - Telegram: buttons and "/" commands (today, todo, add, done, remind, note, focus, status, battery, help, off); reminders set from the phone are also sent to the phone
 - "How long did I focus this week?" and "what is filling my disk?" (free space and the biggest folders; it only looks, never deletes)
+- Timers said the natural way: "put the timer for the five minutes", "start a five minute timer"
 - "How is my laptop doing?" answers in about 0.7 seconds instead of 2.2
 - "What version are you?"; `requirements.txt` now has the exact tested versions
 - Timed routines: "start study mode every day at 7 pm", and "stop the timed study mode"

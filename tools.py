@@ -954,7 +954,8 @@ def parse_reminder(t: str):
     if "half an hour" in t:
         return {"type": "set_reminder", "text": what or "Your reminder", "minutes": 30}
     number = r"(?:\d+(?:\.\d+)?|[a-z-]+)"
-    m = re.search(rf"\b(?:in|for|timer) ({number} {UNIT}(?: (?:and )?{number} {UNIT})*)\b", t)
+    t = re.sub(rf"\b({number})[- ](minute|min|hour|hr|second|sec)s? timer\b", r"timer for \1 \2s", t)      # "a five minute timer"
+    m = re.search(rf"\b(?:in|for|timer) (?:the |a |my )?({number} {UNIT}(?: (?:and )?{number} {UNIT})*)\b", t)
     if m:
         minutes = 0
         for amount, unit in re.findall(rf"({number}) ({UNIT})", m.group(1).replace(" and ", " ")):
