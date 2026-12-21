@@ -524,3 +524,10 @@ import agenda as _agenda, datetime as _dt
 assert "too far" in _agenda.add("dentist", _dt.date(9999, 12, 31), "5 pm")
 assert "too far" in _agenda.add("dentist", _dt.date(1, 1, 1))
 print("far dates: ok")
+
+# typed on a phone: misspelt volume and brightness still work (also from Telegram)
+for phrase, expect in (("Valume 50%", ("volume", 50)), ("set the brightnes to fifty", ("brightness", 50)),
+                       ("set the britness to 70", ("brightness", 70))):
+    got = tools.quick_reply(phrase, remote=True)
+    assert got and (got[1][0]["do"], got[1][0]["value"]) == expect, (phrase, got)
+print("misspelt settings: ok")

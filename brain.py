@@ -427,8 +427,10 @@ class Brain:
             lines += ["Conversation so far:"] + talk[::-1]
         lines.append(f"\nUser says: {text}")
         if self.remote:
-            lines.append("(Sent from the user's phone. Only questions, to-do, calendar, reminders, notes, weather and the "
-                         "battery work from there. For anything else say you can't do it from Telegram.)")
+            lines.append("(Sent from the user's phone. Only questions, to-do, calendar, reminders, notes, weather, the "
+                         "battery and these laptop controls work from there: volume, mute, screen brightness, mode, "
+                         "keyboard light, lock, screenshot, and play/pause/next/previous song. Do those with their action. "
+                         "For anything else say you can't do it from Telegram.)")
         # Without this the AI hears "Unexpected Turtle" (a username) as someone greeting it.
         if self.history and ASKED.search(OFFERS.sub("", self.history[-1][1])):
             lines.append("(You just asked the user something. If these words can be the answer, use them and finish the job "

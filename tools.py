@@ -408,6 +408,9 @@ def memory_reply(t: str):
 def fix_misheard(text: str) -> str:
     """Speech recognition often writes "Notion" as "motion". Put it back, but only where an app or
     widget is meant, so "the laws of motion" stays as it is."""
+    # typed on a phone (or misheard): the words for the two settings people ask for most
+    text = re.sub(r"\b(?:valume|volum|volyume|vollume|volumn|volumme)\b", "volume", text, flags=re.IGNORECASE)
+    text = re.sub(r"\b(?:brightnes|britness|brightnas|brigtness|brightnees|birghtness|brighness|brightnessss?)\b", "brightness", text, flags=re.IGNORECASE)
     text = re.sub(r"\b(open|launch|start|close|show( me)?|go to)( the| my| a)? motion\b", r"\1\3 notion", text,
                   flags=re.IGNORECASE)
     text = re.sub(r"\bmotion(?= (app|widget|page|shortcuts?)\b)", "notion", text, flags=re.IGNORECASE)
