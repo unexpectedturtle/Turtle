@@ -509,3 +509,7 @@ assert tools.quick_reply("set a timer for two hours")[1][0]["minutes"] == 120
 for words in ("focus", "I want to watch the football", "I need to buy milk", "write down", "joke of the day is hard to find"):
     got = tools.quick_reply(words)
     assert not got or got[1][0]["type"] not in ("focus", "open_app", "note"), (words, got)
+
+for words, do in (("show my tasks", "show"), ("add milk to my tasks", "add"), ("read my tasks", "read")):
+    got = tools.quick_reply(words)
+    assert got and got[1][0]["type"] == "todo" and got[1][0]["do"] == do, (words, got)

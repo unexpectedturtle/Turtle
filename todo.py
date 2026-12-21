@@ -130,7 +130,7 @@ def changed():
 
 
 # ------------------------------------------------------------------ understanding what you said
-LIST = r"(?:(?:my|the|your) )?(?:(?:to[- ]?do|two do|task|shopping)s? )?(?:list|to[- ]?dos?)"
+LIST = r"(?:(?:my|the|your) )?(?:(?:to[- ]?do|two do|task|shopping)s? )?(?:list|to[- ]?dos?|tasks)"
 
 
 def parse(raw: str):
