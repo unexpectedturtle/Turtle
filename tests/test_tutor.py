@@ -88,3 +88,9 @@ for topic, expected in (("cybersecurity", True), ("security", True), ("network s
     quizzer.handle(f"Quiz me on {topic}")
     assert bool(asked) is not expected, (topic, asked)
 print("quiz topics: all good")
+
+# an AI that answers with rubbish gives a polite "couldn't make a quiz", never a crash
+import study
+for junk in (None, 7, "text", [], {"questions": "x"}, {"questions": [None, 3]}):
+    assert "couldn't make a quiz" in study.Quiz("cats", lambda *a, junk=junk, **k: junk).start(), junk
+print("quiz with a rubbish AI reply: ok")

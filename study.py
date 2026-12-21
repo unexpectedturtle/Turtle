@@ -74,7 +74,8 @@ class Quiz:
         if self.preset:
             self.questions = random.sample(list(self.preset), min(QUESTIONS, len(self.preset)))
             return f"Okay, {len(self.questions)} questions about {self.topic}. Say skip if you don't know. " + self.ask()
-        found = self.think(f"Write {QUESTIONS} questions about: {self.topic}", QUIZ_PROMPT).get("questions")
+        reply = self.think(f"Write {QUESTIONS} questions about: {self.topic}", QUIZ_PROMPT)
+        found = reply.get("questions") if isinstance(reply, dict) else None
         for item in found if isinstance(found, list) else []:
             if isinstance(item, dict) and str(item.get("q") or "").strip() and str(item.get("a") or "").strip():
                 self.questions.append((str(item["q"]).strip()[:300], str(item["a"]).strip(" .")[:80]))
