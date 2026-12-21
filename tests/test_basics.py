@@ -63,3 +63,11 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             test()
             print(f"passed: {name}")
+
+# ---- whatever the AI sends back, Turtle copes
+import brain as _brain
+for junk in (None, [], [1, 2], 7, "just text", {"say": None, "actions": None}, {"say": 5, "actions": "x"}, {"say": "hi", "actions": [None, 3, {"type": "sleep"}]}):
+    fixed = _brain.tidy(junk)
+    assert isinstance(fixed["say"], str) and isinstance(fixed["actions"], list) and all(isinstance(a, dict) for a in fixed["actions"]), (junk, fixed)
+assert _brain.tidy({"say": "hi", "actions": [None, {"type": "sleep"}]}) == {"say": "hi", "actions": [{"type": "sleep"}]}
+print("AI reply cleanup: ok")
