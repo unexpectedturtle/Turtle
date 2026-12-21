@@ -463,6 +463,26 @@ def quick_reply(text: str, remote=False, _split=True):
         return "", [{"type": "telegram", "do": "copy_off"}]
     if re.fullmatch(r"(?:please )?(?:stop|turn off|switch off|disconnect)(?: the| my)? telegram(?: bot)?", t):
         return "", [{"type": "telegram", "do": "stop"}]
+    name = r"(?:my )?(?!(?:me|my|us|you|him|her|them|the|a|an|this|that|it|everyone|all)\b)(?P<name>[a-z\u00c0-\u024f]{2,20})"
+    contact = (re.fullmatch(rf"(?:please )?(?:add|link|connect) (?:a |another )?(?:telegram )?contact(?: called| named)? {name}", t)
+               or re.fullmatch(rf"(?:please )?(?:add|link|connect) {name} (?:as a (?:telegram )?contact|to telegram|on telegram)(?: as a contact)?", t))
+    if contact:
+        return "", [{"type": "telegram", "do": "contact_add", "name": contact["name"]}]
+    forget = (re.fullmatch(rf"(?:please )?(?:forget|remove|delete) (?:the )?(?:telegram )?contact {name}", t)
+              or re.fullmatch(rf"(?:please )?(?:forget|remove|delete) {name} (?:from|as) (?:my )?(?:telegram )?contacts?", t))
+    if forget:
+        return "", [{"type": "telegram", "do": "contact_remove", "name": forget["name"]}]
+    if re.fullmatch(r"(?:please )?(?:who (?:are|is) (?:in )?my|list my|show my|what are my) telegram contacts", t):
+        return "", [{"type": "telegram", "do": "contact_list"}]
+    # a message to a contact keeps your own capital letters and punctuation
+    own = re.sub(rf"^(?:hey )?{CALLED}[\s,]+", "", text.strip(), flags=re.I)
+    sep = r"(?:(?:saying|that says|and say|to say|that|:)\s*)"
+    send = (re.fullmatch(rf"(?:please )?send {name} an? (?P<voice>voice )?(?:message|note),? ?{sep}(?P<say>.{{1,500}})", own, re.I | re.S)
+            or re.fullmatch(rf"(?:please )?send an? (?P<voice>voice )?(?:message|note) to {name},? ?{sep}(?P<say>.{{1,500}})", own, re.I | re.S)
+            or re.fullmatch(rf"(?:please )?(?:text|message) {name},? ?{sep}?(?P<voice>)(?P<say>.{{1,500}})", own, re.I | re.S))
+    if send:
+        return "", [{"type": "telegram", "do": "contact_send", "name": send["name"].lower(), "say": send["say"].strip(),
+                     "voice": bool(send["voice"])}]
     call = re.fullmatch(r"(?:please )?(?:call|ring|phone|voice ?message|send (?:me )?a voice (?:message|note) to) (?:my )?(?:phone|me|telegram)"
                         r"(?: on telegram| with telegram)?(?: and (?:say|tell me|tell) (.{1,300}))?", t)
     if call:
@@ -1328,6 +1348,10 @@ def run_actions(actions, reminders: Reminders):
                 replace = True
             elif kind == "clear_reminders":
                 notes.append(reminders.clear())
+            elif kind == "telegram" and str(action.get("do")).startswith("contact_"):
+                hook = UI_HOOKS.get("contact")
+                notes.append(hook(dict(action)) if hook else "The Telegram bot only works with my window open.")
+                replace = True
             elif kind == "telegram" and action.get("do") == "call":
                 hook = UI_HOOKS.get("phone_call")
                 notes.append(hook(str(action.get("say") or "")) if hook else "The Telegram bot only works with my window open.")

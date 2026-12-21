@@ -144,6 +144,8 @@ class Bot:
         self.asking = None                   # the button that is waiting for your words
         self.strangers, self.told_offline = set(), 0.0
         self.code = None                     # (the code, when it was made, tries left)
+        self.contact_code = None             # (code, made, tries left, name): someone you are adding as a contact
+        self.sent_times = []                 # when messages to contacts went out
 
     # -------------------------------------------------------- on and off
     def start(self) -> bool:
@@ -208,6 +210,10 @@ class Bot:
 
     def _loop(self, token, stop):
         offset, wait = 0, 2
+        try:
+            change(username=self.call(token, "getMe").get("username", ""))
+        except Exception as error:
+            log.warning("Telegram name: %s", scrub(error)[:200])
         try:                                                 # the "/" menu next to the writing box
             self.call(token, "setMyCommands", commands=[{"command": n, "description": d} for n, d in COMMANDS])
         except Exception as error:
@@ -244,6 +250,8 @@ class Bot:
         if owner is None:
             return self._link(token, who, chat.get("id"), text) if text else None
         if who != owner:
+            if self._contact(token, who, chat.get("id"), text):
+                return
             if who not in self.strangers and len(self.strangers) < 100:     # once each: the log can't be flooded
                 self.strangers.add(who)
                 write_log(f"ignored a message from someone else (id {who})")
@@ -274,6 +282,98 @@ class Bot:
         elif text != "/start":                               # the Start button is not a guess
             self.code = (code, made, tries - 1) if tries > 1 else None
             write_log(f"wrong link code from id {who}")
+
+    # -------------------------------------------------------- contacts: people you may send messages to (never commands from them)
+    def contacts(self) -> dict:
+        found = settings().get("contacts")
+        return found if isinstance(found, dict) else {}
+
+    def _contact(self, token, who, chat, text) -> bool:
+        """A message from someone who is not you: a contact linking with the code, or stopping; otherwise not handled."""
+        saved = self.contacts()
+        mine = next((n for n, c in saved.items() if isinstance(c, dict) and c.get("id") == who), None)
+        try:
+            if mine:
+                if re.fullmatch(r"/?stop[.!]?", text, re.I):
+                    change(contacts={n: c for n, c in saved.items() if n != mine})
+                    write_log(f"contact {mine} stopped messages")
+                    self.send(token, chat, "Okay. I won't send you any more messages.")
+                else:
+                    self.send(token, chat, "I only pass on messages. Send /stop and I won't send you any more.")
+                return True
+            if not (self.contact_code and text) or time.time() - self.contact_code[1] > CODE_LIFE:
+                return False
+            code, made, tries, name = self.contact_code
+            if secrets.compare_digest(text.removeprefix("/start").strip().encode(), code.encode()):
+                self.contact_code = None
+                change(contacts={**saved, name: {"id": who, "name": name}})
+                write_log(f"linked contact {name}")
+                self.notify("Telegram bot", f"{name.title()} is linked.")
+                self.send(token, chat, "Linked. You will get messages that were sent to you from Turtle. Send /stop at any time to stop them.")
+                return True
+            if text != "/start":
+                self.contact_code = (code, made, tries - 1, name) if tries > 1 else None
+        except Exception as error:
+            log.warning("Telegram contact: %s", scrub(error)[:200])
+        return False
+
+    def add_contact(self, name: str) -> str:
+        if not (self._stop and settings().get("owner")):
+            return "Set up the Telegram bot first."
+        name = name.strip().lower()
+        if name in self.contacts():
+            return f"{name.title()} is already linked."
+        if len(self.contacts()) >= 5:
+            return "That is enough contacts. Say \"forget Telegram contact\" and a name to remove one."
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        self.contact_code = (code, time.time(), CODE_TRIES, name)
+        where = f"@{settings()['username']}" if settings().get("username") else "your Turtle bot"
+        words = f"Ask {name.title()} to open {where} in Telegram and send this code: {code}. It works for ten minutes."
+        self.notify("Telegram bot", words)
+        return words
+
+    def forget_contact(self, name: str) -> str:
+        saved, name = self.contacts(), name.strip().lower()
+        if name not in saved:
+            return f"I don't have {name.title()} as a Telegram contact."
+        change(contacts={n: c for n, c in saved.items() if n != name})
+        return f"Okay. {name.title()} is removed."
+
+    def list_contacts(self) -> str:
+        names = [n.title() for n in self.contacts()]
+        return "Your Telegram contacts: " + ", ".join(names) + "." if names else "You have no Telegram contacts yet."
+
+    def send_to(self, name: str, words: str, voice=None) -> str:
+        """Send a message (or, with voice=render, a voice message) to a contact you linked."""
+        name, token, saved = name.strip().lower(), load_token(), settings()
+        if not (self._stop and token and saved.get("owner")):
+            return "The Telegram bot is not on, so I can't send that."
+        contact = self.contacts().get(name)
+        if not isinstance(contact, dict) or not isinstance(contact.get("id"), int):
+            return f"I don't have {name.title()} as a Telegram contact. Say \"add a Telegram contact called {name}\"."
+        words = words.strip()[:500]
+        if not words:
+            return "What should I say?"
+        now = time.time()
+        self.sent_times = [t for t in self.sent_times if now - t < 3600]
+        if len(self.sent_times) >= 20:
+            return "That is a lot of messages. Try again later."
+        self.sent_times.append(now)
+
+        def go():
+            try:
+                if voice:
+                    import voice_note
+                    samples, rate = voice(words)
+                    self.send_voice(token, contact["id"], voice_note.to_ogg(samples, rate))
+                else:
+                    self.call(token, "sendMessage", chat_id=contact["id"], text=f"Message from Turtle: {words}")
+                write_log(f"turtle: sent to {name}: {'(voice) ' if voice else ''}{words}")
+            except Exception as error:
+                log.warning("Telegram contact message: %s", scrub(error)[:200])
+                self.notify("Telegram bot", f"I couldn't send that to {name.title()}.")
+        threading.Thread(target=go, daemon=True).start()
+        return f"Okay. Sending {name.title()} a {'voice message' if voice else 'message'}: {words}"
 
     def answer(self, text: str) -> str:
         if re.fullmatch(r"(?:please )?(?:stop|turn off|switch off)(?: the)? telegram(?: bot)?[.!]?", text, re.I):

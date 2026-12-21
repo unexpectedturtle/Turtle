@@ -60,7 +60,7 @@ screen. But these do, as text:
 - **To DuckDuckGo** also for *"cybersecurity news"*: only the word "cybersecurity" (or "technology").
 - **To the NVD** (the US government's list of software weaknesses): only a program's name and version, during a security check.
 - **To the website you check**: an ordinary page request, with a note that says it is Turtle's security check.
-- **To Telegram**, only if you set up the bot: what you write to it and what it answers. Telegram can read bot chats.
+- **To Telegram**, only if you set up the bot: what you write to it and what it answers. Telegram can read bot chats. Also the messages you tell Turtle to send to a contact you linked (one person who wrote the bot a code), and your voice messages.
 
 Simple requests answered instantly (the time, reminders, your lists) go nowhere by themselves.
 

@@ -668,6 +668,19 @@ def run_gui():
         bridge.telegram.emit()
         return "Here's the Telegram setup."
     tools.UI_HOOKS["telegram"] = telegram
+    def contact(action):
+        who = the_bot()
+        if not who:
+            return "The Telegram bot is not ready."
+        do, name = action.get("do"), str(action.get("name") or "")
+        if do == "contact_add":
+            return who.add_contact(name)
+        if do == "contact_remove":
+            return who.forget_contact(name)
+        if do == "contact_send":
+            return who.send_to(name, str(action.get("say") or ""), assistant.voice.render if action.get("voice") and assistant.voice else None)
+        return who.list_contacts()
+    tools.UI_HOOKS["contact"] = contact
     tools.UI_HOOKS["phone_call"] = lambda words: (the_bot().voice_call(words, assistant.voice.render)
                                                   if the_bot() and assistant.voice else "The Telegram bot is not ready.")
     tools.UI_HOOKS["phone"] = lambda words, optional=False: bot and bot[0].tell(words, optional)

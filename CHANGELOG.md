@@ -8,6 +8,7 @@ next number and the date.
 ## Unreleased (will be 0.5.0)
 
 **Added**
+- Telegram contacts: say "add a Telegram contact called Anna"; Turtle gives a code, she sends it to the bot, and you can then say "send Anna a message saying I'm late" (or "a voice message"). She can only receive: nothing she writes is ever carried out, and /stop ends it. Up to 5 contacts, 20 messages an hour.
 - "Call my phone" (also "call my phone and say dinner is ready"): Turtle sends its own voice to your phone as a Telegram voice message. Telegram bots cannot ring a phone, so this is the closest free way.
 - Telegram: change laptop settings from the phone: volume, screen brightness, mode, keyboard light, mute, lock, screenshot, music (`/volume 30`, `/mode turbo`, `/keys red`, ...). Opening apps, typing and files stay blocked.
 - Telegram: buttons and "/" commands (today, todo, add, done, remind, note, focus, status, battery, help, off); reminders set from the phone are also sent to the phone
