@@ -463,6 +463,10 @@ def quick_reply(text: str, remote=False, _split=True):
         return "", [{"type": "telegram", "do": "copy_off"}]
     if re.fullmatch(r"(?:please )?(?:stop|turn off|switch off|disconnect)(?: the| my)? telegram(?: bot)?", t):
         return "", [{"type": "telegram", "do": "stop"}]
+    call = re.fullmatch(r"(?:please )?(?:call|ring|phone|voice ?message|send (?:me )?a voice (?:message|note) to) (?:my )?(?:phone|me|telegram)"
+                        r"(?: on telegram| with telegram)?(?: and (?:say|tell me|tell) (.{1,300}))?", t)
+    if call:
+        return "", [{"type": "telegram", "do": "call", "say": call.group(1) or ""}]
     job = webcheck.parse(t) or pcsec.parse(t)
     if job:
         return "", [job]
@@ -1324,6 +1328,10 @@ def run_actions(actions, reminders: Reminders):
                 replace = True
             elif kind == "clear_reminders":
                 notes.append(reminders.clear())
+            elif kind == "telegram" and action.get("do") == "call":
+                hook = UI_HOOKS.get("phone_call")
+                notes.append(hook(str(action.get("say") or "")) if hook else "The Telegram bot only works with my window open.")
+                replace = True
             elif kind == "telegram":
                 hook = UI_HOOKS.get("telegram")
                 notes.append(hook(str(action.get("do"))) if hook else "The Telegram bot only works with my window open.")

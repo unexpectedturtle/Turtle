@@ -668,6 +668,8 @@ def run_gui():
         bridge.telegram.emit()
         return "Here's the Telegram setup."
     tools.UI_HOOKS["telegram"] = telegram
+    tools.UI_HOOKS["phone_call"] = lambda words: (the_bot().voice_call(words, assistant.voice.render)
+                                                  if the_bot() and assistant.voice else "The Telegram bot is not ready.")
     tools.UI_HOOKS["phone"] = lambda words, optional=False: bot and bot[0].tell(words, optional)
 
     def start_telegram():

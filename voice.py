@@ -110,6 +110,15 @@ class Voice:
         self.closed = True
         self._stop.set()
 
+    def render(self, text):
+        """The sound of `text` without playing it: (16-bit samples, sample rate). For voice messages."""
+        text = clean_for_speech(text)
+        if not text:
+            raise ValueError("nothing to say")
+        pieces = [chunk.audio_int16_array for chunk in self.piper.synthesize(text, self.settings)]
+        gap = np.zeros(int(self.sample_rate * 0.12), np.int16)
+        return np.concatenate([np.concatenate([soften(p, self.sample_rate), gap]) for p in pieces]), self.sample_rate
+
     def speak(self, text, on_level=None):
         """Say `text` out loud. Blocks until finished (or stopped)."""
         text = clean_for_speech(text)

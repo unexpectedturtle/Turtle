@@ -127,6 +127,7 @@ It can't open anything, type, read your screen or files, or run security checks.
 The buttons under the chat do the common things: to-do list, reminders, calendar, briefing, laptop status, battery,
 "Add a task" and "Remind me". Type `/` for commands: /today, /todo, /add, /done, /focus, /disk, /news, /remind, /reminders, /calendar, /note,
 /notes, /status, /battery, /help, /off. A reminder set from the phone is also sent to the phone when it comes due; say *"send my reminders to Telegram too"* at the laptop to get every reminder and timer there.
+Say *"call my phone"* at the laptop and Turtle sends its own voice to your phone as a voice message (Telegram bots cannot make real calls); *"call my phone and say dinner is ready"* makes it say that.
 Every message is written in `data/telegram_log.txt`. *"Stop the Telegram bot"* switches it off (also from the phone);
 only the laptop can switch it on. The laptop must be on, awake and online. Telegram can read bot chats, because
 they aren't end-to-end encrypted, so Turtle's saved facts about you and old talks are not sent with phone questions.
@@ -294,6 +295,7 @@ webcheck.py, pcsec.py, report_window.py   the security checks and their report w
 lab.py, tutor.py                       the practice lab (a weak website on this laptop) and the security lessons and quiz
 news.py, disk.py                       three headlines; free space and what fills the disk
 telegram_bot.py, telegram_setup.py        the Telegram bot and its setup window
+voice_note.py                             turns Turtle's speech into a Telegram voice message
 memory.py, diary.py          facts about you, and the long-term memory of your conversations
 routines.py, briefing.py     "work mode", the morning briefing
 settings.py, settings_ui.py             the Settings window

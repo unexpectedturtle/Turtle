@@ -8,6 +8,7 @@ next number and the date.
 ## Unreleased (will be 0.5.0)
 
 **Added**
+- "Call my phone" (also "call my phone and say dinner is ready"): Turtle sends its own voice to your phone as a Telegram voice message. Telegram bots cannot ring a phone, so this is the closest free way.
 - Telegram: change laptop settings from the phone: volume, screen brightness, mode, keyboard light, mute, lock, screenshot, music (`/volume 30`, `/mode turbo`, `/keys red`, ...). Opening apps, typing and files stay blocked.
 - Telegram: buttons and "/" commands (today, todo, add, done, remind, note, focus, status, battery, help, off); reminders set from the phone are also sent to the phone
 - "Send my reminders to Telegram too": every reminder, timer and Pomodoro break also arrives on your phone, and so does one warning when the battery is at 20 percent (and "stop sending my reminders to Telegram")

@@ -181,6 +181,31 @@ class Bot:
         for start in range(0, len(words), 4000):             # Telegram takes at most 4096 letters at once
             self.call(token, "sendMessage", chat_id=chat, text=words[start:start + 4000], reply_markup=KEYBOARD)
 
+    def send_voice(self, token, chat, ogg: bytes):
+        answer = requests.post(f"{API}/bot{token}/sendVoice", data={"chat_id": chat},
+                               files={"voice": ("turtle.ogg", ogg, "audio/ogg")}, timeout=60)
+        data = answer.json()
+        if not data.get("ok"):
+            raise RuntimeError(f"{data.get('error_code', answer.status_code)} {data.get('description', '')}")
+
+    def voice_call(self, words: str, render) -> str:
+        """"Call my phone": Turtle's own voice, as a voice message on your phone. render(text) -> (samples, rate)."""
+        token, saved = load_token(), settings()
+        if not (self._stop and token and saved.get("owner")):
+            return "The Telegram bot is not on, so I can't reach your phone."
+        words = words.strip() or "Hello! It's Turtle. You asked me to call your phone."
+
+        def go():
+            try:
+                import voice_note
+                samples, rate = render(words)
+                self.send_voice(token, saved["owner"], voice_note.to_ogg(samples, rate))
+                write_log("turtle: (voice message)")
+            except Exception as error:
+                log.warning("Telegram voice message: %s", scrub(error)[:200])
+        threading.Thread(target=go, daemon=True).start()
+        return "Okay, I'm sending a voice message to your phone."
+
     def _loop(self, token, stop):
         offset, wait = 0, 2
         try:                                                 # the "/" menu next to the writing box
