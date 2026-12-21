@@ -71,3 +71,21 @@ for junk in (None, [], [1, 2], 7, "just text", {"say": None, "actions": None}, {
     assert isinstance(fixed["say"], str) and isinstance(fixed["actions"], list) and all(isinstance(a, dict) for a in fixed["actions"]), (junk, fixed)
 assert _brain.tidy({"say": "hi", "actions": [None, {"type": "sleep"}]}) == {"say": "hi", "actions": [{"type": "sleep"}]}
 print("AI reply cleanup: ok")
+
+# ---- a file being replaced while it is read is not "damaged" (this once wiped the Telegram link in tests)
+import json as _json, pathlib as _pl, tempfile as _tmp, threading as _th, store as _store
+_dir = _pl.Path(_tmp.mkdtemp(prefix="turtle-race-"))
+_file = _dir / "x.json"
+_store.write_json(_file, {"owner": 1})
+_stop = []
+def _writer():
+    while not _stop:
+        _store.write_json(_file, {"owner": 1})
+_t = _th.Thread(target=_writer); _t.start()
+try:
+    for _ in range(1500):
+        assert _store.read_json(_file, dict) == {"owner": 1}
+finally:
+    _stop.append(1); _t.join()
+assert not list(_dir.glob("*.bad")), list(_dir.glob("*.bad"))
+print("read while replaced: ok")

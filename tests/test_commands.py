@@ -513,3 +513,9 @@ for words in ("focus", "I want to watch the football", "I need to buy milk", "wr
 for words, do in (("show my tasks", "show"), ("add milk to my tasks", "add"), ("read my tasks", "read")):
     got = tools.quick_reply(words)
     assert got and got[1][0]["type"] == "todo" and got[1][0]["do"] == do, (words, got)
+
+# said twice (as heard in real life) is done once; "lay the music" is "play the music"
+twice = tools.quick_reply("Open the music. Hey Turtle, open the music.")
+assert twice == tools.quick_reply("Open the music"), twice
+assert tools.quick_reply("Lay the music")[1][0]["type"] == "play_music", tools.quick_reply("Lay the music")
+assert tools.quick_reply("Hello there. Nice day.") is None

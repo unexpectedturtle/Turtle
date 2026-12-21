@@ -425,6 +425,9 @@ def quick_reply(text: str, remote=False, _split=True):
     Returns (spoken_reply, actions) or None if the brain should handle it.
     """
     parts = [p.strip() for p in re.split(r"(?<=[a-z0-9])[.!?]+\s+(?=[A-Z])", text.strip())] if _split else []
+    plain = [re.sub(rf"^(?:hey )?{CALLED}[\s,]+", "", re.sub(r"[^\w\s]", "", s.lower())).strip() for s in parts]
+    if len(parts) >= 2 and len(set(plain)) == 1:            # "Open Spotify. Hey Turtle, open Spotify.": said twice, done once
+        return quick_reply(parts[-1], remote, _split=False)
     if 2 <= len(parts) <= 3:                      # "Cancel the focus mode. Put the timer for five minutes."
         found = [quick_reply(p, remote, _split=False) for p in parts]
         if all(found) and not any(len(f[1]) > 1 for f in found) and all(f[1] for f in found):
@@ -439,6 +442,7 @@ def quick_reply(text: str, remote=False, _split=True):
     t = re.sub(r"[,!?]|\.(?!\w)", "", text.lower()).strip()   # keep dots inside "github.com"
     t = re.sub(rf"^(hey )?{CALLED} ", "", t)
     t = fix_misheard(t)
+    t = re.sub(r"^lay (the |some |my )?music$", r"play \1music", t)                  # "play" heard as "lay"
     t = re.sub(r"(?<=\w) for me$", "", t)                                       # "open notion for me"
     t = re.sub(r"^(?:i(?:'d| would)? (?:want|like|need) (?:you )?to|i wanna|let's) (?=(?:open|close|launch|start|play|set|turn|show|check|lock|mute|pause|cancel|take|add|search|go)\b)", "", t)
     extra = parse_extras(text)

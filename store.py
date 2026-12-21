@@ -20,7 +20,15 @@ def read_json(path, kind):
     try:
         if not path.exists():
             return kind()
-        data = json.loads(path.read_text("utf-8"))
+        for attempt in range(8):
+            try:
+                text = path.read_text("utf-8")
+                break
+            except PermissionError:              # Windows: the file is being replaced this very moment. That is not damage: wait.
+                if attempt == 7:
+                    raise
+                time.sleep(0.02 * (attempt + 1))
+        data = json.loads(text)
         if isinstance(data, kind):
             return data
     except (OSError, ValueError, RecursionError):
