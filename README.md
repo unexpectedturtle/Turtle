@@ -99,6 +99,9 @@ alone doesn't prove a weakness.
 - *"check the Wi-Fi networks near me"*: names, signal and protection (Windows may ask you to turn Location on)
 - *"what devices are on my network?"*: asks first, and only on a network Windows marks as private
 
+**Security tutor**: *"teach me about phishing"*, *"what is SQL injection?"*, *"what security topics can you teach me?"*: 15 short
+lessons that are written in `tutor.py`, so they work offline and are the same every time.
+
 **Practice lab** (learn how attacks work, safely): *"start the practice lab"* opens a deliberately weak website that runs
 only on this laptop (`127.0.0.1`, and it refuses any other address). Five tasks: a secret header, a file nobody meant to
 show, script injection, SQL injection and a default password. Say *"give me a hint"*, *"the flag is ..."*, *"explain the fix"*

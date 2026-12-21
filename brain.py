@@ -100,7 +100,7 @@ PLAIN_PROMPT = ("You are a friendly voice assistant. Your answer is read aloud: 
 def from_phone(action) -> bool:
     """The only jobs a message from your phone may do. Everything not listed here is refused."""
     kind, do = action.get("type"), action.get("do")
-    return (kind in ("answer", "set_reminder", "briefing", "weather", "web_search", "fun", "repeat", "sleep", "focus_week", "disk", "news")
+    return (kind in ("answer", "set_reminder", "briefing", "weather", "web_search", "fun", "repeat", "sleep", "focus_week", "disk", "news", "tutor")
             and not action.get("routine")
             or kind == "reminders" and do in ("list", "left")
             or kind == "todo" and do in ("add", "read", "done")

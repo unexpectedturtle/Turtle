@@ -449,7 +449,8 @@ def quick_reply(text: str, remote=False, _split=True):
     if job:
         return "", [job]
     # "explain this error", "quiz me on...", "read this", "find my CV"
-    job = screen.parse(t) or study.parse(t) or clip.parse(t) or files.parse(t)
+    import tutor
+    job = screen.parse(t) or study.parse(t) or clip.parse(t) or files.parse(t) or tutor.parse(t)
     if job:
         return "", [job]
     daily = parse_daily(t)
@@ -1139,6 +1140,10 @@ def run_actions(actions, reminders: Reminders):
             elif kind == "briefing":
                 import briefing
                 notes.append(briefing.text(reminders))
+                replace = True
+            elif kind == "tutor":
+                import tutor
+                notes.append(tutor.lesson(str(action.get("topic") or "")))
                 replace = True
             elif kind == "lab":
                 import lab
