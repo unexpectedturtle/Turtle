@@ -119,6 +119,10 @@ Every message is written in `data/telegram_log.txt`. *"Stop the Telegram bot"* s
 only the laptop can switch it on. The laptop must be on, awake and online. Telegram can read bot chats, because
 they aren't end-to-end encrypted, so Turtle's saved facts about you and old talks are not sent with phone questions.
 
+Keep it safe: turn on **two-step verification** in Telegram (someone who takes over your Telegram account can read your
+to-do list and calendar), keep the token secret (if it leaks, send `/revoke` to BotFather and set Turtle up again), and send
+`/setjoingroups` to BotFather and choose *Disable*, so nobody can add your bot to a group.
+
 ## Requirements
 
 | | |
