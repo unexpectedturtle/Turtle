@@ -53,3 +53,13 @@ laptop._asus = lambda *args, **kwargs: 0
 media.subprocess = types.SimpleNamespace(          # Chrome is never started; "tasklist" still works
     Popen=lambda command, *args, **kwargs: opened.append(("browser", command[-1])),
     CREATE_NO_WINDOW=0, run=lambda *args, **kwargs: types.SimpleNamespace(stdout=""))
+
+# A fixed Start menu, so tests give the same answers on any computer (and on GitHub's empty one).
+import apps  # noqa: E402
+import time as _time  # noqa: E402
+
+apps._cache.update(time=_time.time() + 10 ** 9, apps={
+    name: f"Fake.App{number}!App" for number, name in enumerate((
+        "notion", "discord", "spotify", "calculator", "visual studio code", "notepad", "command prompt", "windows powershell",
+        "terminal", "registry editor", "control panel", "google chrome", "microsoft edge", "word", "excel", "powerpoint",
+        "settings", "file explorer", "steam", "whatsapp", "telegram desktop", "task scheduler", "services"))})

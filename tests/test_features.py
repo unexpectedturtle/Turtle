@@ -431,6 +431,10 @@ print("all shell checks passed")
 import natural_voice  # noqa: E402
 import settings  # noqa: E402
 
+if not voice.installed_voices():
+    print("skipped the voice checks: the voice models are not downloaded on this computer")
+    raise SystemExit(0)
+
 assert config.PIPER_VOICE == "en_GB-butler-kokoro" and voice.installed_voices()[0] == "en_GB-butler-kokoro"
 long = "Well, here is what I found about your question, because there is quite a lot to tell you, and it keeps going."
 assert natural_voice.sentences(long)[0].endswith(",") and " ".join(natural_voice.sentences(long)) == long

@@ -19,6 +19,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import isolate  # noqa: F401,E402  (must come before any Turtle module)
+import config as _config
+if not (_config.PIPER_DIR / "en_US-ryan-high.onnx.json").exists():
+    print("skipped: the voice models are not downloaded on this computer")
+    raise SystemExit(0)
 import compat  # noqa: F401,E402
 import config  # noqa: E402
 config.ONLY_MY_VOICE = False   # the test uses a synthetic voice, not yours

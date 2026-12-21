@@ -301,10 +301,11 @@ assert action("talk slower")["change"] == "slower" and action("use ryan's voice"
 config.SPEAKING_RATE = 1.0
 tools.run_actions([action("talk slower")], reminders)
 assert config.SPEAKING_RATE == 1.15 and settings.load()["SPEAKING_RATE"] == 1.15
-tools.run_actions([action("change your voice to ryan")], reminders)
-assert config.PIPER_VOICE == "en_US-ryan-high"
-assert "don't have that voice" in tools.run_actions([action("use batman voice")], reminders)[0][0]
-for expression in (0.5, 0.9):
+if voice.installed_voices():                      # the voice models are not downloaded on a fresh computer (GitHub)
+    tools.run_actions([action("change your voice to ryan")], reminders)
+    assert config.PIPER_VOICE == "en_US-ryan-high"
+    assert "don't have that voice" in tools.run_actions([action("use batman voice")], reminders)[0][0]
+for expression in (0.5, 0.9) if voice.installed_voices() else ():
     config.VOICE_EXPRESSION = expression
     speaker_voice = voice.Voice("en_GB-alan-medium", 1.0)
     assert sum(len(c.audio_int16_array) for c in speaker_voice.piper.synthesize("Hello.", speaker_voice.settings)) > 5000
@@ -428,24 +429,25 @@ assert "Keep me" in extras.notes()
 assert voice.clean_for_speech("on 2026-12-18") == "on 2026-12-18" and voice.clean_for_speech("3-5") == "3 to 5"
 
 
-# Stopping a long answer must not leave a thread waiting forever.
-import threading  # noqa: E402
+if "speaker_voice" in globals():                  # needs a downloaded voice (not on GitHub's fresh computer)
+    # Stopping a long answer must not leave a thread waiting forever.
+    import threading  # noqa: E402
 
 
-class Speakers:
-    def __init__(self, **_): pass
-    def __enter__(self): return self
-    def __exit__(self, *_): pass
-    def write(self, block): speaker_voice.stop()
+    class Speakers:
+        def __init__(self, **_): pass
+        def __enter__(self): return self
+        def __exit__(self, *_): pass
+        def write(self, block): speaker_voice.stop()
 
 
-voice.sd.OutputStream = Speakers
-before = threading.active_count()
-speaker_voice.speak("One sentence here. " * 25)
-deadline = time.time() + 10
-while threading.active_count() > before and time.time() < deadline:
-    time.sleep(0.05)
-assert threading.active_count() <= before, "a speaking thread is stuck"
+    voice.sd.OutputStream = Speakers
+    before = threading.active_count()
+    speaker_voice.speak("One sentence here. " * 25)
+    deadline = time.time() + 10
+    while threading.active_count() > before and time.time() < deadline:
+        time.sleep(0.05)
+    assert threading.active_count() <= before, "a speaking thread is stuck"
 assert action("open cpu") == {"type": "dashboard", "show": True}
 assert "Turtle" in tools.quick_reply("who are you")[0] and tools.quick_reply("how are you")[0]
 assert action("Bye, have a fun day")["type"] == "sleep" and action("good night")["type"] == "sleep"

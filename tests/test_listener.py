@@ -16,6 +16,10 @@ from scipy.signal import resample_poly
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import config  # noqa: E402
+
+if not (config.PIPER_DIR / "en_US-ryan-high.onnx.json").exists():
+    print("skipped: the voice models are not downloaded on this computer")
+    raise SystemExit(0)
 from listener import Transcriber, record_utterance  # noqa: E402
 
 
