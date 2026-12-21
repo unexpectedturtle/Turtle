@@ -6,6 +6,7 @@ huge folder gives "more than" instead of making you wait.
 """
 
 import os
+import re
 import shutil
 import time
 from pathlib import Path
@@ -51,7 +52,8 @@ def report(home: Path = None, budget: float = BUDGET) -> str:
     home = Path(home or Path.home())
     try:
         usage = shutil.disk_usage(home.anchor or str(home))
-        words = [f"{home.anchor or home} has {gigabytes(usage.free)} free of {gigabytes(usage.total)}."]
+        drive = f"Drive {home.anchor[0].upper()}" if re.match(r"[A-Za-z]:", home.anchor or "") else "This disk"       # "C:\\" is not nice to hear
+        words = [f"{drive} has {gigabytes(usage.free)} free of {gigabytes(usage.total)}."]
     except OSError:
         words = ["I couldn't read the free space."]
     deadline = time.monotonic() + budget
