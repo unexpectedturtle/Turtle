@@ -446,6 +446,11 @@ def quick_reply(text: str, remote=False, _split=True):
     import webcheck
     if re.fullmatch(r"(?:please )?(?:set ?up|start|turn on|connect|open)(?: the| my)? telegram(?: bot)?", t):
         return "", [{"type": "telegram", "do": "setup" if re.search(r"\bset ?up\b", t) else "start"}]
+    what = r"(?:(?:all )?(?:my )?(?:reminders|timers|alarms)(?: and (?:reminders|timers|alarms))?)"
+    if re.fullmatch(rf"(?:please )?(?:also |always )?(?:send|forward|copy|message|tell) {what} to (?:my )?(?:telegram|phone)(?: too| as well)?", t):
+        return "", [{"type": "telegram", "do": "copy_on"}]
+    if re.fullmatch(rf"(?:please )?(?:stop|don't|do not) (?:sending|forwarding|copying|send|forward|copy) {what} to (?:my )?(?:telegram|phone)(?: any ?more)?", t):
+        return "", [{"type": "telegram", "do": "copy_off"}]
     if re.fullmatch(r"(?:please )?(?:stop|turn off|switch off|disconnect)(?: the| my)? telegram(?: bot)?", t):
         return "", [{"type": "telegram", "do": "stop"}]
     job = webcheck.parse(t) or pcsec.parse(t)

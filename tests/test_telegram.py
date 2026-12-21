@@ -207,6 +207,20 @@ try:
     bot.tell("Reminder: tea")
     time.sleep(0.3)
     assert (1, "Reminder: tea") in sent
+    bot.tell("Reminder: laptop only", optional=True)                         # a laptop reminder: not sent unless you asked
+    time.sleep(0.3)
+    assert (1, "Reminder: laptop only") not in sent
+    telegram_bot.change(copy_all=True)
+    bot.tell("Reminder: everything", optional=True)
+    time.sleep(0.3)
+    assert (1, "Reminder: everything") in sent
+    telegram_bot.change(copy_all=False)
+    for words, do in (("send my reminders to telegram", "copy_on"), ("also send my timers to my phone", "copy_on"),
+                      ("send all reminders and alarms to Telegram too", "copy_on"), ("stop sending my reminders to telegram", "copy_off"),
+                      ("don't send timers to my phone anymore", "copy_off")):
+        got = tools.quick_reply(words)
+        assert got and got[1] == [{"type": "telegram", "do": do}], (words, got)
+    assert not brain.from_phone({"type": "telegram", "do": "copy_on"}) and not brain.allowed({"type": "telegram", "do": "copy_on"})
     updates.append({"update_id": 7, "message": {"from": {"id": 1}, "chat": {"id": 1, "type": "private"},
                                                 "text": "stop the telegram bot", "date": time.time()}})
     for _ in range(100):

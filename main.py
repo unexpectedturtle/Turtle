@@ -509,8 +509,8 @@ class Assistant(threading.Thread):
     def ring(self, reminder):
         """A reminder's time has come: say it, or run the routine it times."""
         import tools
-        if reminder.get("phone") and "phone" in tools.UI_HOOKS:       # set from Telegram: send it there too
-            tools.UI_HOOKS["phone"](f"Reminder: {reminder['text']}")
+        if "phone" in tools.UI_HOOKS:                  # set from Telegram: send it there too; others only if you asked for all
+            tools.UI_HOOKS["phone"](f"Reminder: {reminder['text']}", not reminder.get("phone"))
         if not reminder.get("routine"):
             return self.announce_reminder(reminder["text"])
         log.info("Timed routine: %s", reminder["routine"])
@@ -652,6 +652,13 @@ def run_gui():
     bridge.telegram.connect(telegram_window.open)
 
     def telegram(do):
+        if do in ("copy_on", "copy_off"):
+            if not telegram_bot.settings().get("owner"):
+                bridge.telegram.emit()
+                return "Set up the Telegram bot first."
+            telegram_bot.change(copy_all=do == "copy_on")
+            return ("Okay. From now on every reminder and timer is also sent to your phone." if do == "copy_on"
+                    else "Okay. Only reminders you set from your phone are sent to your phone.")
         if do == "stop":
             if the_bot():
                 the_bot().stop(for_good=True)
@@ -661,7 +668,7 @@ def run_gui():
         bridge.telegram.emit()
         return "Here's the Telegram setup."
     tools.UI_HOOKS["telegram"] = telegram
-    tools.UI_HOOKS["phone"] = lambda words: bot and bot[0].tell(words)
+    tools.UI_HOOKS["phone"] = lambda words, optional=False: bot and bot[0].tell(words, optional)
 
     def start_telegram():
         """Carry on after a restart, once the rest of Turtle is ready."""

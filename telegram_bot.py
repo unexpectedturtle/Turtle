@@ -289,10 +289,11 @@ class Bot:
                     item["phone"] = True
                 self.reminders._save()
 
-    def tell(self, words: str):
-        """Send you a message (a reminder that came due). Never holds up the caller."""
+    def tell(self, words: str, optional=False):
+        """Send you a message (a reminder that came due). Never holds up the caller.
+        optional: only if you said "send my reminders to Telegram too"."""
         token, saved = load_token(), settings()
-        if not (self._stop and token and saved.get("owner")):
+        if not (self._stop and token and saved.get("owner")) or (optional and not saved.get("copy_all")):
             return
 
         def go():
