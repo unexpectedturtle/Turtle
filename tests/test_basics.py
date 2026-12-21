@@ -48,6 +48,16 @@ def test_text_helpers():
     assert clean_for_speech("**Bold** and https://example.com 🎉 done") == "Bold and done"
 
 
+def test_version_matches_changelog():
+    import config, re
+    said = tools.quick_reply("what version are you")
+    assert said and config.VERSION in said[0]
+    for words in ("version", "which version are you", "what version is this"):
+        assert tools.quick_reply(words), words
+    head = re.search(r"^## (?:Unreleased \(will be )?(\d+\.\d+\.\d+)", (config.PROJECT_DIR / "CHANGELOG.md").read_text(encoding="utf-8"), re.M)
+    assert head and head.group(1) == config.VERSION, (head and head.group(1), config.VERSION)
+
+
 if __name__ == "__main__":
     for name, test in list(globals().items()):
         if name.startswith("test_"):

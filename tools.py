@@ -471,6 +471,9 @@ def quick_reply(text: str, remote=False):
     if re.fullmatch(r"(?:(?:can|could) you )?(?:please )?(?:tell me )?(?:(what('s| is) )?(the )?time( is it)?|what time (is it|it is))"
                     r"( now)?(?: please)?", t):
         return f"It's {dt.datetime.now().strftime('%I:%M %p').lstrip('0')}.", []
+    if re.fullmatch(r"(?:what|which) (?:version|release) (?:are you|is (?:this|turtle)|of turtle (?:is this|am i using))"
+                    r"(?: (?:am i|i am) (?:using|running))?|(?:turtle )?version|what'?s your version", t):
+        return f"I'm Turtle, version {config.VERSION}.", []
     if re.fullmatch(r"(what('s| is) )?(today'?s |the )?date( today)?|what day is (it|today)( today)?", t):
         return f"Today is {now_text().rsplit(',', 1)[0]}.", []
     m = re.fullmatch(r"(?:please )?(?:open|launch|start) (?:the |my )?(.+?)(?: app)?(?: please)?", t)
@@ -836,6 +839,10 @@ def parse_daily(t: str):
     m = re.fullmatch(r"(?:my city is|set my city to) ([^\W\d_](?:[^\W\d_]|[ .'-]){1,50})", t)
     if m and m.group(1).split()[0] not in NOT_CITIES:
         return {"type": "city", "name": m.group(1).strip().title()}
+    if re.fullmatch(r"(?:what(?:'s| is) )?(?:filling|using|taking(?: up)?|eating)(?: up)? (?:my )?(?:disk|storage|hard drive|drive)(?: space)?"
+                    r"|how much (?:disk |storage |free )?space (?:do i have|is left|have i (?:got|left))(?: left)?"
+                    r"|(?:disk|storage) space|(?:check|show) (?:my )?(?:disk|storage)(?: space)?", t):
+        return {"type": "disk"}
     if re.fullmatch(r"how (?:long|much|many minutes) (?:did|have) i (?:focus|focused|study|studied|work|worked)"
                     r"(?: for)?(?: this week| today| lately)?|(?:my )?focus time(?: this week)?", t):
         return {"type": "focus_week"}
@@ -1094,6 +1101,10 @@ def run_actions(actions, reminders: Reminders):
             elif kind == "briefing":
                 import briefing
                 notes.append(briefing.text(reminders))
+                replace = True
+            elif kind == "disk":
+                import disk
+                notes.append(disk.report())
                 replace = True
             elif kind == "focus_week":
                 notes.append(focus_summary())

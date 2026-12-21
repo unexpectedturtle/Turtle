@@ -1,27 +1,27 @@
-# Packages Turtle needs (all free). Install them with:
+# Packages Turtle needs (all free), at the exact versions it was tested with. Install them with:
 #   pip install -r requirements.txt
 
 # --- Microphone & speakers ---
-sounddevice            # records from the mic and plays audio
-numpy                  # fast number crunching for audio
-scipy                  # audio resampling and effects (wake word training)
+sounddevice==0.5.6          # records from the mic and plays audio
+numpy==2.5.5                # fast number crunching for audio
+scipy==1.18.1               # audio resampling and effects (wake word training)
 
 # --- Wake word ("Hey Turtle") ---
-openwakeword           # offline wake word engine
-onnx                   # saves our custom-trained "Hey Turtle" model
-keyboard               # global hotkey Ctrl+Alt+T to wake Turtle by hand
+openwakeword==0.6.0         # offline wake word engine
+onnx==1.23.2                # saves our custom-trained "Hey Turtle" model
+keyboard==0.13.5            # global hotkey Ctrl+Alt+T to wake Turtle by hand
 
 # --- Listening (speech-to-text) ---
-webrtcvad-wheels       # voice activity detection: "has the person stopped talking?"
-faster-whisper         # local Whisper speech-to-text
+webrtcvad-wheels==2.0.14.post1  # voice activity detection: "has the person stopped talking?"
+faster-whisper==1.2.1       # local Whisper speech-to-text
 
 # --- Brain & tools ---
-requests               # talks to Ollama, the offline brain
-ddgs                   # DuckDuckGo web search (no key needed)
+requests==2.34.2            # talks to Ollama, the offline brain
+ddgs==9.16.1                # DuckDuckGo web search (no key needed)
 
 # --- Voice (text-to-speech) ---
-kokoro-onnx            # the natural offline voices
-piper-tts              # more offline voices, and it makes the wake word training speech
+kokoro-onnx==0.6.1          # the natural offline voices
+piper-tts==1.9.2            # more offline voices, and it makes the wake word training speech
 
 # --- Window, orb and tray icon ---
-PySide6
+PySide6==6.12.1

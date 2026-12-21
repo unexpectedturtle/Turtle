@@ -10,6 +10,7 @@ import shutil
 from pathlib import Path
 
 # ---------------------------------------------------------------- folders
+VERSION = "0.5.0"          # change it together with the top heading of CHANGELOG.md
 PROJECT_DIR = Path(__file__).resolve().parent
 MODELS_DIR = PROJECT_DIR / "models"   # downloaded AI models (ignored by git)
 # your reminders + the log file (ignored by git). The tests point TURTLE_DATA_DIR somewhere else.
