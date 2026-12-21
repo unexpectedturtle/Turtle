@@ -20,7 +20,8 @@ something, and we'll agree on a private way to share it.
 1. Fork the repository and make a branch.
 2. Install Turtle (see the [README](README.md#install)).
 3. Make one change at a time. [TODO.md](TODO.md) has ideas.
-4. Add a check for it in `tests/`, and run the tests.
+4. Add a check for it in `tests/` (start the file with `import isolate`, so it can never touch your real laptop or data), and run
+   the tests. GitHub runs them again for every pull request.
 5. Add a line under **Unreleased** in [CHANGELOG.md](CHANGELOG.md).
 6. Open a pull request that says what changed and why.
 

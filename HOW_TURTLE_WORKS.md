@@ -57,6 +57,10 @@ screen. But these do, as text:
   or the words in that window. With Ollama, all of this stays on your laptop.
 - **To DuckDuckGo or YouTube**: the words of a web search or the name of a song.
 - **To Open-Meteo**: the name of your city, if you told Turtle, for the weather.
+- **To DuckDuckGo** also for *"cybersecurity news"*: only the word "cybersecurity" (or "technology").
+- **To the NVD** (the US government's list of software weaknesses): only a program's name and version, during a security check.
+- **To the website you check**: an ordinary page request, with a note that says it is Turtle's security check.
+- **To Telegram**, only if you set up the bot: what you write to it and what it answers. Telegram can read bot chats.
 
 Simple requests answered instantly (the time, reminders, your lists) go nowhere by themselves.
 
