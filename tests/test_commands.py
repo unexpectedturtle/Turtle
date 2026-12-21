@@ -527,7 +527,8 @@ print("far dates: ok")
 
 # typed on a phone: misspelt volume and brightness still work (also from Telegram)
 for phrase, expect in (("Valume 50%", ("volume", 50)), ("set the brightnes to fifty", ("brightness", 50)),
-                       ("set the britness to 70", ("brightness", 70))):
+                       ("set the britness to 70", ("brightness", 70)), ("set the mode to turbo", ("mode", "turbo")),
+                       ("change mode to silent", ("mode", "silent")), ("keys off", ("keyboard", 0))):
     got = tools.quick_reply(phrase, remote=True)
     assert got and (got[1][0]["do"], got[1][0]["value"]) == expect, (phrase, got)
 print("misspelt settings: ok")

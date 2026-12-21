@@ -615,11 +615,13 @@ def parse_laptop(t: str):
     ask = r"(?:(?:hey|okay|ok|so|now) )?(?:(?:can|could) you |i want |give me )?"
     m = (re.fullmatch(rf"{ask}(?:(?:switch|set|put|turn on|activate|enable|go|change|use)\b.*?)??(?: ?the )? ?"
                       rf"{modes} (?:mode|profile)(?: on)?", t)
+         or re.fullmatch(rf"{ask}(?:set|switch|change|put)(?: the| my)?(?: laptop| pc)? (?:mode|profile)(?: to| into)? {modes}", t)
          or re.search(rf"\b(?:switch|set|put|go)(?: (?:my |the )?(?:laptop|computer|pc|it))?(?: (?:to|into|in|on))?"
                       rf"(?: the)? {modes}$", t))
     if m and "keyboard" not in t and not re.match(r"(is|are|am|was|what|what's|why|how|does|do|did)\b", t):
         return {"type": "laptop", "do": "mode", "value": m.group(1)}
     # --- keyboard lights (ASUS Aura): colour, effects, brightness
+    t = re.sub(r"^keys (?=\w)", "keyboard light ", t)                      # "keys off" (the phone's /keys command)
     if re.search(r"\bkeyboard\b|\bbacklight\b|\brgb\b", t) and re.search(
             r"\b(light|lights|lighting|backlight|led|leds|rgb|brightness|bright|brighter|dim|dimmer|colou?rs?|"
             r"rainbow|breathing|breathe|strobe|flash|cycle|effect|off|red|blue|green|purple|pink|white|yellow|"
