@@ -479,6 +479,8 @@ got = tools.quick_reply("Add milk to my to-do list. Set a timer for 3 minutes. W
 assert got is None or len(got[1]) <= 3                                    # a clock question has no action: the brain decides
 assert tools.quick_reply("Open notion. Tell me a story about a dragon.") is None   # one part is not a command: the brain decides
 assert tools.quick_reply("Hello there. Nice day.") is None
+assert tools.quick_reply("Open the music. Play the music.") is None or len(tools.quick_reply("Open the music. Play the music.")[1]) == 1
+assert tools.quick_reply("Play the music. Play the music.") is None or len(tools.quick_reply("Play the music. Play the music.")[1]) == 1
 
 # a reminder whose time is nonsense is refused, never an error
 for bad in ("ten", float("nan"), float("inf"), 1e300, None, [5]):

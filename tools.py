@@ -428,7 +428,10 @@ def quick_reply(text: str, remote=False, _split=True):
     if 2 <= len(parts) <= 3:                      # "Cancel the focus mode. Put the timer for five minutes."
         found = [quick_reply(p, remote, _split=False) for p in parts]
         if all(found) and not any(len(f[1]) > 1 for f in found) and all(f[1] for f in found):
-            return " ".join(f[0] for f in found if f[0]), [a for f in found for a in f[1]]
+            actions = [a for f in found for a in f[1]]
+            # "Open the music. Play the music." is one wish said twice, and music takes seconds to start
+            if not any(actions.count(a) > 1 for a in actions) and sum(a["type"] == "play_music" for a in actions) <= 1:
+                return " ".join(f[0] for f in found if f[0]), actions
     t = re.sub(r"[,!?]|\.(?!\w)", "", text.lower()).strip()   # keep dots inside "github.com"
     t = re.sub(rf"^(hey )?{CALLED} ", "", t)
     t = fix_misheard(t)
