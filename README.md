@@ -99,6 +99,11 @@ alone doesn't prove a weakness.
 - *"check the Wi-Fi networks near me"*: names, signal and protection (Windows may ask you to turn Location on)
 - *"what devices are on my network?"*: asks first, and only on a network Windows marks as private
 
+**Practice lab** (learn how attacks work, safely): *"start the practice lab"* opens a deliberately weak website that runs
+only on this laptop (`127.0.0.1`, and it refuses any other address). Five tasks: a secret header, a file nobody meant to
+show, script injection, SQL injection and a default password. Say *"give me a hint"*, *"the flag is ..."*, *"explain the fix"*
+or *"stop the practice lab"*. The lab holds no real data, can't reach your files, and Turtle's AI and phone can't start it.
+
 The full report opens in a window and is saved in `data/reports/` as text and as JSON with a `schema_version`.
 
 This product uses data from the NVD API but is not endorsed or certified by the NVD.

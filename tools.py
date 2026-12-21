@@ -472,7 +472,7 @@ def quick_reply(text: str, remote=False, _split=True):
                 "brightness and laptop modes, take screenshots, take notes, do sums, type what you dictate, "
                 "keep your to-do list and calendar, find your files, read text you copied, explain what's on your screen, "
                 "translate, quiz you, run a focus or Pomodoro timer, check the security of your laptop or website, "
-                "lock the laptop and search the web."), []
+                "lock the laptop, practise hacking safely in a practice lab, and search the web."), []
     if re.fullmatch(r"(?:(?:can|could) you )?(?:please )?(?:tell me )?(?:(what('s| is) )?(the )?time( is it)?|what time (is it|it is))"
                     r"( now)?(?: please)?", t):
         return f"It's {dt.datetime.now().strftime('%I:%M %p').lstrip('0')}.", []
@@ -828,6 +828,31 @@ def parse_timed_routine(t: str):
     return {"type": "routine_timer", "do": "set", "name": m["name"], "at": f"{hour:02d}:{minute:02d}"}
 
 
+def parse_lab(t: str):
+    """The practice lab: a weak website on this laptop to learn how attacks work. Hints and flags only while it is open."""
+    import lab
+    t = re.sub(r"\s+", " ", t).strip(" .!?")
+    if re.fullmatch(r"(?:please )?(?:start|open|launch|begin|run|set up)(?: up)?(?: the| my)? (?:(?:practice|hacking|security|training) )?lab", t) \
+            or re.fullmatch(r"(?:please )?(?:let'?s |i want to )?(?:practise|practice) (?:hacking|security|ethical hacking)", t):
+        return {"type": "lab", "do": "start"}
+    if re.fullmatch(r"(?:please )?(?:stop|close|shut down|end|turn off)(?: the| my)? (?:(?:practice|hacking|security|training) )?lab", t):
+        return {"type": "lab", "do": "stop"}
+    if not lab.active():
+        return None
+    if re.fullmatch(r"(?:(?:what(?:'s| is)|repeat|tell me|read|say) )?(?:the |my )?(?:next |current |lab )?task(?: again)?|what do i (?:do|need to do)(?: now)?|next task", t):
+        return {"type": "lab", "do": "task"}
+    if re.fullmatch(r"(?:(?:give|tell) me )?(?:a |another |the next )?(?:hint|clue)(?: please)?|i(?:'m| am) stuck|help me with (?:the|this) task", t):
+        return {"type": "lab", "do": "hint"}
+    m = re.fullmatch(r"(?:(?:i )?(?:found|got) )?(?:the |my |a )?(?:flag|answer)(?: is| was)?:? (.{3,80})|(?:flag|answer):? (.{3,80})", t)
+    if m:
+        return {"type": "lab", "do": "flag", "text": m.group(1) or m.group(2)}
+    if re.fullmatch(r"(?:explain|tell me|what is|what's|show me)(?: me)? (?:the |how to |how do i )?(?:fix|fixed)(?: it)?|how (?:do i|can i|to) fix (?:it|this|that)", t):
+        return {"type": "lab", "do": "fix"}
+    if re.fullmatch(r"(?:start|begin) (?:over|again)(?: in the lab)?|restart the (?:practice )?lab", t):
+        return {"type": "lab", "do": "restart"}
+    return None
+
+
 def parse_daily(t: str):
     """Routines ("work mode"), the morning briefing, the weather and your city."""
     import routines
@@ -844,6 +869,9 @@ def parse_daily(t: str):
     m = re.fullmatch(r"(?:my city is|set my city to) ([^\W\d_](?:[^\W\d_]|[ .'-]){1,50})", t)
     if m and m.group(1).split()[0] not in NOT_CITIES:
         return {"type": "city", "name": m.group(1).strip().title()}
+    job = parse_lab(t)
+    if job:
+        return job
     m = re.fullmatch(r"(?:(?:give|tell|read) me )?(?:the |some |any )?(?:(?:latest|newest|top|today'?s) )?(?:(cyber ?security|security|hacking|cyber|tech|technology) )"
                      r"(?:news|headlines)(?: (?:today|please))?|(?:what(?:'s| is) )?(?:the )?(?:latest )?(?:(cyber ?security|security|hacking|tech|technology) )news", t)
     if m:
@@ -1111,6 +1139,12 @@ def run_actions(actions, reminders: Reminders):
             elif kind == "briefing":
                 import briefing
                 notes.append(briefing.text(reminders))
+                replace = True
+            elif kind == "lab":
+                import lab
+                session, do = lab.session(), action.get("do")
+                notes.append({"start": session.start, "stop": session.stop, "task": session.task, "hint": session.hint,
+                              "fix": session.fix, "restart": session.restart}.get(do, lambda: session.answer(str(action.get("text", ""))))())
                 replace = True
             elif kind == "news":
                 import news

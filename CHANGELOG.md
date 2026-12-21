@@ -9,6 +9,7 @@ next number and the date.
 
 **Added**
 - Telegram: buttons and "/" commands (today, todo, add, done, remind, note, focus, status, battery, help, off); reminders set from the phone are also sent to the phone
+- The practice lab (`lab.py`): "start the practice lab" opens a deliberately weak website that exists only on this laptop. Five tasks (a secret header, a file nobody meant to show, script injection, SQL injection, a default password) with hints, flags and an explanation of the fix. It listens on 127.0.0.1 only, answers only to the local address, and has no access to your files
 - "Cybersecurity news" (or "tech news"): three short headlines, read out loud and never run as commands
 - "How long did I focus this week?" and "what is filling my disk?" (free space and the biggest folders; it only looks, never deletes)
 - The tests run on GitHub for every change (the wake-word and voice-model tests only run on your laptop)
