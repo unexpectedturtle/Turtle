@@ -406,7 +406,7 @@ for sentence, name in (("how much battery do i have", "battery"), ("lock my lapt
     assert said == [f"did {name}"], (sentence, said)
 for name, function in real.items():
     setattr(pc, name, function)
-assert tools.run_actions([{"type": "set_reminder", "text": "x", "minutes": "ten"}], reminders)[0] == ["Sorry, that didn't work."]
+assert tools.run_actions([{"type": "set_reminder", "text": "x", "minutes": "ten"}], reminders)[0] == ["Sorry, I didn't catch when to remind you."]
 
 reminders.items.clear()
 assert tools.run_actions([action("how long is left")], reminders)[0] == ["Nothing is running."]
@@ -464,4 +464,8 @@ laptop.set_brightness = real_brightness
 assert dimmed == [10, 60]
 assert tools.run_actions([{"type": "laptop", "do": "sleep"}], reminders) == (["I can't do that one yet."], False, True)
 assert "lock it" in action("turn off my laptop")["text"] and "lock it" in action("restart the computer")["text"]
+# a reminder whose time is nonsense is refused, never an error
+for bad in ("ten", float("nan"), float("inf"), 1e300, None, [5]):
+    assert "didn't catch" in tools.Reminders().add("x", minutes=bad), bad
+
 print("all command checks passed")

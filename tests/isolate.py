@@ -32,3 +32,24 @@ clip.copied_text = lambda: ("", "Copy some text first.")
 import screen  # noqa: E402
 
 screen.read_front = lambda: ("", "", "I don't see an open window.")
+
+# ... or press keys, change the volume or brightness, lock the screen, or open a program or a website.
+import ctypes  # noqa: E402
+import types  # noqa: E402
+import webbrowser  # noqa: E402
+
+touched = []                     # keys that would have been pressed
+_user32 = ctypes.windll.user32
+_user32.keybd_event = lambda *args: touched.append(args[:1])
+_user32.LockWorkStation = lambda: touched.append("lock") or 1
+os.startfile = lambda target, *args, **kwargs: opened.append(("startfile", str(target)))
+webbrowser.open = lambda url, *args, **kwargs: opened.append(("browser", url)) or True
+
+import laptop  # noqa: E402
+import media  # noqa: E402
+
+laptop._powershell = lambda command: ""
+laptop._asus = lambda *args, **kwargs: 0
+media.subprocess = types.SimpleNamespace(          # Chrome is never started; "tasklist" still works
+    Popen=lambda command, *args, **kwargs: opened.append(("browser", command[-1])),
+    CREATE_NO_WINDOW=0, run=lambda *args, **kwargs: types.SimpleNamespace(stdout=""))

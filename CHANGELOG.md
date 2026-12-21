@@ -8,6 +8,8 @@ next number and the date.
 ## Unreleased (will be 0.5.0)
 
 **Added**
+- Telegram: buttons and "/" commands (today, todo, add, done, remind, note, focus, status, battery, help, off); reminders set from the phone are also sent to the phone
+- "How long did I focus this week?" (laptop and phone)
 - Timed routines: "start study mode every day at 7 pm", and "stop the timed study mode"
 - To-do list (with a desktop widget) and a calendar that warns you 15 minutes before an event
 - Read, summarise, explain or translate text you copied

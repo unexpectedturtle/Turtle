@@ -133,6 +133,22 @@ def log_focus(minutes: int):
     store.write_json(path, days)
 
 
+def focus_summary() -> str:
+    """Finished Pomodoro and focus time: today and the last 7 days."""
+    log = store.read_json(config.DATA_DIR / "focus_log.json", dict)
+    today = dt.date.today()
+    week = sum(int(log.get((today - dt.timedelta(days=i)).isoformat(), 0) or 0) for i in range(7))
+    now = int(log.get(today.isoformat(), 0) or 0)
+
+    def length(minutes):
+        hours, rest = divmod(minutes, 60)
+        return " and ".join(p for p in (f"{hours} hour{'s' * (hours != 1)}" if hours else "",
+                                        f"{rest} minute{'s' * (rest != 1)}" if rest or not hours else "") if p)
+    if not week:
+        return "No finished focus time yet. Say \"start a pomodoro\" to begin."
+    return f"You focused {length(week)} in the last 7 days, {length(now) if now else 'none'} today."
+
+
 def _routines() -> dict:
     import routines
     return routines.load()
@@ -175,7 +191,10 @@ class Reminders:
                         ahead = 7
                     when = dt.datetime.combine(today + dt.timedelta(days=ahead), when.time())
         if when is None and minutes is not None:
-            when = dt.datetime.now() + dt.timedelta(minutes=float(minutes))
+            try:
+                when = dt.datetime.now() + dt.timedelta(minutes=float(minutes))
+            except (ValueError, TypeError, OverflowError):      # "ten", nan, a number too big to be a time
+                when = None
         if when is None or not dt.datetime.now() - dt.timedelta(minutes=1) < when < dt.datetime(2090, 1, 1):
             return "Sorry, I didn't catch when to remind you."
         with self.lock:
@@ -817,6 +836,9 @@ def parse_daily(t: str):
     m = re.fullmatch(r"(?:my city is|set my city to) ([^\W\d_](?:[^\W\d_]|[ .'-]){1,50})", t)
     if m and m.group(1).split()[0] not in NOT_CITIES:
         return {"type": "city", "name": m.group(1).strip().title()}
+    if re.fullmatch(r"how (?:long|much|many minutes) (?:did|have) i (?:focus|focused|study|studied|work|worked)"
+                    r"(?: for)?(?: this week| today| lately)?|(?:my )?focus time(?: this week)?", t):
+        return {"type": "focus_week"}
     if config.WEATHER_CITY and re.fullmatch(r"(what's|what is|how's|how is|tell me)( the)? weather( like)?( today| now)?", t):
         return {"type": "weather"}
     return None
@@ -1072,6 +1094,9 @@ def run_actions(actions, reminders: Reminders):
             elif kind == "briefing":
                 import briefing
                 notes.append(briefing.text(reminders))
+                replace = True
+            elif kind == "focus_week":
+                notes.append(focus_summary())
                 replace = True
             elif kind == "weather":
                 import briefing

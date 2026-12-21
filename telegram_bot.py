@@ -43,7 +43,7 @@ MEMORY = re.compile(r"^(?:please )?(?:(?:can|could) you )?(?:forget|call me|my n
 # The buttons under the chat: what is shown, and the sentence it says for you.
 MENU = {"My to-do list": "what's on my to-do list", "My reminders": "what are my reminders",
         "My calendar": "what's on my calendar today", "Morning briefing": "give me my briefing",
-        "Laptop status": "how is my laptop doing", "Battery": "battery"}
+        "Laptop status": "how is my laptop doing", "Battery": "battery", "Focus time": "how long did i focus this week"}
 # Buttons that need one more message from you: (what to ask, how your words become the request).
 ASK = {"Add a task": ("What should I add to your to-do list?", lambda words: f"add {words} to my to-do list"),
        "Remind me": ("What, and when? For example: call mom at 5 pm",
@@ -51,11 +51,12 @@ ASK = {"Add a task": ("What should I add to your to-do list?", lambda words: f"a
                                                    else f"to {words}"))}
 # The "/" commands: a button's name, or what the words after the command turn into.
 SHORT = {"today": "Morning briefing", "todo": "My to-do list", "reminders": "My reminders", "calendar": "My calendar",
-         "status": "Laptop status", "battery": "Battery", "add": "Add a task", "remind": "Remind me"}
+         "status": "Laptop status", "battery": "Battery", "focus": "Focus time", "add": "Add a task", "remind": "Remind me"}
 COMMANDS = [("today", "Morning briefing"), ("todo", "My to-do list"), ("add", "Add a task: /add buy milk"),
+            ("done", "Finish a task: /done buy milk"),
             ("remind", "Remind me: /remind call mom at 5 pm"), ("reminders", "My reminders"), ("calendar", "Today's calendar"),
             ("note", "Save a note: /note buy a cable"), ("notes", "Read my notes"), ("status", "How is my laptop"),
-            ("battery", "Battery level"), ("help", "What I can do"), ("off", "Switch the bot off")]
+            ("battery", "Battery level"), ("focus", "Focus time this week"), ("help", "What I can do"), ("off", "Switch the bot off")]
 HELP = "\n".join(f"/{name} - {what}" for name, what in COMMANDS) + "\n\nOr just write to me."
 LABELS = [*MENU, *ASK]
 KEYBOARD = {"keyboard": [[{"text": label} for label in LABELS[i:i + 2]] for i in range(0, len(LABELS), 2)],
@@ -244,6 +245,10 @@ class Bot:
                 return self.answer("stop the telegram bot")
             if name == "notes":
                 text, asked = "read my notes", None
+            elif name == "done":
+                if not rest:
+                    return "Write it like this: /done call the bank"
+                text, own, asked = f"mark {rest} as done", True, None
             elif name == "note":
                 if not rest:
                     return "Write it like this: /note buy a cable"

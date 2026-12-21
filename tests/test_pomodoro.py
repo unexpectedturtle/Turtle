@@ -47,3 +47,18 @@ tools.run_actions([action("start pomodoro")], reminders)
 reminders.items[0]["due"] = time.time() - 3 * 3600            # asleep for hours
 assert "stopped while the laptop was away" in reminders.pop_due()[0]["text"] and not reminders.items
 print("Pomodoro: all good")
+
+# "how long did I focus this week"
+import tools as _t, store as _s, config as _c, datetime as _dt
+_s.write_json(_c.DATA_DIR / "focus_log.json", {})
+assert "No finished focus time" in _t.run_actions([{"type": "focus_week"}], _t.Reminders())[0][0]
+_t.log_focus(25); _t.log_focus(50)
+_log = _s.read_json(_c.DATA_DIR / "focus_log.json", dict)
+_log[(_dt.date.today() - _dt.timedelta(days=3)).isoformat()] = 60
+_log[(_dt.date.today() - _dt.timedelta(days=9)).isoformat()] = 500            # too old
+_s.write_json(_c.DATA_DIR / "focus_log.json", _log)
+for _words in ("how long did I focus this week", "how long did I study today", "focus time"):
+    _said = _t.quick_reply(_words, remote=True)
+    assert _said and _said[1] == [{"type": "focus_week"}], (_words, _said)
+assert _t.run_actions([{"type": "focus_week"}], _t.Reminders())[0] == ["You focused 2 hours and 15 minutes in the last 7 days, 1 hour and 15 minutes today."]
+print("focus summary: ok")

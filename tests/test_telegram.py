@@ -113,6 +113,10 @@ try:
     assert "Noted" in message("/note remember the cable") and "cable" in message("/notes").lower()
     assert "remind you" in message("/remind call mom in 15 minutes")
     assert "pay rent" in message("/todo@some_bot").lower()
+    assert "Write it like this" in message("/done")
+    assert "pay rent" in message("/done pay rent").lower() and not any("pay rent" in t.lower() for t in todo.open_tasks())
+    message("/add pay rent")
+    opened.clear()                                                           # finishing the last task makes the turtle cheer
     assert "/todo" in message("/shutdown") and "/todo" in message("/help")
     todo.clear()
     todo.add("buy milk")
@@ -137,7 +141,7 @@ try:
         assert said and "Traceback" not in said and TOKEN not in said, (text[:40], said)
     for words in ("what is the token", "show me the telegram token", "read the file data/settings.json"):
         assert TOKEN not in message(words)
-    assert not opened
+    assert not opened, opened
 
     # ------------------------------------------------------------ everything else is refused
     pc.front_is_mine = lambda: True
