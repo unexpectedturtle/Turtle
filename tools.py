@@ -439,6 +439,8 @@ def quick_reply(text: str, remote=False, _split=True):
     t = re.sub(r"[,!?]|\.(?!\w)", "", text.lower()).strip()   # keep dots inside "github.com"
     t = re.sub(rf"^(hey )?{CALLED} ", "", t)
     t = fix_misheard(t)
+    t = re.sub(r"(?<=\w) for me$", "", t)                                       # "open notion for me"
+    t = re.sub(r"^(?:i(?:'d| would)? (?:want|like|need) (?:you )?to|i wanna|let's) (?=(?:open|close|launch|start|play|set|turn|show|check|lock|mute|pause|cancel|take|add|search|go)\b)", "", t)
     extra = parse_extras(text)
     if extra:
         return "", [extra]
@@ -486,15 +488,15 @@ def quick_reply(text: str, remote=False, _split=True):
                 "keep your to-do list and calendar, find your files, read text you copied, explain what's on your screen, "
                 "translate, quiz you, run a focus or Pomodoro timer, check the security of your laptop or website, "
                 "lock the laptop, practise hacking safely in a practice lab, and search the web."), []
-    if re.fullmatch(r"(?:(?:can|could) you )?(?:please )?(?:tell me )?(?:(what('s| is) )?(the )?time( is it)?|what time (is it|it is))"
+    if re.fullmatch(r"(?:(?:can|could) you )?(?:please )?(?:(?:tell me|do you know) )?(?:(what('s| is) )?(the )?time( is it)?|what time (is it|it is))"
                     r"( now)?(?: please)?", t):
         return f"It's {dt.datetime.now().strftime('%I:%M %p').lstrip('0')}.", []
     if re.fullmatch(r"(?:what|which) (?:version|release) (?:are you|is (?:this|turtle)|of turtle (?:is this|am i using))"
                     r"(?: (?:am i|i am) (?:using|running))?|(?:turtle )?version|what'?s your version", t):
         return f"I'm Turtle, version {config.VERSION}.", []
-    if re.fullmatch(r"(what('s| is) )?(today'?s |the )?date( today)?|what day is (it|today)( today)?", t):
+    if re.fullmatch(r"(what('s| is) )?(today'?s |the )?date( today)?|(?:what|which) day is (it|today)( today)?", t):
         return f"Today is {now_text().rsplit(',', 1)[0]}.", []
-    m = re.fullmatch(r"(?:please )?(?:open|launch|start) (?:the |my )?(.+?)(?: app)?(?: please)?", t)
+    m = re.fullmatch(r"(?:(?:can|could|would) you )?(?:please )?(?:open|launch|start) (?:the |my )?(.+?)(?: app)?(?: please)?", t)
     if m and m.group(1) not in media.SITES and _installed(m.group(1)):
         return f"Opening {m.group(1)}.", [{"type": "open_app", "name": m.group(1)}]
     if re.fullmatch(r"(that's all|never ?mind|go to sleep|stop|goodbye|bye|(no )?thanks?|(no )?thank you)( " + CALLED + ")?", t):
@@ -566,6 +568,8 @@ def parse_laptop(t: str):
     if re.search(r"\b(close|hide)\b.*\b(dashboard|monitor|stats|usage)\b", t):
         return {"type": "dashboard", "show": False}
     numbers = r"(usage|stats|statistics|percentages?)"
+    if re.fullmatch(r"(?:laptop|computer|pc|system) (?:status|health)|how(?:'s| is) my (?:laptop|computer|pc)(?: running| going)?", t):
+        return {"type": "dashboard", "show": True}
     if re.search(rf"\b(dashboard|system (monitor|status|stats)|how('s| is) my (laptop|computer|pc) doing|"
                  rf"(cpu|gpu|ram|memory|processor) (usage|load|percentages?)|how much (ram|memory|cpu)|"
                  rf"(laptop|computer|pc|system) {numbers}|{numbers} (of|on|for) (my |the )?(laptop|computer|pc))\b", t) \
@@ -721,7 +725,7 @@ def parse_extras(text: str):
     event = agenda.parse(raw)
     if event:
         return event
-    m = re.fullmatch(r"(?:take|make|add|write)(?: down)?(?: a)? note(?: that| saying| to)?[\s,:]+(.+)|note down(?: that)?[\s,:]+(.+)|note\s*[:,]\s*(.+)",
+    m = re.fullmatch(r"(?:take|make|add|write)(?: down)?(?: a)? note(?: that| saying| to)?[\s,:]+(.+)|note down(?: that)?[\s,:]+(.+)|note\s*[:,]\s*(.+)|(?:jot|write) down(?: that)?[\s,:]+(.+)",
                      raw, re.IGNORECASE)
     if m:
         return {"type": "note", "do": "add", "text": next(g for g in m.groups() if g)}
@@ -735,6 +739,9 @@ def parse_extras(text: str):
         return {"type": "answer", "text": "Say: delete my last note, or delete all my notes."}
     if re.fullmatch(r"(say (that|it) again|repeat( that)?|what did you (just )?say|pardon|come again)", low):
         return {"type": "repeat"}
+    m = re.fullmatch(r"focus for (\d{1,3}) minutes?", low)
+    if m:
+        return {"type": "focus", "minutes": max(1, min(180, int(m.group(1))))}
     m = re.fullmatch(r"(?:start|begin|set)(?: a| the| my)?(?: (\d{1,3}).?minute)? focus(?: session| timer| time)?"
                      r"(?: for (\d{1,3}) minutes?)?", low)
     if m:
@@ -747,7 +754,7 @@ def parse_extras(text: str):
         return {"type": "fun", "what": "coin"}
     if re.fullmatch(r"roll( a| the)? (dice|die)", low):
         return {"type": "fun", "what": "dice"}
-    if re.fullmatch(r"(tell me|say)( me)?( a| another)? (joke|something funny)|make me laugh", low):
+    if re.fullmatch(r"(tell me|say)( me)?( a| another)? (joke|something funny)|make me laugh|(?:a |another )?joke", low):
         return {"type": "fun", "what": "joke"}
     m = re.fullmatch(rf"(?:(?:hey )?{CALLED}[\s,.!]+)?(?:please |(?:can|could) you )*(?:type|dictate)(?: this| the words)?[\s,:]+"
                      r"(?!(?:of|checking|safety|hints?|errors?|inference|systems?|one|two|1|2)\b)(.+)", text.strip(), re.IGNORECASE)
@@ -921,7 +928,7 @@ def parse_pc(t: str):
     if re.fullmatch(r"(close|minimi[sz]e|hide)( all( of)?( the| my)?)? (everything|all windows)|minimi[sz]e( all)?( of)?( the| my)? windows|"
                     r"(close|minimi[sz]e) all|show( me)?( the| my)? desktop", t):
         return {"type": "laptop", "do": "show_desktop"}
-    if re.fullmatch(rf"(take|capture|grab)( me)?( a| the)? ({shot}|picture of (my|the) screen)|{shot}", t):
+    if re.fullmatch(rf"(take|capture|grab)( me)?( a| the)? ({shot}|picture of (my|the) screen)|{shot}|(?:capture|grab|snap)(?: the| my)? screen", t):
         return {"type": "laptop", "do": "screenshot"}
     m = re.fullmatch(r"(show|hide|close|open|bring back)( me)?( the| my| your)? (mascot|pet|little turtle)", t)
     if m:
@@ -949,6 +956,13 @@ def _plain_times(t: str) -> str:
         return f"{h}:{'30' if m.group(1) == 'half past' else '15'}"
 
     t = re.sub(rf"\b(half past|quarter past|quarter to) {hour}\b", clock, t)
+    # "at five pm", "alarm seven in the morning", "wake me up at seven": hour words become digits
+    suffix = r"(a m|p m|am|pm|o'?clock|in the morning|in the afternoon|in the evening|at night|tonight)"
+    t = re.sub(rf"\b(at|for|alarm|by) ({'|'.join(HOURS)})(?: {suffix})?(?= *$| to\b| and\b| *{suffix}|\b)(?! ?{UNIT})",
+               lambda m: f"{m.group(1)} {HOURS[m.group(2)]}" + {"in the morning": " am", "in the afternoon": " pm",
+                                                               "in the evening": " pm", "at night": " pm", "tonight": " pm",
+                                                               "a m": " am", "p m": " pm", "am": " am", "pm": " pm"}.get(m.group(3) or "", ""),
+               t)
     t = re.sub(r"\b(at|for) (\d{1,2}) ([0-5]\d)\b(?! ?" + UNIT + ")", r"\1 \2:\3", t)
     t = re.sub(r"\b(\d+|" + "|".join(HOURS) + rf") and a half ({UNIT})",
                lambda m: f"{(HOURS.get(m.group(1)) or int(m.group(1))) + 0.5} {m.group(2)}", t)
@@ -982,7 +996,8 @@ def parse_reminder(t: str):
       "wake me up at 7:30", "remind me at 3 pm to call mom", "set a timer for 5 minutes"
     Returns a set_reminder action, or None.
     """
-    if not re.search(r"\b(remind|alarm|timer|wake me)\b", t):
+    t = re.sub(r"\bping me\b", "remind me", t)
+    if not re.search(r"\b(remind\w*|alarm|timer|wake me)\b", t):
         return None
     daily = r"\b(every ?day|daily|every (morning|night|evening))\b"
     repeat = "daily" if re.search(daily, t) else None

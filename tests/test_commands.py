@@ -489,3 +489,23 @@ for bad in ("ten", float("nan"), float("inf"), 1e300, None, [5]):
     assert "didn't catch" in tools.Reminders().add("x", minutes=bad), bad
 
 print("all command checks passed")
+
+# more ways of saying the same thing (found by trying many paraphrases)
+for words, kind in (("could you open notion for me", "open_app"), ("I want to open notion", "open_app"), ("I'd like to open notion", "open_app"),
+                    ("do you know what time it is", None), ("which day is today", None),
+                    ("set a reminder for 5 pm to call mom", "set_reminder"), ("I need a reminder to call mom at 5 pm", "set_reminder"),
+                    ("remind me at five pm to call mom", "set_reminder"), ("ping me in 10 minutes to stretch", "set_reminder"),
+                    ("wake me up at seven", "set_reminder"), ("set alarm seven in the morning", "set_reminder"),
+                    ("write down buy cables", "note"), ("jot down buy cables", "note"), ("joke", "fun"), ("focus for 25 minutes", "focus"),
+                    ("laptop status", "dashboard"), ("how's my pc", "dashboard"), ("capture the screen", "laptop"), ("grab my screen", "laptop")):
+    got = tools.quick_reply(words)
+    assert got and (kind is None or got[1][0]["type"] == kind), (words, got)
+clock = tools.quick_reply("remind me at five pm to call mom")[1][0]
+assert clock["at"] == "5 pm" and clock["text"] == "call mom", clock
+assert tools.quick_reply("wake me up at seven")[1][0]["at"] == "7", tools.quick_reply("wake me up at seven")
+assert tools.quick_reply("set alarm seven in the morning")[1][0]["at"] == "7 am"
+assert tools.quick_reply("remind me in five minutes to stretch")[1][0]["minutes"] == 5            # "five" here is minutes, not o'clock
+assert tools.quick_reply("set a timer for two hours")[1][0]["minutes"] == 120
+for words in ("focus", "I want to watch the football", "I need to buy milk", "write down", "joke of the day is hard to find"):
+    got = tools.quick_reply(words)
+    assert not got or got[1][0]["type"] not in ("focus", "open_app", "note"), (words, got)

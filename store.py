@@ -8,6 +8,8 @@ Turtle from starting. The damaged copy is kept next to it as *.bad so nothing is
 import json
 import logging
 import os
+import threading
+import time
 import shutil
 
 log = logging.getLogger("turtle.store")
@@ -34,6 +36,14 @@ def read_json(path, kind):
 def write_json(path, data):
     """Save in one step, so a crash halfway can't leave half a file."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    spare = path.with_suffix(".tmp")
+    spare = path.with_name(f"{path.stem}.{os.getpid()}.{threading.get_ident()}.tmp")      # two threads never share a spare file
     spare.write_text(json.dumps(data, indent=2, ensure_ascii=False), "utf-8")
-    os.replace(spare, path)
+    for attempt in range(8):
+        try:
+            os.replace(spare, path)
+            return
+        except PermissionError:                  # Windows: someone is reading the file this very moment; try again
+            if attempt == 7:
+                spare.unlink(missing_ok=True)
+                raise
+            time.sleep(0.02 * (attempt + 1))
