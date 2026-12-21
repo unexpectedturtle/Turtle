@@ -223,7 +223,8 @@ class Bot:
     def _loop(self, token, stop):
         offset, wait = 0, 2
         try:
-            change(username=self.call(token, "getMe").get("username", ""))
+            me = self.call(token, "getMe")
+            change(username=me.get("username", "") if isinstance(me, dict) else "")
         except Exception as error:
             log.warning("Telegram name: %s", scrub(error)[:200])
         try:                                                 # the "/" menu next to the writing box
@@ -253,12 +254,17 @@ class Bot:
 
     # -------------------------------------------------------- one message
     def handle(self, token, message: dict):
-        sender, chat = message.get("from") or {}, message.get("chat") or {}
+        if not isinstance(message, dict):
+            return
+        sender, chat = message.get("from"), message.get("chat")
+        sender, chat = sender if isinstance(sender, dict) else {}, chat if isinstance(chat, dict) else {}
         text = message.get("text")
         text = text.strip()[:500] if isinstance(text, str) else ""
         if chat.get("type") != "private" or sender.get("is_bot"):
             return
         who, owner = sender.get("id"), settings().get("owner")
+        if type(who) is not int:                             # a real Telegram id is always a whole number
+            return
         if owner is None:
             return self._link(token, who, chat.get("id"), text) if text else None
         if who != owner:
@@ -268,7 +274,8 @@ class Bot:
                 self.strangers.add(who)
                 write_log(f"ignored a message from someone else (id {who})")
             return
-        if time.time() - message.get("date", 0) > OLD:
+        sent_at = message.get("date")
+        if time.time() - (sent_at if isinstance(sent_at, (int, float)) and not isinstance(sent_at, bool) else 0) > OLD:
             write_log(f"too old, not done: {text}")
             if time.time() - self.told_offline < OLD:
                 return
