@@ -115,7 +115,7 @@ Write to Turtle from your phone when you're not at home. Free.
 From your phone: questions, to-do list, calendar, reminders, notes, weather, battery and how the laptop is doing.
 It can't open anything, type, read your screen or files, run security checks or change settings.
 The buttons under the chat do the common things: to-do list, reminders, calendar, briefing, laptop status, battery,
-"Add a task" and "Remind me". Type `/` for commands: /today, /todo, /add, /done, /focus, /disk, /remind, /reminders, /calendar, /note,
+"Add a task" and "Remind me". Type `/` for commands: /today, /todo, /add, /done, /focus, /disk, /news, /remind, /reminders, /calendar, /note,
 /notes, /status, /battery, /help, /off. A reminder set from the phone is also sent to the phone when it comes due.
 Every message is written in `data/telegram_log.txt`. *"Stop the Telegram bot"* switches it off (also from the phone);
 only the laptop can switch it on. The laptop must be on, awake and online. Telegram can read bot chats, because

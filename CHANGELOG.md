@@ -9,6 +9,7 @@ next number and the date.
 
 **Added**
 - Telegram: buttons and "/" commands (today, todo, add, done, remind, note, focus, status, battery, help, off); reminders set from the phone are also sent to the phone
+- "Cybersecurity news" (or "tech news"): three short headlines, read out loud and never run as commands
 - "How long did I focus this week?" and "what is filling my disk?" (free space and the biggest folders; it only looks, never deletes)
 - The tests run on GitHub for every change (the wake-word and voice-model tests only run on your laptop)
 - Two commands in one go: "Cancel the focus mode. Put the timer for five minutes."

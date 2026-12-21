@@ -844,6 +844,10 @@ def parse_daily(t: str):
     m = re.fullmatch(r"(?:my city is|set my city to) ([^\W\d_](?:[^\W\d_]|[ .'-]){1,50})", t)
     if m and m.group(1).split()[0] not in NOT_CITIES:
         return {"type": "city", "name": m.group(1).strip().title()}
+    m = re.fullmatch(r"(?:(?:give|tell|read) me )?(?:the |some |any )?(?:(?:latest|newest|top|today'?s) )?(?:(cyber ?security|security|hacking|cyber|tech|technology) )"
+                     r"(?:news|headlines)(?: (?:today|please))?|(?:what(?:'s| is) )?(?:the )?(?:latest )?(?:(cyber ?security|security|hacking|tech|technology) )news", t)
+    if m:
+        return {"type": "news", "topic": "tech" if re.search(r"tech", t) else "cybersecurity"}
     if re.fullmatch(r"(?:what(?:'s| is) )?(?:filling|using|taking(?: up)?|eating)(?: up)? (?:my )?(?:disk|storage|hard drive|drive)(?: space)?"
                     r"|how much (?:disk |storage |free )?space (?:do i have|is left|have i (?:got|left))(?: left)?"
                     r"|(?:disk|storage) space|(?:check|show) (?:my )?(?:disk|storage)(?: space)?", t):
@@ -1107,6 +1111,10 @@ def run_actions(actions, reminders: Reminders):
             elif kind == "briefing":
                 import briefing
                 notes.append(briefing.text(reminders))
+                replace = True
+            elif kind == "news":
+                import news
+                notes.append(news.headlines(action.get("topic") if action.get("topic") in news.TOPICS else "cybersecurity"))
                 replace = True
             elif kind == "disk":
                 import disk
