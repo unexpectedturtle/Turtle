@@ -470,6 +470,14 @@ for words, minutes in (("Put the timer for the five minutes.", 5), ("start a fiv
     got = tools.quick_reply(words)
     assert got and got[1][0]["type"] == "set_reminder" and got[1][0]["minutes"] == minutes and got[1][0].get("timer"), (words, got)
 
+# two commands in one go (from the log): both are done, in order
+got = tools.quick_reply("Cancel the focus mode. Put the timer for the five minutes.")
+assert got and [a["type"] for a in got[1]][-1] == "set_reminder" and len(got[1]) == 2, got
+got = tools.quick_reply("Add milk to my to-do list. Set a timer for 3 minutes. What time is it?")
+assert got is None or len(got[1]) <= 3                                    # a clock question has no action: the brain decides
+assert tools.quick_reply("Open notion. Tell me a story about a dragon.") is None   # one part is not a command: the brain decides
+assert tools.quick_reply("Hello there. Nice day.") is None
+
 # a reminder whose time is nonsense is refused, never an error
 for bad in ("ten", float("nan"), float("inf"), 1e300, None, [5]):
     assert "didn't catch" in tools.Reminders().add("x", minutes=bad), bad
