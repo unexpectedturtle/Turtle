@@ -261,9 +261,11 @@ class Brain:
     def _start_quiz(self, text, action, say_now):
         import study
         topic = " ".join(str(action.get("topic") or "general knowledge").split())[:80]
-        if say_now:
+        import tutor
+        preset = tutor.QUIZ if re.search(r"\b(?:cyber ?security|security|hacking|ethical hacking|infosec)\b", topic, re.I) else None
+        if say_now and not preset:
             say_now("Okay, let me think of some questions.")
-        self.quiz = study.Quiz(topic, self.ask)
+        self.quiz = study.Quiz(topic, self.ask, preset)
         self._remember(text, self.quiz.start())
         return self.last_said
 

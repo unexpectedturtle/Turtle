@@ -6,6 +6,7 @@ right here; only unclear ones are shown to the AI ("is this the same thing?").
 """
 
 import difflib
+import random
 import re
 import time
 
@@ -63,12 +64,16 @@ def skipped(said) -> bool:
 
 
 class Quiz:
-    def __init__(self, topic, think):
+    def __init__(self, topic, think, preset=None):
         self.topic, self.think = topic, think       # think(prompt, system) asks the AI and returns a dict
+        self.preset = preset                        # ready-made (question, answer) pairs: no AI needed to write them
         self.questions, self.number, self.score = [], 0, 0
         self.asked_at = time.time()
 
     def start(self) -> str:
+        if self.preset:
+            self.questions = random.sample(list(self.preset), min(QUESTIONS, len(self.preset)))
+            return f"Okay, {len(self.questions)} questions about {self.topic}. Say skip if you don't know. " + self.ask()
         found = self.think(f"Write {QUESTIONS} questions about: {self.topic}", QUIZ_PROMPT).get("questions")
         for item in found if isinstance(found, list) else []:
             if isinstance(item, dict) and str(item.get("q") or "").strip() and str(item.get("a") or "").strip():

@@ -29,3 +29,25 @@ for words in ("what is the weather", "what is my battery", "explain this error",
     got = tools.quick_reply(words)
     assert not got or got[1][0]["type"] != "tutor", (words, got)
 print("tutor: all good")
+
+# ---- "quiz me on cybersecurity": ready-made questions, no AI
+import brain
+import study
+questions = tutor.QUIZ
+assert len(questions) >= 20 and len({q for q, a in questions}) == len(questions)
+for question, right in questions:
+    assert question.endswith("?") and len(question) < 130 and 1 <= len(right.split()) <= 4, (question, right)
+    assert not study.same(question, right) or right in ("secure",), (question, right)                    # the question doesn't give itself away
+thinker = brain.Brain(reminders)
+thinker.ask = lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("the AI must not be needed"))
+told = thinker.handle("Quiz me on cybersecurity")[0]
+assert "5 questions about cybersecurity" in told and "Question 1:" in told, told
+thinker.quiz.think = lambda *args, **kwargs: {"right": False}                                            # and it never needs the AI judge for exact answers
+score = 0
+for _ in range(5):
+    right = thinker.quiz.questions[thinker.quiz.number][1]
+    said = thinker.handle(f"It is {right}")[0]
+    score += said.startswith(("Correct", "That's right", "Yes, well done"))
+assert score == 5 and "You got 5 out of 5" in said and "Perfect" in said, (score, said)
+assert not thinker.quiz_on
+print("security quiz: all good")

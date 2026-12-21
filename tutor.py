@@ -71,6 +71,33 @@ LESSONS = {
         "a stolen laptop and a broken disk alike."),
 }
 
+# Questions for "quiz me on cybersecurity": offline, with short answers that are certainly true.
+QUIZ = [
+    ("What attack glues what you type into a database command?", "sql injection"),
+    ("What do you use instead of gluing text into a database command, so input is always just data?", "parameters"),
+    ("What is a fake message that tricks you into giving a password called?", "phishing"),
+    ("What does a script-injection attack on a website go by, in three letters?", "xss"),
+    ("What malware locks your files and demands money?", "ransomware"),
+    ("What does the S in HTTPS stand for?", "secure"),
+    ("What should you turn on besides your password, so a stolen password alone is not enough?", "two-step verification"),
+    ("What program stores all your long unique passwords for you?", "password manager"),
+    ("What is the name of the gatekeeper that blocks unwanted connections to your computer?", "firewall"),
+    ("How many copies of your files does a good backup plan keep?", "three"),
+    ("What do you call a flaw that attackers know before the maker has released a fix?", "zero day"),
+    ("What kind of attack floods a website with traffic from thousands of hacked devices, in four letters?", "ddos"),
+    ("What do you call tricking people, instead of hacking computers, to get access?", "social engineering"),
+    ("What encrypted tunnel helps on public Wi-Fi, in three letters?", "vpn"),
+    ("What proves to your browser that you reached the real website, and sits behind the padlock?", "certificate"),
+    ("What is software that pretends to be useful but is really harmful called, named after a horse?", "trojan"),
+    ("What type of attack puts an attacker secretly between you and a website?", "man in the middle"),
+    ("What should you never do with a password on two different websites?", "reuse it"),
+    ("What do you call software that secretly watches what you do?", "spyware"),
+    ("A strong passphrase is made of a few random, unrelated what?", "words"),
+    ("What header tells a browser which sources of scripts a page may load, in three words?", "content security policy"),
+    ("What should you do before you click a link in a message that asks you to log in?", "check the sender"),
+]
+
+
 _BY_NAME = {alias: topic for topic, (aliases, _) in LESSONS.items() for alias in aliases}
 _BY_NAME.update({topic: topic for topic in LESSONS})
 
