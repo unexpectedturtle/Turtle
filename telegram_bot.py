@@ -361,7 +361,7 @@ class Bot:
         if not (self._stop and token and saved.get("owner")):
             return "The Telegram bot is not on, so I can't send that."
         contact = self.contacts().get(name)
-        if not isinstance(contact, dict) or not isinstance(contact.get("id"), int):
+        if not isinstance(contact, dict) or type(contact.get("id")) is not int or contact["id"] <= 0:
             return f"I don't have {name.title()} as a Telegram contact. Say \"add a Telegram contact called {name}\"."
         words = words.strip()[:500]
         if not words:
