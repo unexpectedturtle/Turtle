@@ -519,3 +519,8 @@ twice = tools.quick_reply("Open the music. Hey Turtle, open the music.")
 assert twice == tools.quick_reply("Open the music"), twice
 assert tools.quick_reply("Lay the music")[1][0]["type"] == "play_music", tools.quick_reply("Lay the music")
 assert tools.quick_reply("Hello there. Nice day.") is None
+
+import agenda as _agenda, datetime as _dt
+assert "too far" in _agenda.add("dentist", _dt.date(9999, 12, 31), "5 pm")
+assert "too far" in _agenda.add("dentist", _dt.date(1, 1, 1))
+print("far dates: ok")

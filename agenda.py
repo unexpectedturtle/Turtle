@@ -154,6 +154,8 @@ def when_in(text: str):
 def add(text, day: dt.date, hour="") -> str:
     text = " ".join(str(text).split()).strip(" .,")[:120]
     text = text[:1].upper() + text[1:] or "Something"
+    if not dt.date.today() - dt.timedelta(days=1) <= day <= dt.date.today() + dt.timedelta(days=3650):
+        return "That date is too far away. I keep dates up to ten years ahead."
     event = {"text": text, "date": day.isoformat(), "time": hour, "warn": 0}
     start, now = _start(event), dt.datetime.now()
     if hour and start < now - dt.timedelta(minutes=1):
