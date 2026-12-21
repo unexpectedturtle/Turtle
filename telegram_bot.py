@@ -53,11 +53,21 @@ ASK = {"Add a task": ("What should I add to your to-do list?", lambda words: f"a
 # The "/" commands: a button's name, or what the words after the command turn into.
 SHORT = {"today": "Morning briefing", "todo": "My to-do list", "reminders": "My reminders", "calendar": "My calendar",
          "status": "Laptop status", "battery": "Battery", "focus": "Focus time", "disk": "Disk space", "news": "Security news", "add": "Add a task", "remind": "Remind me"}
+# Laptop controls: "/volume 30" says "set the volume to 30" for you. (command: sentence, what to write when the number is missing)
+LAPTOP = {"volume": ("set the volume to {}", "Write it like this: /volume 30"),
+          "brightness": ("set the screen brightness to {}", "Write it like this: /brightness 60"),
+          "mode": ("{} mode", "Write it like this: /mode turbo (or silent, balanced, performance)"),
+          "keys": ("keyboard light {}", "Write it like this: /keys off, /keys 50, /keys red or /keys rainbow"),
+          "mute": ("mute", None), "lock": ("lock the laptop", None), "screenshot": ("take a screenshot", None),
+          "pause": ("pause the music", None), "next": ("next song", None)}
 COMMANDS = [("today", "Morning briefing"), ("todo", "My to-do list"), ("add", "Add a task: /add buy milk"),
             ("done", "Finish a task: /done buy milk"),
             ("remind", "Remind me: /remind call mom at 5 pm"), ("reminders", "My reminders"), ("calendar", "Today's calendar"),
             ("note", "Save a note: /note buy a cable"), ("notes", "Read my notes"), ("status", "How is my laptop"),
-            ("battery", "Battery level"), ("focus", "Focus time this week"), ("disk", "What fills the disk"), ("news", "Three security headlines"), ("help", "What I can do"), ("off", "Switch the bot off")]
+            ("battery", "Battery level"), ("focus", "Focus time this week"), ("disk", "What fills the disk"), ("news", "Three security headlines"),
+            ("volume", "Sound: /volume 30"), ("brightness", "Screen: /brightness 60"), ("mode", "Laptop mode: /mode turbo"),
+            ("keys", "Keyboard light: /keys 50"), ("mute", "Mute or unmute"), ("lock", "Lock the laptop"),
+            ("screenshot", "Take a screenshot"), ("pause", "Pause the music"), ("next", "Next song"), ("help", "What I can do"), ("off", "Switch the bot off")]
 HELP = "\n".join(f"/{name} - {what}" for name, what in COMMANDS) + "\n\nOr just write to me."
 LABELS = [*MENU, *ASK]
 KEYBOARD = {"keyboard": [[{"text": label} for label in LABELS[i:i + 2]] for i in range(0, len(LABELS), 2)],
@@ -263,6 +273,11 @@ class Bot:
                 if not rest:
                     return "Write it like this: /note buy a cable"
                 text, own, asked = f"take a note {rest}", True, None
+            elif name in LAPTOP:
+                sentence, usage = LAPTOP[name]
+                if usage and not re.fullmatch(r"[A-Za-z0-9 %.]{1,25}", rest or ""):
+                    return usage
+                text, own, asked = sentence.format(rest), True, None
             elif name in SHORT:
                 label = SHORT[name]
                 if label in ASK and rest:

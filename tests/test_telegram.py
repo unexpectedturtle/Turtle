@@ -149,8 +149,8 @@ try:
     tools.run_actions = (lambda real: lambda actions, reminders: (
         [a for a in actions if not brain.from_phone(a)] and sys.exit("a blocked action ran"), real(actions, reminders))[1])(tools.run_actions)
     for words in ("open notion", "type hello", "explain my screen", "find my CV", "check the security of example.com",
-                  "is my laptop safe", "what devices are on my network", "lock the laptop", "turbo mode",
-                  "set up the telegram bot", "start study mode", "start study mode every day at 7 pm", "take a screenshot",
+                  "is my laptop safe", "what devices are on my network",
+                  "set up the telegram bot", "start study mode", "start study mode every day at 7 pm",
                   "delete all my notes", "cancel all reminders", "play some music", "something only the AI understands"):
         assert message(words) == brain.NOT_FROM_PHONE, (words, sent[-1])
     for words in ("forget everything about me", "call me Bob", "remember that I like tea"):
@@ -188,6 +188,8 @@ try:
                  "focus", "pomodoro", "routine", "routine_timer", "close_app", "mascot", "own_windows", "dictate",
                  "voice", "remember", "city", "translate", "webcheck", "pccheck", "telegram", "reminders"):
         for do in ("remove", "delete_all", "cancel", "clear", "lock", "screenshot", "open", "show"):
+            if kind == "laptop" and do in ("lock", "screenshot"):
+                continue                                              # these two are allowed from the phone now
             ai["actions"] = [{"type": kind, "do": do, "name": "x", "url": "https://example.com", "text": "x",
                               "value": 1, "show": True, "query": "x"}]
             said = message("something only the AI understands")
@@ -287,3 +289,25 @@ said, told = telegram_bot.battery_alert(True, 80, False)                        
 assert told is False
 assert telegram_bot.battery_alert(False, None, False) == (None, False)            # no battery (a desktop)
 print("battery alert: ok")
+
+# ---- laptop controls from the phone: only the settings, nothing else
+for action, ok in (({"type": "laptop", "do": "volume", "value": 30}, True), ({"type": "laptop", "do": "brightness", "value": 50}, True),
+                   ({"type": "laptop", "do": "mode", "value": "turbo"}, True), ({"type": "laptop", "do": "keyboard", "value": 2}, True),
+                   ({"type": "laptop", "do": "keyboard_colour", "value": "red"}, True), ({"type": "laptop", "do": "lock"}, True),
+                   ({"type": "media", "key": "next"}, True), ({"type": "laptop", "do": "mute"}, True),
+                   ({"type": "laptop", "do": "show_desktop"}, False), ({"type": "laptop", "do": "open_screenshot"}, False),
+                   ({"type": "open_app", "name": "notion"}, False), ({"type": "dictate", "text": "x"}, False),
+                   ({"type": "media", "key": "unknown"}, False), ({"type": "laptop", "do": "close_app"}, False)):
+    assert brain.from_phone(action) is ok, action
+for command, expect in (("/volume 30", "volume"), ("/brightness 60", "brightness"), ("/mode turbo", "mode"), ("/keys red", "keyboard"),
+                        ("/mute", "mute"), ("/lock", "lock"), ("/screenshot", "screenshot"), ("/next", "media")):
+    sent_to_brain = []
+    bot.turtle.handle = lambda words, sent_to_brain=sent_to_brain: sent_to_brain.append(words) or ("ok", [])
+    assert bot.answer(command) == "ok", command
+    got = tools.quick_reply(sent_to_brain[0], remote=True)
+    assert got and got[1][0]["type"] in ("laptop", "media") and brain.from_phone(got[1][0]), (command, sent_to_brain, got)
+assert "/volume 30" in bot.answer("/volume") and "/volume 30" in bot.answer("/volume loud; rm -rf")
+assert "/mode turbo" in bot.answer("/mode")
+assert "/volume" in telegram_bot.HELP and "/lock" in telegram_bot.HELP
+assert len(telegram_bot.COMMANDS) <= 100 and all(len(d) <= 256 and n.islower() for n, d in telegram_bot.COMMANDS)
+print("laptop controls from the phone: ok")

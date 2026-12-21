@@ -121,7 +121,9 @@ Write to Turtle from your phone when you're not at home. Free.
 3. Send the 6-digit code from that window to your bot. From then on it answers only your account.
 
 From your phone: questions, to-do list, calendar, reminders, notes, weather, battery and how the laptop is doing.
-It can't open anything, type, read your screen or files, run security checks or change settings.
+From the phone you can also change the laptop's sound, screen brightness, mode, keyboard light, mute, lock it, take a screenshot and control the music
+(`/volume 30`, `/brightness 60`, `/mode turbo`, `/keys red`, `/mute`, `/lock`, `/screenshot`, `/pause`, `/next`, or just write it).
+It can't open anything, type, read your screen or files, or run security checks.
 The buttons under the chat do the common things: to-do list, reminders, calendar, briefing, laptop status, battery,
 "Add a task" and "Remind me". Type `/` for commands: /today, /todo, /add, /done, /focus, /disk, /news, /remind, /reminders, /calendar, /note,
 /notes, /status, /battery, /help, /off. A reminder set from the phone is also sent to the phone when it comes due; say *"send my reminders to Telegram too"* at the laptop to get every reminder and timer there.
