@@ -4,7 +4,7 @@ import isolate  # noqa: F401  (keeps your real data safe; must come first)
 import io
 import time
 
-import av
+import compat  # noqa: F401  (like the real program: PyAV is replaced by an empty stand-in)
 import numpy as np
 
 import brain
@@ -24,8 +24,9 @@ assert not brain.from_phone({"type": "telegram", "do": "call", "say": "x"})     
 
 # the sound: a real Ogg/Opus file
 tone = (np.sin(2 * np.pi * 440 * np.arange(22050) / 22050) * 8000).astype(np.int16)
-ogg = voice_note.to_ogg(tone, 22050)
+ogg = voice_note.to_ogg(tone, 22050)           # must work even though compat hid PyAV
 assert ogg[:4] == b"OggS"
+import av  # noqa: E402  (the real one is back after the first use)
 with av.open(io.BytesIO(ogg)) as container:
     assert container.streams.audio[0].codec_context.name == "opus" and 0.9 < container.duration / 1e6 < 1.2
 try:
@@ -125,4 +126,13 @@ for _ in range(30):                                                          # a
     bot.sent_times.append(time.time())
 settings_now["contacts"] = {"anna": {"id": 7, "name": "anna"}}
 assert "a lot" in bot.send_to("anna", "again")
+
+# no encoder at all: the same words still arrive, as a sound file
+real = voice_note.to_ogg
+voice_note.to_ogg = lambda samples, rate: (_ for _ in ()).throw(ImportError("blocked"))
+calls.clear()
+bot.deliver_voice("T", 7, tone, 22050)
+assert calls and calls[0][0] == "sendAudio", calls
+voice_note.to_ogg = real
+assert voice_note.to_wav(tone, 22050)[:4] == b"RIFF"
 print("telegram contacts: ok")

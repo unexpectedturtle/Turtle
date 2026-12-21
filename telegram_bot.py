@@ -190,6 +190,19 @@ class Bot:
         if not data.get("ok"):
             raise RuntimeError(f"{data.get('error_code', answer.status_code)} {data.get('description', '')}")
 
+    def deliver_voice(self, token, chat, samples, rate):
+        """A voice message; if it can't be made the usual way, the same words as a sound file you can still play."""
+        import voice_note
+        try:
+            return self.send_voice(token, chat, voice_note.to_ogg(samples, rate))
+        except ImportError as error:
+            log.warning("Voice message encoder: %s. Sending a sound file instead.", scrub(error)[:200])
+        wav = voice_note.to_wav(samples, rate)
+        answer = requests.post(f"{API}/bot{token}/sendAudio", data={"chat_id": chat, "title": "Turtle"},
+                               files={"audio": ("turtle.wav", wav, "audio/wav")}, timeout=60)
+        if not answer.json().get("ok"):
+            raise RuntimeError(f"{answer.status_code} sound file refused")
+
     def voice_call(self, words: str, render) -> str:
         """"Call my phone": Turtle's own voice, as a voice message on your phone. render(text) -> (samples, rate)."""
         token, saved = load_token(), settings()
@@ -199,9 +212,8 @@ class Bot:
 
         def go():
             try:
-                import voice_note
                 samples, rate = render(words)
-                self.send_voice(token, saved["owner"], voice_note.to_ogg(samples, rate))
+                self.deliver_voice(token, saved["owner"], samples, rate)
                 write_log("turtle: (voice message)")
             except Exception as error:
                 log.warning("Telegram voice message: %s", scrub(error)[:200])
@@ -363,9 +375,8 @@ class Bot:
         def go():
             try:
                 if voice:
-                    import voice_note
                     samples, rate = voice(words)
-                    self.send_voice(token, contact["id"], voice_note.to_ogg(samples, rate))
+                    self.deliver_voice(token, contact["id"], samples, rate)
                 else:
                     self.call(token, "sendMessage", chat_id=contact["id"], text=f"Message from Turtle: {words}")
                 write_log(f"turtle: sent to {name}: {'(voice) ' if voice else ''}{words}")

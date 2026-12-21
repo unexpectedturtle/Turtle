@@ -4,15 +4,43 @@ PyAV (already installed for the speech recogniser) does the encoding: nothing ne
 """
 
 import io
+import sys
+import wave
 
-import av
 import numpy as np
 
 RATE = 48000                      # Opus takes 8, 12, 16, 24 or 48 kHz
 
 
+def _real_av():
+    """compat.py puts an empty placeholder where PyAV should be (Smart App Control may block it). Voice messages need the real one."""
+    stub = sys.modules.get("av")
+    if stub is not None and not getattr(stub, "__turtle_stub__", False):
+        return stub
+    sys.modules.pop("av", None)
+    try:
+        import av
+        return av
+    except Exception:
+        if stub is not None:
+            sys.modules["av"] = stub
+        raise
+
+
+def to_wav(samples, rate: int) -> bytes:
+    """The plain fallback: a .wav file, which needs nothing extra."""
+    out = io.BytesIO()
+    with wave.open(out, "wb") as file:
+        file.setnchannels(1)
+        file.setsampwidth(2)
+        file.setframerate(rate)
+        file.writeframes(np.asarray(samples, dtype=np.int16).tobytes())
+    return out.getvalue()
+
+
 def to_ogg(samples, rate: int) -> bytes:
     """Mono 16-bit samples -> the bytes of an Ogg/Opus file."""
+    av = _real_av()
     samples = np.asarray(samples, dtype=np.int16).reshape(1, -1)
     if samples.size == 0:
         raise ValueError("no sound to send")
