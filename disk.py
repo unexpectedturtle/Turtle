@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 BUDGET = 8.0                       # seconds for the whole count
+CLOUD_ONLY = 0x1000 | 0x40000 | 0x400000      # offline, recall on open, recall on data access
 FOLDERS = ("Downloads", "Desktop", "Documents", "Pictures", "Videos", "Music", "OneDrive", "AppData/Local/Temp")
 
 
@@ -29,7 +30,10 @@ def size_of(folder: Path, deadline: float):
                         if entry.is_dir(follow_symlinks=False):
                             stack.append(entry.path)
                         elif entry.is_file(follow_symlinks=False):
-                            total += entry.stat(follow_symlinks=False).st_size
+                            info = entry.stat(follow_symlinks=False)
+                            if getattr(info, "st_file_attributes", 0) & CLOUD_ONLY:
+                                continue                # a OneDrive file that is only online takes no space here
+                            total += info.st_size
                     except OSError:
                         continue
         except OSError:

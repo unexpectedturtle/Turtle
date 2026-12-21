@@ -31,3 +31,23 @@ for words in ("delete my downloads", "clean my disk", "what is the space between
     got = tools.quick_reply(words, remote=True)
     assert not got or got[1] != [{"type": "disk"}], (words, got)
 print("disk check: all good")
+
+# a OneDrive file that is only online (a "placeholder") is not counted: it takes no room on this disk
+import types
+real_scandir = disk.os.scandir
+fake_info = types.SimpleNamespace(st_size=10 * 1024 ** 3, st_file_attributes=0x400000)
+class FakeEntry:
+    path, name = "x", "x"
+    def is_symlink(self): return False
+    def is_dir(self, follow_symlinks=False): return False
+    def is_file(self, follow_symlinks=False): return True
+    def stat(self, follow_symlinks=False): return fake_info
+class FakeScan:
+    def __enter__(self): return [FakeEntry()]
+    def __exit__(self, *a): return False
+disk.os.scandir = lambda path: FakeScan()
+assert disk.size_of(home, 10 ** 12) == (0, True)
+fake_info.st_file_attributes = 0
+assert disk.size_of(home, 10 ** 12)[0] == 10 * 1024 ** 3
+disk.os.scandir = real_scandir
+print("disk check: online-only files ok")
