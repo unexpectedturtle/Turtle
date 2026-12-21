@@ -2,6 +2,8 @@
 
 **T.U.R.T.L.E.**: Technological Unified Responsive Thinking Learning Entity.
 
+[![Tests](https://github.com/unexpectedturtle/Turtle/actions/workflows/tests.yml/badge.svg)](https://github.com/unexpectedturtle/Turtle/actions/workflows/tests.yml)
+
 Say **"Hey Turtle"**. A glowing window fades in, Turtle listens, thinks, and answers out
 loud. Then it fades away and waits for you again.
 
