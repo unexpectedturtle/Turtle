@@ -678,6 +678,22 @@ def run_gui():
         if saved.get("enabled") and saved.get("owner") and the_bot():
             the_bot().start()
     QTimer.singleShot(2000, start_telegram)
+    told_battery = [False]
+
+    def check_battery():                                    # only if you asked for everything on your phone
+        try:
+            if not telegram_bot.settings().get("copy_all"):
+                return
+            import pc
+            percent, plugged = pc.power()
+            said, told_battery[0] = telegram_bot.battery_alert(told_battery[0], percent, plugged)
+            if said and the_bot():
+                the_bot().tell(said)
+        except Exception:
+            log.exception("Battery check for Telegram failed")
+    battery_timer = QTimer()
+    battery_timer.timeout.connect(check_battery)
+    battery_timer.start(60_000)
     pet.next_due = lambda: assistant.reminders.items[0] if assistant.reminders and assistant.reminders.items else None
 
     def battery_low():

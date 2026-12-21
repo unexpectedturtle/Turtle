@@ -9,7 +9,7 @@ next number and the date.
 
 **Added**
 - Telegram: buttons and "/" commands (today, todo, add, done, remind, note, focus, status, battery, help, off); reminders set from the phone are also sent to the phone
-- "Send my reminders to Telegram too": every reminder, timer and Pomodoro break also arrives on your phone (and "stop sending my reminders to Telegram")
+- "Send my reminders to Telegram too": every reminder, timer and Pomodoro break also arrives on your phone, and so does one warning when the battery is at 20 percent (and "stop sending my reminders to Telegram")
 - "Explain the last report": what each missing protection of your last website check means, in plain words (only at the laptop)
 - "Quiz me on cybersecurity": 22 ready-made questions, no AI and no internet needed
 - The security tutor (`tutor.py`): "teach me about SQL injection", "what is phishing?", "what security topics can you teach me?" (15 short lessons, offline and the same every time)

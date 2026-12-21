@@ -265,3 +265,25 @@ try:
 finally:
     telegram_bot.delete_token()
 print("Telegram bot: all good")
+
+# ---- the low-battery warning: once, then silent until charged
+told = False
+said, told = telegram_bot.battery_alert(told, 45, False)
+assert said is None and told is False
+said, told = telegram_bot.battery_alert(told, 20, False)
+assert "20 percent" in said and told is True
+for percent in (19, 15, 8):
+    said, told = telegram_bot.battery_alert(told, percent, False)
+    assert said is None and told is True
+said, told = telegram_bot.battery_alert(told, 12, True)                           # plugged in: reset
+assert said is None and told is False
+said, told = telegram_bot.battery_alert(told, 25, False)                          # between 20 and 30: no warning, no reset needed
+assert said is None and told is False
+said, told = telegram_bot.battery_alert(told, 9, False)
+assert "9 percent" in said and told is True
+said, told = telegram_bot.battery_alert(True, 25, False)                          # still told, between 20 and 30: stays quiet
+assert said is None and told is True
+said, told = telegram_bot.battery_alert(True, 80, False)                          # charged up: reset
+assert told is False
+assert telegram_bot.battery_alert(False, None, False) == (None, False)            # no battery (a desktop)
+print("battery alert: ok")

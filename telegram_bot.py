@@ -100,6 +100,15 @@ def scrub(text) -> str:
     return TOKEN.sub("<token>", str(text))
 
 
+def battery_alert(already_told: bool, percent, plugged):
+    """(message or None, already_told): one warning when the battery runs low, then silence until it has been charged."""
+    if percent is None or plugged or percent > 30:
+        return None, False if (plugged or (percent or 0) > 30) else already_told
+    if percent <= 20 and not already_told:
+        return f"Your laptop battery is at {percent} percent and not charging.", True
+    return None, already_told
+
+
 # ------------------------------------------------------------------ settings on disk (no secrets)
 def settings() -> dict:
     return store.read_json(config.DATA_DIR / "telegram.json", dict)
