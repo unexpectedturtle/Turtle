@@ -77,3 +77,14 @@ for words in ("explain the last report", "explain my website check", "what does 
     assert got and got[1] == [{"type": "tutor", "topic": "report"}], (words, got)
 assert not brain.from_phone({"type": "tutor", "topic": "report"}) and brain.from_phone({"type": "tutor", "topic": "phishing"})
 print("report explanation: all good")
+
+# ---- only real security topics get the ready-made quiz; "home security cameras" is a question for the AI
+for topic, expected in (("cybersecurity", True), ("security", True), ("network security", True), ("ethical hacking", True),
+                        ("computer security basics", True), ("home security cameras", False), ("the security council", False),
+                        ("hacking my life", False), ("biology", False)):
+    asked = []
+    quizzer = brain.Brain(reminders)
+    quizzer.ask = lambda prompt, system=None, asked=asked: asked.append(prompt) or {"questions": [{"q": "What is 1+1?", "a": "two"}]}
+    quizzer.handle(f"Quiz me on {topic}")
+    assert bool(asked) is not expected, (topic, asked)
+print("quiz topics: all good")
