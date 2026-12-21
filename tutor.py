@@ -110,6 +110,10 @@ def topics() -> str:
 def parse(t: str):
     """"teach me about phishing" -> an action. Only the topics above; anything else goes to the AI."""
     t = re.sub(r"\s+", " ", t.lower()).strip(" .!?")
+    if re.fullmatch(r"(?:please )?(?:explain|read|go through|tell me about|what do you think of)(?: me)? (?:the |my )?(?:last |latest )?(?:website |web |security |site )?"
+                    r"(?:report|check|results?)(?: in (?:simple|plain|easy) (?:words|english|terms))?"
+                    r"|what does (?:the |my )?(?:last |latest )?(?:website |security |site )?(?:report|results?) mean", t):
+        return {"type": "tutor", "topic": "report"}
     if re.fullmatch(r"(?:what|which) (?:security |cyber ?security |hacking )?(?:topics|lessons|subjects) (?:can|do) you (?:teach|know|have)(?: me)?"
                     r"|(?:list|show|tell me) (?:the |your )?(?:security |cyber ?security )?(?:topics|lessons)|what can you teach me(?: about security)?"
                     r"|security (?:topics|lessons)", t):
@@ -129,6 +133,9 @@ def parse(t: str):
 
 
 def lesson(topic: str) -> str:
+    if topic == "report":
+        import webcheck
+        return webcheck.explain_last()
     if not topic:
         return topics()
     if topic not in LESSONS:

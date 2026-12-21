@@ -298,6 +298,42 @@ def summary(report) -> str:
     return " ".join(words)
 
 
+MEANING = {
+    "HSTS": "HSTS tells browsers to always use the secure version of your site, so nobody can trick a visitor into the unsecure one.",
+    "Content-Security-Policy": "A Content-Security-Policy lists where scripts may come from, which stops most script injection attacks.",
+    "Clickjacking protection": "Without clickjacking protection, another site can hide yours in an invisible frame and trick visitors into clicking on it.",
+    "X-Content-Type-Options": "X-Content-Type-Options stops browsers from guessing file types, which attackers can abuse to run a harmful file.",
+    "Referrer-Policy": "A Referrer-Policy limits how much of your site's address is shared with other sites when visitors click away.",
+    "Cookie": "A cookie without all its flags can be stolen by scripts, sent over an unsecure connection, or used by other sites. "
+              "Secure, HttpOnly and SameSite close those doors.",
+}
+
+
+def explain_last() -> str:
+    """The newest website report, in plain words: what each missing protection means."""
+    folder = config.DATA_DIR / "reports"
+    files = sorted(folder.glob("web-*.json")) if folder.is_dir() else []
+    if not files:
+        return "I haven't checked a website yet. Say, check the security of, and the address."
+    try:
+        report = json.loads(files[-1].read_text(encoding="utf-8"))
+        controls = report.get("controls", [])
+    except (OSError, ValueError, AttributeError):
+        return "I couldn't read the last report."
+    missing = [c for c in controls if isinstance(c, dict) and c.get("status") != "ok"]
+    site = str(report.get("site") or "the site")
+    if not missing:
+        return f"In the last check of {site}, every protection I look for was there. Nothing to fix."
+    said = []
+    for c in missing[:4]:
+        name = str(c.get("check", ""))
+        said.append(MEANING.get("Cookie" if name.startswith("Cookie") else name, f"{name} is missing.")
+                    + (f" Fix: {c['advice']}" if c.get("advice") else ""))
+    more = len(missing) - 4
+    return f"In the last check of {site}, {len(missing)} protection{'s were' if len(missing) != 1 else ' was'} missing. " \
+           + " ".join(said) + (f" And {more} more in the full report." if more > 0 else "")
+
+
 def save(report, kind: str, text: str):
     """data/reports/: the report as JSON (for programs) and as text (for you). Returns the text file."""
     folder = config.DATA_DIR / "reports"

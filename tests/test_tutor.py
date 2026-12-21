@@ -51,3 +51,29 @@ for _ in range(5):
 assert score == 5 and "You got 5 out of 5" in said and "Perfect" in said, (score, said)
 assert not thinker.quiz_on
 print("security quiz: all good")
+
+# ---- "explain the last report": plain words about what is missing; never for the phone
+import json
+import config
+import webcheck
+assert "haven't checked a website" in tools.run_actions([{"type": "tutor", "topic": "report"}], reminders)[0][0]
+folder = config.DATA_DIR / "reports"
+folder.mkdir(exist_ok=True)
+(folder / "web-example.com-20261221-010101.json").write_text(json.dumps({"site": "example.com", "controls": [
+    {"check": "HSTS", "status": "missing", "detail": "not sent", "advice": "Send Strict-Transport-Security."},
+    {"check": "Content-Security-Policy", "status": "ok", "detail": "x", "advice": ""},
+    {"check": "Cookie session", "status": "missing", "detail": "missing HttpOnly", "advice": "Set these flags on the cookie."},
+    {"check": "Referrer-Policy", "status": "missing", "detail": "", "advice": ""}]}), encoding="utf-8")
+said = webcheck.explain_last()
+assert "example.com" in said and "3 protections were missing" in said and "always use the secure version" in said, said
+assert "HttpOnly" in said and "limits how much of your site's address" in said and "Content-Security-Policy" not in said
+(folder / "web-example.com-20261221-020202.json").write_text("{broken", encoding="utf-8")
+assert "couldn't read" in webcheck.explain_last()
+(folder / "web-example.com-20261221-020202.json").write_text(json.dumps({"site": "ok.example", "controls": [
+    {"check": "HSTS", "status": "ok", "detail": "", "advice": ""}]}), encoding="utf-8")
+assert "Nothing to fix" in webcheck.explain_last()
+for words in ("explain the last report", "explain my website check", "what does the report mean", "read the security results"):
+    got = tools.quick_reply(words)
+    assert got and got[1] == [{"type": "tutor", "topic": "report"}], (words, got)
+assert not brain.from_phone({"type": "tutor", "topic": "report"}) and brain.from_phone({"type": "tutor", "topic": "phishing"})
+print("report explanation: all good")

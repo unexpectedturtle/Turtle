@@ -102,6 +102,7 @@ def from_phone(action) -> bool:
     kind, do = action.get("type"), action.get("do")
     return (kind in ("answer", "set_reminder", "briefing", "weather", "web_search", "fun", "repeat", "sleep", "focus_week", "disk", "news", "tutor")
             and not action.get("routine")
+            and not (kind == "tutor" and action.get("topic") == "report")        # your reports stay on the laptop
             or kind == "reminders" and do in ("list", "left")
             or kind == "todo" and do in ("add", "read", "done")
             or kind in ("calendar", "note") and do in ("add", "read")

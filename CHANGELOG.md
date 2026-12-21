@@ -9,6 +9,7 @@ next number and the date.
 
 **Added**
 - Telegram: buttons and "/" commands (today, todo, add, done, remind, note, focus, status, battery, help, off); reminders set from the phone are also sent to the phone
+- "Explain the last report": what each missing protection of your last website check means, in plain words (only at the laptop)
 - "Quiz me on cybersecurity": 22 ready-made questions, no AI and no internet needed
 - The security tutor (`tutor.py`): "teach me about SQL injection", "what is phishing?", "what security topics can you teach me?" (15 short lessons, offline and the same every time)
 - The practice lab (`lab.py`): "start the practice lab" opens a deliberately weak website that exists only on this laptop. Five tasks (a secret header, a file nobody meant to show, script injection, SQL injection, a default password) with hints, flags and an explanation of the fix. It listens on 127.0.0.1 only, answers only to the local address, and has no access to your files
