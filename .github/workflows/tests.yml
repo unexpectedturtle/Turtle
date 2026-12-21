@@ -1,0 +1,33 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install the packages
+        run: pip install -r requirements.txt
+      - name: Run the tests
+        shell: bash
+        run: |
+          # The wake-word tests need the downloaded models and your voice recordings, so they run only on your laptop.
+          failed=0
+          for test in tests/test_*.py; do
+            case "$test" in *wake_stream*|*wake_check*) continue;; esac
+            echo "::group::$test"
+            if python "$test"; then echo "passed: $test"; else echo "FAILED: $test"; failed=1; fi
+            echo "::endgroup::"
+          done
+          exit $failed
