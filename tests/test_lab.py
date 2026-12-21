@@ -111,3 +111,19 @@ for do in ("start", "stop", "hint", "flag"):
     action = {"type": "lab", "do": do, "text": "x"}
     assert not brain.allowed(action) and not brain.from_phone(action)
 print("practice lab: all good")
+
+# ---- the whole way through Turtle's brain, as you would say it
+store.write_json(config.DATA_DIR / "lab.json", {})                       # start from the first task
+lab._session = None
+thinker = brain.Brain(reminders)
+thinker.ask = lambda *args, **kwargs: {"say": "AI", "actions": []}
+said = thinker.handle("Start the practice lab")[0]
+assert "practice lab is open" in said and "Task 1 of 5" in said, said
+assert thinker.handle("Give me a hint")[0].startswith("In Chrome")
+assert thinker.handle("The flag is cobalt maple harbor")[0] == "That is not the flag. Say, give me a hint, if you are stuck."
+assert thinker.handle("The flag is amber falcon river")[0].startswith("Correct!")
+assert "Task 3 of 5" not in thinker.handle("What's the task")[0] and "Task 2 of 5" in thinker.handle("What's the task")[0]
+assert "closed" in thinker.handle("Stop the practice lab")[0] and not lab.active()
+assert thinker.handle("Give me a hint")[0] == "AI"                         # closed again: an ordinary question
+lab._session = None
+print("practice lab through the brain: all good")
