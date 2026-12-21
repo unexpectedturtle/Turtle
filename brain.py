@@ -110,11 +110,7 @@ def from_phone(action) -> bool:
 
 def laptop_status() -> str:
     import sysstats
-    stats = sysstats.SystemStats()
-    stats.refresh()
-    time.sleep(0.6)
-    stats.refresh()
-    return sysstats.summary_sentence(stats.snapshot()[0])
+    return sysstats.quick_summary()
 
 
 def allowed(action) -> bool:

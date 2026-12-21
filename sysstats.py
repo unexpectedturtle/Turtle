@@ -134,7 +134,8 @@ class SystemStats:
         return [(name, kb / 2**20) for name, kb in top]
 
     # ----------------------------------------------------------------- loop
-    def refresh(self, slow=False):
+    def refresh(self, slow=False, quick=False):
+        """quick: only the processor, memory and battery (and the graphics card unless gpu is False)."""
         cpu = self._cpu()
         ram, ram_used, ram_total = self._memory()
         disk = shutil.disk_usage(os.environ.get("SystemDrive", "C:") + "\\")
@@ -145,8 +146,9 @@ class SystemStats:
                   "disk": 100.0 * disk.used / disk.total, "disk_used": disk.used / 2**30,
                   "disk_total": disk.total / 2**30, "battery": battery, "plugged": plugged,
                   "down": down, "up": up, "uptime": ctypes.windll.kernel32.GetTickCount64() / 1000}
-        update.update(self._gpu())
-        if slow or "top" not in self.data:
+        if quick != "prime":
+            update.update(self._gpu())
+        if not quick and (slow or "top" not in self.data):
             update["top"] = self._top_apps()
         with self.lock:
             self.data.update(update)
@@ -177,6 +179,16 @@ class SystemStats:
     def snapshot(self):
         with self.lock:
             return dict(self.data), {key: list(values) for key, values in self.history.items()}
+
+
+def quick_summary() -> str:
+    """The answer to "how is my laptop doing?" in about a second: the first reading only starts the
+    processor clock, so it skips the slow graphics-card and busy-apps lookups."""
+    stats = SystemStats()
+    stats.refresh(quick="prime")
+    time.sleep(0.5)
+    stats.refresh(quick=True)
+    return summary_sentence(stats.snapshot()[0])
 
 
 def summary_sentence(data) -> str:

@@ -1189,11 +1189,7 @@ def run_actions(actions, reminders: Reminders):
                     hook(bool(action.get("show", True)))
                 if action.get("show", True):
                     import sysstats
-                    stats = sysstats.SystemStats()
-                    stats.refresh()
-                    time.sleep(0.6)
-                    stats.refresh()
-                    notes.append(sysstats.summary_sentence(stats.snapshot()[0]))
+                    notes.append(sysstats.quick_summary())
                 else:
                     notes.append("Closed.")
                 replace = True
