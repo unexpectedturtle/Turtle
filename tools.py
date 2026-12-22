@@ -581,7 +581,7 @@ def fix_misheard(text: str) -> str:
         text = _DOT_TIME.sub(r"\1 \2:\3", text)
     for wrong, right in _MISHEARD:
         text = wrong.sub(right, text)
-    text = re.sub(r"\b(windows|silent|turbo|performance|balanced|game|sleep|focus) mod(?=[\s.!?]*$)", r"\1 mode", text, flags=re.IGNORECASE)
+    text = re.sub(r"^((?:please )?(?:(?:switch|set|go|put|turn on|change)(?: (?:it|my laptop|the laptop))?(?: (?:to|on|in|into))?(?: the)? )?(?:windows|silent|turbo|performance|balanced|game|sleep|focus)) mod(?=[\s.!?]*$)", r"\1 mode", text, flags=re.IGNORECASE)
     text = re.sub(r"^((?:start|stop|cancel|pause)(?: the| a)?),? (?:pomodora|polo[- ]?dota|pomodoros?|promo ?doro|pomodor)(?=[\s.!?]*$)", r"\1 pomodoro", text, flags=re.IGNORECASE)
     text = re.sub(r"^to let (?=(?:my|all my|the|that|this) (?:\w+ )?(?:notes?|reminders?|tasks?|alarms?)\b)", "delete ", text, flags=re.IGNORECASE)
     text = re.sub(r"\b(can|could|should|must|will|would) to-do(?=[\s.!?]*$)", r"\1 do", text, flags=re.IGNORECASE)      # Turtle's own word list makes it hear "to-do"
@@ -843,6 +843,9 @@ def _several(text: str, remote: bool):
     return " ".join(say for say, wanted in found if say and wanted), actions
 
 
+LIST_NAME = re.compile(rf"\W*(?:(?:hey )?{CALLED}\W+)?(?:(?:my|the) )?(to[- ]?do list|notes|calendar)\W*", re.I)
+
+
 def quick_reply(text: str, remote=False, _split=True):
     """
     Answer the simplest requests instantly, without asking the AI (saves a few seconds).
@@ -850,7 +853,7 @@ def quick_reply(text: str, remote=False, _split=True):
     """
     text = said_once(fix_misheard(text.replace("\u2019", "'")))      # phones write don\u2019t with a curly apostrophe
     if _split:                                            # only the name of a list: you want to hear it
-        name = re.fullmatch(rf"\W*(?:(?:hey )?{CALLED}\W+)?(?:(?:my|the) )?(to[- ]?do list|notes|calendar)\W*", text, re.I)
+        name = LIST_NAME.fullmatch(text)
         if name:
             text = "what's on my calendar" if name[1].lower() == "calendar" else f"read my {name[1].lower()}"
     if not remote:                                        # "What is this? Tell me about it." is one question

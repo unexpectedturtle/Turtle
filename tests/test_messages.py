@@ -24,9 +24,10 @@ for words, do, app, who in (("Read my messages.", "read", "", ""), ("Read my Wha
                             ("Can you please read my new messages?", "read", "", ""), ("What's new on Discord?", "read", "discord", ""), ("Read my Whats App messages", "read", "whatsapp", "")):
     assert does(words) == {"type": "messages", "do": do, "app": app, "who": who}, (words, does(words))
 assert does("Read my last message")["last"] is True
+assert does("What did my mom write to me?")["who"] == "mom" == does("Do I have any messages from my mom?")["who"] and does("Read my messages to me")["who"] == ""
 for words in ("Read this message", "Read my message", "Explain this error message", "Send a message to Anna", "Send me a message and say hello", "Open WhatsApp", "Read my notes", "Read this text", "Read my emails",
               "What did you send me?", "What does this message mean?", "Messages", "Delete my messages", "Text me the answer", "Remind me to read my messages at five", "Add read my messages to my to-do list",
-              "Take a note: read my WhatsApp messages", "What did Einstein write?"):
+              "Take a note: read my WhatsApp messages", "What did Einstein write?", "Read the message to me", "Read the message aloud", "Check the signal"):
     assert not does(words), (words, does(words))
 assert not brain.from_phone({"type": "messages", "do": "read"}) and not brain.allowed({"type": "messages", "do": "read"})       # not from the phone, not the AI's own idea
 
@@ -78,6 +79,12 @@ assert messages.answer(who="ann")[0].startswith("I see no new messages from Ann"
 assert messages.answer(last=True)[0].startswith("Bob on WhatsApp")
 some[0]["text"] = "Your WhatsApp code: 123-456"
 assert "123" not in messages.answer()[0] and "sent a code" in messages.answer()[0]
+for text in ("Your passcode is 482913", "Kodunuz: 4821", "Your Steam code: F4K2P", "Use 482913 to log in", "4821", "Tesdiq kodu 55-12-90"):
+    some[0]["text"] = text
+    assert "sent a code" in messages.answer()[0], text
+for text in ("See you at 5", "The party is on 24 December", "It costs 1500 euros", "Call me on Friday"):
+    some[0]["text"] = text
+    assert "sent a code" not in messages.answer()[0], text
 some[0]["text"] = "\u041f\u0440\u0438\u0432\u0435\u0442"
 assert "can't read aloud" in messages.answer()[0]
 some[0]["text"] = "\U0001F600"

@@ -31,22 +31,24 @@ for words in ("Show your interface.", "Open your interface", "Show me your inter
 assert tools.fix_misheard("What can Jarvis to-do?") == "What can Jarvis to-do?" and tools.fix_misheard("What Jarvis can to-do?") == "What Jarvis can do?"
 assert study.skipped("Passive question.") and study.skipped("Pass the question.") and study.skipped("Pass this question")
 # these stay as they are
-for words in ("The mod for Minecraft", "Add mod to my to-do list", "What can to-do lists do for me?", "Volume up, volume up.", "Next song, next song", "No, no, no.", "Is sleep mode bad for my battery?"):
+for words in ("The mod for Minecraft", "Add mod to my to-do list", "What can to-do lists do for me?", "Volume up, volume up.", "Next song, next song", "No, no, no.", "Is sleep mode bad for my battery?", "Type I love this game mod", "Take a note: update the performance mod",
+              "Remind me to install the game mod"):
     assert tools.fix_misheard(words) == words, (words, tools.fix_misheard(words))
 assert does("Is sleep mode bad for my battery?") != [{"type": "sleep"}]
 
 # ------------------------------------------------------------------ what Whisper makes up out of noise
 for words in ("That's it for today, I hope you enjoyed the video.", "Thanks for watching!", "Please subscribe to my channel.", "See you in the next video."):
     assert listener.made_up(words), words
-for words in ("Open the YouTube video about the forest.", "Thank you very much.", "Play the next video", "How do I subscribe to a channel?", "Stop"):
+for words in ("Open the YouTube video about the forest.", "Thank you very much.", "Play the next video", "Text Anna I hope you enjoyed the video", "See you next time", "How do I subscribe to a channel?", "Stop"):
     assert not listener.made_up(words), words
 
 # ------------------------------------------------------------------ a sentence that isn't finished
 for words in ("Remind me to", "Set reminder for the...", "Add buy milk to my.", "Set an alarm for", "What is the", "Open the.", "Keyboard, light,", "Play the song called", "Remind me at",
-              "Send a message to", "Open Spotify and", "Turtle, add"):
+              "Send a message to", "Open Spotify and", "Add"):
     assert listener.unfinished(words), words
 for words in ("Turn it on.", "What time is it?", "Turn the light on", "What are you looking for?", "Where are you from?", "Open Notion.", "Snooze.", "", "Who are you talking to?", "Log in", "Set an alarm for 7 a.m.",
-              "Stop.", "Turn off", "Turn it off.", "What song is this", "Volume 30", "Remind me to call mom", "Let me in", "What are you thinking about?"):
+              "Stop.", "Turn off", "Turn it off.", "What song is this", "Volume 30", "Remind me to call mom", "Let me in", "What are you thinking about?",
+              "Is my alarm on?", "Turn my alarm on.", "Is Notion open?", "I'm all set.", "Tell me what this is about."):
     assert not listener.unfinished(words), words
 
 
@@ -84,6 +86,15 @@ assert asked == ["Open Notion."] and len(waits) == 1                            
 assert talk([one, two], {1000: "Open the", 1500: ""})[0] == ["Open the"]                         # the second time gave nothing: keep the first
 asked, waits = talk([one, two, two, two], {1000: "Open the", 1500: "Open the and", 2000: "Open the and Notion."})
 assert asked == ["Open the and Notion."] and len(waits) == 3                                      # at most twice
+assert talk([one], {1000: "Hey Turtle, what is my alarm set for?"})[1] == [config.NO_SPEECH_TIMEOUT]       # finished
+
+# an alarm that comes due while you think: it rings, and the half sentence is not carried out
+real_any_due, dues = tools.Reminders.any_due, [True]
+tools.Reminders.any_due = lambda self: dues.pop(0) if dues else False
+main.Assistant.ring_all, rang = lambda self, due: rang.append(due), []
+asked, waits = talk([one, None, two], {1000: "Open the", 500: "Open Notion."})
+tools.Reminders.any_due = real_any_due
+assert asked == ["Open Notion."], (asked, waits)
 print("hearing: ok")
 
 # ------------------------------------------------------------------ a time written with a dot: "6.30"

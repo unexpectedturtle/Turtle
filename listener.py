@@ -167,8 +167,8 @@ def is_gibberish(text: str) -> bool:
 
 
 # ... and these come from the videos it learned from.
-MADE_UP = re.compile(r"(?:.*\b(?:hope|glad) you(?:'ve)? enjoyed (?:the|this|my|today's) video\b.*|(?:thanks|thank you)(?: so much| very much)? for watching\b.*|"
-                     r"(?:i'll |i will )?see you (?:guys )?(?:in the|in my|next) (?:next )?(?:video|time)|(?:please |don't forget to |and )*(?:like and )?subscribe(?: to (?:my|the|our) channel)?)")
+MADE_UP = re.compile(r"(?!(?:please )?(?:text|send|message|type|write|tell|say|note|take|add|remind|translate|play|search)\b)(?:.*\b(?:hope|glad) you(?:'ve)? enjoyed (?:the|this|my|today's) video\b.*|(?:thanks|thank you)(?: so much| very much)? for watching\b.*|"
+                     r"(?:i'll |i will )?see you (?:guys )?(?:in the|in my|next) (?:next )?video|(?:please |don't forget to |and )*(?:like and )?subscribe(?: to (?:my|the|our) channel)?)")
 
 
 def made_up(text: str) -> bool:
@@ -178,13 +178,14 @@ def made_up(text: str) -> bool:
 _ORDER = r"(?:.*\b)?(?:remind|reminder|alarm|timer|add|set|put|send|play|open|search|tell|write|note|translate|call|move|show|find|quiz)\b.*"
 _NOT_FINISHED = re.compile(r".*\b(?:the|a|an|my|your|and|or|because)"                                   # nothing ends with these
                            rf"|{_ORDER}\b(?:to|for|from|with|of|about|called|named|saying)"             # an order doesn't end with these, a question may
-                           r"|.*\b(?:remind(?:er)?|alarm|timer|wake)\b.*\b(?:at|in|on)|(?:.*\b)?(?:remind me|add|set|open|search for|take a)")
+                           r"|(?:.*\b)?(?:remind me|wake me up|(?:set|put|make|add|create)\b.*\b(?:alarm|timer|reminder))\b.*\b(?:at|in)|(?:.*\b)?(?:remind me|search for|take a)"
+                           r"|(?:(?:hey|please|okay|ok|and|now|can you|could you) )*(?:add|set|open)")
 
 
 def unfinished(text: str) -> bool:
     """You stopped to think in the middle of a sentence: "Remind me to..." """
     words = text.lower().replace("\u2019", "'").strip()
-    if re.match(r"(?:what|who|where|which|why|how)\b", words) and not re.search(r"\b(?:the|a|an|my|your|and|or)\W*$", words):
+    if re.match(r"(?:what|who|where|which|why|how|is|are|was|were|am|do|does|did|has|have|had|i'm|it's|that's|he|she|they|we)\b|.*\b(?:what|who|where|which) (?:this|that|it|he|she|they|you|i|we)\b", words) and not re.search(r"\b(?:the|a|an|my|your|and|or)\W*$", words):
         return False
     return words.endswith((",", "...", "-", "\u2026")) and len(words) > 3 or bool(_NOT_FINISHED.fullmatch(words.strip(" .!?,-")))
 

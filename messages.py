@@ -75,7 +75,7 @@ def waiting(app="") -> tuple:
 
 _APP = rf"(?:{'|'.join(APPS)})"
 _ANY = rf"(?:(?:my|any|the|all|all my|some) )?(?:(?:new|unread|latest|last|newest|recent) )?(?:(?P<app>{_APP}) )?(?:messages?|texts|dms|chats)"
-_FROM = rf"(?: from (?P<who>(?!my\b)[\w .'-]{{1,30}}?))?(?: (?:on|in) (?P<app2>{_APP}))?"
+_FROM = rf"(?: from (?P<who>(?!my (?:phone|telegram|laptop)\b)[\w .'-]{{1,30}}?))?(?: (?:on|in) (?P<app2>{_APP}))?"
 _START = r"(?:(?:hey|please|okay|ok|so|and|now) )*(?:(?:can|could|would|will) you )?(?:please )?"
 _READ = re.compile(rf"{_START}(?:read|check|tell me|show me)(?: me)?(?: out)? {_ANY}{_FROM}(?: aloud| out loud| to me| for me| please)*")
 _CHECK = re.compile(rf"{_START}(?:check|read)(?: my| the)? (?P<app>{_APP})")
@@ -87,7 +87,7 @@ _WHAT = re.compile(rf"what did (?P<who>[\w .'-]{{1,30}}?) (?:write|text|message|
 
 def parse(text: str):
     t = re.sub(r"\s+", " ", re.sub(r"[?!,]|\.(?!\w)", " ", text.lower().replace("\u2019", "'").replace("whats app", "whatsapp"))).strip()
-    t = re.sub(r" (?:please|for me)$", "", t)
+    t = re.sub(r"(?: (?:please|for me|to me|aloud|out loud))+$", "", t) if not re.match(r"(?:what|who|did|has)\b", t) else t         # "what did Anna write to me"
     if re.search(r"\b(?:error|warning|this message|that message)\b", t) or len(t) > 120:
         return None
     for pattern, do in ((_WHO, "count"), (_WHAT, "read"), (_READ, "read"), (_CHECK, "read"), (_NEWS, "read"), (_COUNT, "count")):
@@ -100,6 +100,9 @@ def parse(text: str):
             return None                                  # only "messages": too little to go on
         if pattern is _READ and not (app or who) and re.fullmatch(r".*\b(?:read|check|me)(?: out)? (?:the |my |any )?message", t):
             return None                                  # "read my message": the one on the screen
+        if pattern is _CHECK and app in ("signal", "teams", "messenger", "slack") and f"my {app}" not in t:
+            return None                                  # "check the signal"
+        who = re.sub(r"^(?:my|the) ", "", who)           # "my mom" is saved as "Mom"
         if re.fullmatch(r"(?:the |my )?(?:you|i|we|he|she|it|they|turtle|claude)", who):
             return None
         last = {"last": True} if re.search(r"\b(?:last|latest|newest) (?:\w+ )?message\b", t) else {}
@@ -107,13 +110,18 @@ def parse(text: str):
     return None
 
 
-_CODE = re.compile(r"\b(?:codes?|otp|pin|kodu?|verification|verify|password|parol|şifrə|пароль|код)\b", re.I)
+_CODE = re.compile(r"\w*code\w*|\b(?:otp|pins?|2fa|kod\w*|verif\w*|password\w*|parol\w*|şifr\w*|пароль\w*|код\w*)\b|\b(?:log|sign) ?in\b", re.I)
+_SECRET = re.compile(r"\b(?=\w*\d)[A-Z0-9]{4,10}\b|\d[\d -]{2,}\d")            # 482913, 123-456, F4K2P
+
+
+def keeps_a_code(text: str) -> bool:
+    return bool(_CODE.search(text) and _SECRET.search(text) or re.fullmatch(r"\W*\d[\d -]{2,8}\d\W*", text))
 
 
 def _aloud(one: dict) -> str:
     import clip
     who = f"{one['who']} on {one['app']}"
-    if _CODE.search(one["text"]) and re.search(r"\d[\d -]{2,}\d", one["text"]):
+    if keeps_a_code(one["text"]):
         return f"{who} sent a code. I don't read codes aloud."
     if clip.other_letters(one["text"]):
         return f"{who} wrote in letters I can't read aloud."

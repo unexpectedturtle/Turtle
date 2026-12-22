@@ -424,8 +424,9 @@ class Assistant(threading.Thread):
             # No "Hey Turtle." hint for follow-ups: the hint must not make Whisper "hear" the name.
             hint = None if follow_ups else f"Hey {config.NAME}."
             raw = self.transcriber.transcribe(audio, prompt=hint)
+            rest = audio
             for _ in range(2):                   # "Remind me to...": you are thinking, so wait for the rest
-                if not unfinished(raw) or FILLERS.fullmatch(raw):
+                if not unfinished(after_the_name(raw) if begun else strip_wake_words(raw)) or FILLERS.fullmatch(raw):
                     break
                 self.bridge.state.emit("listening")
                 rest = record_utterance(ears, timeout=config.REST_SECONDS, on_level=self.bridge.level.emit,
@@ -435,6 +436,8 @@ class Assistant(threading.Thread):
                     break
                 audio = np.concatenate([audio, rest])
                 raw = self.transcriber.transcribe(audio, prompt=hint) or raw
+            if rest is None and self.reminders.any_due():
+                continue                         # an alarm came first: half a sentence is no command
             text = after_the_name(raw) if begun else strip_wake_words(raw)
             if begun and not text and not ears.more_to_come():
                 ears.frames.clear()
