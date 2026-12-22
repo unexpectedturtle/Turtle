@@ -76,6 +76,7 @@ class SettingsWindow(HudWidget):
     teach_requested = Signal()
     widget_requested = Signal(str)
     name_changed = Signal(str)
+    models = None                        # the offline AIs on this laptop, once asked
 
     def __init__(self):
         super().__init__("settings", "Settings", 520, 660)
@@ -114,6 +115,7 @@ class SettingsWindow(HudWidget):
         self.scroll.setWidget(inner)          # throws away the old page; done first, so the new one gets the window's style
         self._build()
         self.form.addStretch()
+        self.shown, self.shown_name = self.values(), self.name.text().strip()
 
     # ------------------------------------------------------------ building the page
     def section(self, text):
@@ -265,7 +267,9 @@ class SettingsWindow(HudWidget):
 
         self.section("Brain")
         self.combo("CLAUDE_MODEL", "Claude model", list(settings.SCHEMA["CLAUDE_MODEL"][1]), config.CLAUDE_MODEL)
-        models = installed_ollama_models()
+        if self.models is None:                       # asked once: it can take a second when Ollama is off
+            self.models = installed_ollama_models()
+        models = list(self.models)
         if config.OLLAMA_MODEL not in models:
             models.append(config.OLLAMA_MODEL)
         self.combo("OLLAMA_MODEL", "Offline model (Ollama)", models, config.OLLAMA_MODEL)
@@ -312,22 +316,27 @@ class SettingsWindow(HudWidget):
 
     def save(self):
         try:
-            changed = {k: v for k, v in self.values().items() if v != getattr(config, k)}
+            # Only what you changed on this page: your voice may have changed other things while it was open.
+            changed = {k: v for k, v in self.values().items() if v != self.shown[k]}
             settings.save(changed)                    # only what you changed, so config.py defaults still apply to the rest
         except ValueError as error:
             self.status.setText(f"Couldn't save: {error}")
             return
         name = self.name.text().strip()
-        if name != memory.name():
+        renamed = name != self.shown_name
+        if renamed:
             self.name_changed.emit(memory.set_name(name) if name else (memory.forget_name() or ""))
         for key, value in changed.items():
             setattr(config, key, value)
+        self.shown, self.shown_name = self.values(), name
         self.saved.emit(changed)
-        self.status.setText("Saved." + ("" if changed or name else " (nothing changed)"))
+        self.status.setText("Saved." + ("" if changed or renamed else " (nothing changed)"))
 
     def clear_log(self):
         try:
             config.LOG_FILE.write_text("", "utf-8")
+            for older in config.LOG_FILE.parent.glob(config.LOG_FILE.name + ".*"):       # turtle.log.1, turtle.log.2
+                older.unlink()
             self.status.setText("The log has been cleared.")
         except OSError:
             self.status.setText(f"Couldn't clear the log (it's in use). Try again after quitting {config.NAME}.")
@@ -344,12 +353,15 @@ class SettingsWindow(HudWidget):
     def forget(self):
         done = memory.forget_all()
         self.name.clear()
+        self.shown_name = ""
         self.name_changed.emit("")
         self.status.setText(f"Okay, {config.NAME} has forgotten everything about you." if done else
                             "The old talks are in use. Please try again in a moment.")
 
     def open(self):
         if not self.isVisible():
+            self._fill()                              # things may have changed by voice since last time
+            self.status.setText("")
             screen = self.screen().availableGeometry()
             self.move(screen.center().x() - self.width() // 2, screen.center().y() - self.height() // 2)
         self.show()
