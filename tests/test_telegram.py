@@ -226,7 +226,7 @@ try:
     updates.append({"update_id": 7, "message": {"from": {"id": 1}, "chat": {"id": 1, "type": "private"},
                                                 "text": "stop the telegram bot", "date": time.time()}})
     for _ in range(100):
-        if not telegram_bot.settings().get("enabled"):
+        if not telegram_bot.settings().get("enabled") and "off" in sent[-1][1]:     # switched off, then answered
             break
         time.sleep(0.05)
     assert telegram_bot.settings()["enabled"] is False and "off" in sent[-1][1]
