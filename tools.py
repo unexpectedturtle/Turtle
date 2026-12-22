@@ -172,6 +172,15 @@ def _next_time(when: dt.datetime, repeat: str) -> dt.datetime:
     return when
 
 
+def _asked_for(item) -> dt.datetime:
+    """The day a repeating reminder rang, at the time you asked for. When the clocks go forward, 3:30 rings at 4:30 that night."""
+    rang = dt.datetime.fromtimestamp(item["due"])
+    try:
+        return dt.datetime.combine(rang.date(), dt.time.fromisoformat(item["clock"]))
+    except (KeyError, TypeError, ValueError):            # saved before Turtle kept "clock"
+        return rang
+
+
 def _on_day(day: str, clock: dt.time):
     """'tomorrow', 'next friday' or '2026-12-25' at that time, or None if that is no day."""
     today, day = dt.date.today(), day.strip().lower()
@@ -222,16 +231,18 @@ class Reminders:
             if when is not None and repeat in REPEATS:
                 when = _next_time(when, repeat)
         if when is None and minutes is not None:
-            try:
-                when = dt.datetime.now() + dt.timedelta(minutes=float(minutes))
-            except (ValueError, TypeError, OverflowError):      # "ten", nan, a number too big to be a time
+            try:                                 # real minutes, also in a night when the clocks change
+                when = dt.datetime.fromtimestamp(dt.datetime.now().timestamp() + float(minutes) * 60)
+            except (ValueError, TypeError, OverflowError, OSError):      # "ten", nan, a number too big to be a time
                 when = None
-        if when is None or not dt.datetime.now() - dt.timedelta(minutes=1) < when < dt.datetime(2090, 1, 1):
+        # compared in seconds: when the clocks go back, 3:15 can come after 3:55
+        if when is None or not dt.datetime(2000, 1, 1) < when < dt.datetime(2090, 1, 1) \
+                or when.timestamp() <= dt.datetime.now().timestamp() - 60:
             return "Sorry, I didn't catch when to remind you."
         with self.lock:
             item = {"text": text, "due": when.timestamp()}
             if repeat in REPEATS:
-                item["repeat"] = repeat
+                item["repeat"], item["clock"] = repeat, f"{when:%H:%M}"
             self.items.append(item)
             self.items.sort(key=lambda r: r["due"])
             self._save()
@@ -260,7 +271,7 @@ class Reminders:
                     if item.get("focus") and time.time() - item["due"] <= ROUTINE_LATE:
                         log_focus(item["focus"])
                     if item.get("repeat") in REPEATS:            # ring again tomorrow, or next week
-                        when = _next_time(dt.datetime.fromtimestamp(item["due"]), item["repeat"])
+                        when = _next_time(_asked_for(item), item["repeat"])
                         self.items.append({**item, "due": when.timestamp()})
                 self.items.sort(key=lambda r: r["due"])
                 self._save()
@@ -293,7 +304,7 @@ class Reminders:
             return "Sorry, I didn't catch which routine and when."
         with self.lock:
             self.items = [r for r in self.items if r.get("routine") != name]
-            self.items.append({"text": f"{name} mode", "due": when.timestamp(), "repeat": "daily", "routine": name})
+            self.items.append({"text": f"{name} mode", "due": when.timestamp(), "repeat": "daily", "clock": f"{when:%H:%M}", "routine": name})
             self.items.sort(key=lambda r: r["due"])
             self._save()
         return f"Okay, I'll start {name} mode every day at {when.strftime('%I:%M %p').lstrip('0')}."
@@ -348,7 +359,7 @@ class Reminders:
                 return matches.replace(", or say cancel all reminders", "")
             old = dt.datetime.fromtimestamp(matches[0]["due"])
             if minutes:
-                when = old + dt.timedelta(minutes=minutes)
+                when = dt.datetime.fromtimestamp(matches[0]["due"] + minutes * 60)
             else:
                 bare = re.fullmatch(r"(?:[1-9]|1[0-2])(?::\d\d)?", at)            # "8": in the morning if the old one was
                 times = [_parse_clock_time(t) for t in ((at + " am", at + " pm") if bare else (at,))] if at or not day else [old]
@@ -356,11 +367,13 @@ class Reminders:
                     return "Sorry, I didn't catch the new time."
                 when = min((dt.datetime.combine(old.date(), t.time()) for t in times), key=lambda w: abs(w - old))
                 when = _on_day(day, when.time()) if day else when
-            if when is None or minutes and when <= dt.datetime.now():
+            if when is None or minutes and when.timestamp() <= dt.datetime.now().timestamp():
                 return "Sorry, I didn't catch the new time."
-            while when <= dt.datetime.now():
+            while not minutes and when <= dt.datetime.now():
                 when += dt.timedelta(days=1)
             matches[0]["due"] = when.timestamp()
+            if matches[0].get("repeat"):
+                matches[0]["clock"] = f"{when:%H:%M}"
             self.items.sort(key=lambda r: r["due"])
             self._save()
         return f"Okay, it's now {_say_when(when)}."

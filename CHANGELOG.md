@@ -50,6 +50,8 @@ next number and the date.
 - Corrections count: "set an alarm for 7. No, for 8"
 - "Do I have an alarm for 7?" and "the alarm at 7 was too loud" no longer set an alarm
 - An alarm more than half an hour late (the laptop was off) is reported, not rung
+- In the nights the clocks change, a running timer keeps its real length (it rang an hour early in March and an hour late in
+  October), and a daily alarm between 3 and 4 in the morning does not move by an hour for good
 - "What did I miss?": the alarms and reminders that went off in the last day
 - Screenshots and files to your phone: "send me a screenshot", "send my CV to my phone", `/screenshot`, `/file my CV`. Asking from the phone works only after "let my phone get my files" is said at the laptop. Programs, anything named like a password or key, and files over 49 MB are never sent
 - Voice messages to the bot: speak instead of typing (up to a minute; turned into words on the laptop)

@@ -169,8 +169,8 @@ def add(text, day: dt.date, hour="") -> str:
     if hour and start < now - dt.timedelta(minutes=1):
         return f"That time has already passed {day_name(day)}."
     if hour:
-        early = start - dt.timedelta(minutes=WARN_MINUTES)
-        event["warn"] = (early if early > now + dt.timedelta(minutes=5) else start).timestamp()
+        early = start.timestamp() - WARN_MINUTES * 60        # real minutes, also in a night when the clocks change
+        event["warn"] = early if early > now.timestamp() + 300 else start.timestamp()
     with _lock:
         saved = events()
         if any((e["text"].lower(), e["date"], e["time"]) == (text.lower(), event["date"], hour) for e in saved):
