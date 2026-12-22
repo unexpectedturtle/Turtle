@@ -199,8 +199,11 @@ assert not listener.Replay(Mic(), [hush] * 20).more_to_come()         # only sil
 # ---- silence right after loud talking is not "someone spoke"
 detector = wake_word.WakeWordDetector.__new__(wake_word.WakeWordDetector)
 detector.threshold, detector.name, detector.hits = 0.9, "x", 0
-detector.loud = collections.deque(maxlen=25)
+detector.loud, detector.around = collections.deque(maxlen=25), collections.deque(maxlen=50)
 detector.model = types.SimpleNamespace(predict=lambda sound: {"x": 1.0}, reset=lambda: None)     # sure of everything
+assert not any(detector.process(frame(5)) for _ in range(20))                                      # a quiet room
 assert [detector.process(frame(8000)) for _ in range(2)] == [False, True]                          # someone spoke
 assert not any(detector.process(frame(0)) for _ in range(30))                                      # now only silence
+assert not any([detector.process(frame(900)) for _ in range(150)][50:])                            # a fan that goes on and on
+assert any(detector.process(frame(2500)) for _ in range(3))                                        # someone speaks over the fan
 print("one breath: ok")

@@ -22,16 +22,11 @@ import webrtcvad
 
 import compat  # noqa: F401  (must come before faster_whisper)
 import config
-from audio import loudness
+from audio import loudness, strength
 
 log = logging.getLogger("turtle.listener")
 VAD_FRAME = 320  # WebRTC VAD works on 20 ms pieces (320 samples at 16 kHz)
 ONLY_MUSIC = 0.3 # a sound this much quieter than your voice (about 10 dB) is background, even if it sounds like speech
-
-
-def strength(frame) -> float:
-    """How strong a frame is (not capped like the orb's loudness, so a loud voice still stands out)."""
-    return float(np.sqrt(np.mean(frame.astype(np.float32) ** 2)))
 
 
 KEPT_TALKING = 4  # after "Hey Turtle" at most 3 frames (0.24 s) still sound like speech; a command leaves more

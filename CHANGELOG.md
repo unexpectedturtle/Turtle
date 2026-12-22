@@ -28,6 +28,8 @@ next number and the date.
 - "Explain the last report" takes the newest website check, and no longer says a site it couldn't reach is fine
 - Times are understood better: "seven thirty" was taken as 7:00, "in an hour and a half" as one hour, and "the day after
   tomorrow" as tomorrow. "Twenty past seven" and "ten to eight" work too
+- A fan or another steady sound no longer sets off "did you call me?" checks all the time, during which a real
+  "Hey Turtle" could be missed
 - "Please don't play music" no longer plays music: a refusal, or what someone else said, is never taken as an order.
   Curly apostrophes, as phones type them, are understood
 - An alarm more than half an hour late (the laptop was off) is reported, not rung

@@ -83,7 +83,11 @@ class Microphone:
                 break
 
 
+def strength(frame) -> float:
+    """How strong a frame is (not capped like the orb's loudness, so a loud voice still stands out)."""
+    return float(np.sqrt(np.mean(frame.astype(np.float32) ** 2)))
+
+
 def loudness(frame) -> float:
     """How loud a frame is, from 0.0 (silent) to about 1.0 (very loud). Used by the orb."""
-    rms = np.sqrt(np.mean((frame.astype(np.float32) / 32768) ** 2))
-    return float(min(1.0, rms * 12))
+    return min(1.0, strength(frame) / 32768 * 12)

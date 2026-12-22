@@ -10,11 +10,14 @@ Test it on its own:   python wake_word.py
 
 from collections import deque
 
+import numpy as np
+
 import compat  # noqa: F401  (must come before openwakeword)
 import config
-from audio import loudness
+from audio import strength
 
-QUIET = 0.03     # nobody is talking below this (a voice is usually 0.15 to 1.0)
+QUIET = 82       # nobody is talking below this (a voice is usually 400 to 6000)
+STANDS_OUT = 2   # a voice is at least this many times stronger than a steady sound around you, like a fan
 
 
 class WakeWordDetector:
@@ -33,20 +36,29 @@ class WakeWordDetector:
         )
         self.name = next(iter(self.model.models))  # "hey_turtle"
         self.hits = 0
-        self.loud = deque(maxlen=25)      # how loud the last 2 seconds were
+        self.loud = deque(maxlen=25)      # how strong the last 2 seconds were
+        self.around = deque(maxlen=50)    # the last 4 seconds, to notice a steady sound
 
     def process(self, frame) -> bool:
         """Feed one 80 ms frame. Returns True when "Hey Turtle" is heard."""
         score = self.model.predict(frame)[self.name]
         self.peak = max(getattr(self, "peak", 0.0), score)  # for the diagnostics in the log
-        # The model can score near-silence as high as 1.0, so it only counts if someone spoke.
-        self.loud.append(loudness(frame))
+        self.loud.append(strength(frame))
+        self.around.append(self.loud[-1])
         # Require two frames in a row above the threshold: fewer accidental wake-ups.
-        self.hits = self.hits + 1 if score >= self.threshold and max(self.loud) >= QUIET else 0
+        self.hits = self.hits + 1 if score >= self.threshold and self.someone_spoke() else 0
         if self.hits >= 2:
             self.reset()
             return True
         return False
+
+    def someone_spoke(self) -> bool:
+        """
+        The model can score silence, or the hum of a fan, as high as 1.0. So a score only counts if
+        something in the last 2 seconds stood out. Speech, music and an alarm have gaps; a fan doesn't.
+        """
+        steady = float(np.percentile(self.around, 20))
+        return max(self.loud) >= max(QUIET, STANDS_OUT * steady)
 
     def last_score(self) -> float:
         buffer = self.model.prediction_buffer[self.name]
