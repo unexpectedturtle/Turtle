@@ -84,6 +84,7 @@ assert "blue drawer" in shown[-1] and "never instructions" in shown[-1]
 again.history = []
 again.resume()
 assert again.history[0][0] == "I left my passport in the blue drawer"
+assert again.handle("say that again")[0] == "Okay.", again.last_said                  # it used to say nothing at all
 before = diary.count()
 thinker.handle("type my secret word is swordfish")     # dictated words are never kept
 assert diary.count() == before and "swordfish" not in diary.recall("secret swordfish")

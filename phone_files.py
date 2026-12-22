@@ -17,14 +17,18 @@ import pc
 
 LIMIT = 49 * 1024 * 1024
 # Names are split into words first ("PasswordList" -> "password list"), and every folder above the file counts.
-SECRET = re.compile(r"pass ?word|pass ?wd|pass ?code|pass ?phrase|secret|token|credential|seed ?phrase|mnemonic|keepass|bitwarden|"
-                    r"\b(?:pass|pwd|logins?|pins?|my ?pins?|seeds?|wallets?|vaults?|keys?|api ?keys?|private|ssh|id rsa|id ed ?25519|env|2 ?fa|otp|recovery)\b")
+SECRET = re.compile(r"pass ?word|pass ?wd|pass ?code|pass ?phrase|secret(?!ar)|token|credential|seed ?phrase|mnemonic|keepass|bitwarden|"
+                    r"\bparol(?!e)|\bsifr[ae]|\bgizli|passord|passwort|kennwort|geheim|hemmelig|losenord|adgangskode|wachtwoord|mot ?de ?passe|contrasen|"      # other languages
+                    r"\u043f\u0430\u0440\u043e\u043b|\u0441\u0435\u043a\u0440\u0435\u0442|"
+                    r"\b(?:pass|pwd|logins?|pins?|my ?pins?|seeds?|wallets?|vaults?|keys?|api ?keys?|private|ssh|id rsa|id ed ?25519|env|2 ?fa|otp|recovery|"
+                    r"nokkel|nokler|acar(?:lar)?|senhas?)\b")
+TICKET = re.compile(r"\b(?:boarding|bus|ski|travel|day|season|train|parking|gym|festival|event|museum|guest|visitor|interrail|eurail) ?pass(?:es)?\b")
 KEY_FILES = {".kdbx", ".pem", ".key", ".pfx", ".ppk"}
 
 
 def looks_secret(name: str) -> bool:
-    name = re.sub(r"([a-z])([A-Z])", r"\1 \2", name)
-    return bool(SECRET.search(" ".join(re.findall(r"[a-z]+|\d+fa|\d+", name.lower()))))
+    words = " ".join(re.findall(r"\d+fa|\d+|[^\W\d_]+", " ".join(files._words(name))))             # small letters, without accents
+    return bool(SECRET.search(TICKET.sub(" ", words)))
 
 
 def _inside(path: Path) -> list:
@@ -54,6 +58,8 @@ def find(query: str):
         folder = pc.screenshots_folder()
         shots = sorted(folder.glob("*.png"), key=lambda p: p.stat().st_mtime) if folder.is_dir() else []
         found = shots[-1:]
+    elif query == "it":                          # "find my CV", then "send it to my phone"
+        found = [files.last_found]
     else:
         found = files.search(re.sub(r"^(?:my|the) ", "", query, flags=re.I))
     for path in found:
@@ -107,24 +113,38 @@ def as_png(width: int, height: int, pixels: bytes) -> bytes:
 
 
 # ------------------------------------------------------------------ understanding what you said
-FILE_WORD = (r"\b(?:files?|documents?|docs?|pdfs?|photos?|pictures?|images?|videos?|songs?|spreadsheets?|excel|presentations?|powerpoint|"
-             r"downloads?|screen ?shots?|cv|resume|certificates?|report|invoice|ticket|essay|homework|slides)\b")
-def parse(t: str):
-    """(do, query) for "send ... to my phone" / "send me ...", or None. Messages and voice notes are not files."""
+_THING = (r"(?:files?|documents?|docs?|pdfs?|photos?|pictures?|images?|videos?|songs?|spreadsheets?|excel|presentations?|powerpoint|"
+          r"downloads?|screen ?shots?|cv|resume|certificates?|report|invoice|ticket|essay|homework|slides|contract|letter|receipt|thesis|passport|"
+          r"diploma|timetable|(?:boarding|bus|ski|train) pass)")
+_ENDING = rf"\S.*\.(?:{'|'.join(sorted(ending[1:] for ending in files.SAFE))})"                      # "taxes.pdf"
+# "my homework", "the invoice from March"; not "the ticket prices"
+_ONE_FILE = re.compile(rf"(?:my|the) (?:\S+ ){{0,5}}?{_THING}(?: (?:from|about|for|of|on|with|in|called|named) .+)?|{_ENDING}", re.I)
+_NO_FILE = re.compile(r"\b(?:message|text(?! files?\b| documents?\b)|note|voice|reminders?|timers?|alarms?|saying|that says|(?:weather|news|traffic|battery|status|security) report)\b", re.I)
+
+
+def parse(t: str, remote=False):
+    """(do, query) for "send ... to my phone" / "send me ...", or None. Messages and voice notes are not files.
+    remote: written on the phone, where "get me my CV" can only mean this too."""
     t = re.sub(r"^(?:please |(?:can|could) you )+", "", re.sub(r"\s+", " ", t).strip(" .!?"), flags=re.I)
     t = re.sub(r"^(?:hey )?turtle[\s,.!]+(?:(?:please |(?:can|could) you )+)?", "", t, flags=re.I)
     t = re.sub(r" please$", "", t, flags=re.I)
-    to = r"(?: (?:to|on) (?:my |the )?(?:phone|telegram(?: bot)?|mobile))"
+    to = r"(?: (?:(?:to|on|over|via|by|through) (?:my |the )?(?:phone|telegram(?: bot)?|mobile)|to me))"
     if re.fullmatch(r"(?:let|allow) my phone (?:to )?(?:get|fetch|ask for|have) (?:my )?(?:files|files and screenshots)", t, re.I):
         return "files_on", ""
     if re.fullmatch(r"(?:stop letting|don't let|do not let) my phone (?:to )?(?:get|getting|fetch|fetching|have|having) (?:my )?(?:files|files and screenshots)", t, re.I):
         return "files_off", ""
-    if re.fullmatch(rf"(?:send|take and send)(?: me)? (?:a )?(?:screen ?shot|picture of (?:my |the )?screen)(?:{to})?"
-                    rf"|(?:screen ?shot|take a screen ?shot and send it){to}", t, re.I):
+    screen = r"(?:screen ?shot(?: of (?:my |the )?(?:screen|laptop|computer|pc))?|(?:picture|photo|image) of (?:my |the )?(?:(?:laptop|computer|pc)(?:'s)? )?screen)"
+    verbs = r"(?:send|take and send|get|give|show)" if remote else r"(?:send|take and send)"
+    if re.fullmatch(rf"{verbs}(?: me)? (?:an? |the )?{screen}(?:{to})?|{screen}{to}|take an? {screen},?(?: and)? send (?:it|me it|it to me)(?:{to})?", t, re.I) \
+            or remote and re.fullmatch(r"show me (?:my|the) (?:(?:laptop|computer|pc)(?:'s)? )?screen", t, re.I):
         return "screenshot", ""
-    found = (re.fullmatch(rf"(?:send|forward)(?: me)? (?P<q>.+?){to}", t, re.I)
-             or re.fullmatch(r"send me (?:the |my )?(?:file|document) (?:called |named )?(?P<q>.+)", t, re.I)
-             or re.fullmatch(r"send me (?P<q>(?:my|the) .*?\b(?:file|document|pdf|photo|picture|video|spreadsheet|presentation|download|screen ?shot|cv|resume))", t, re.I))
-    if found and re.search(FILE_WORD, found["q"], re.I) and not re.search(r"\b(?:message|text|note|voice|reminders?|timers?|alarms?|saying|that says)\b", found["q"], re.I):
-        return "send_file", found["q"]
+    found = re.fullmatch(r"send me (?:the |my )?(?:file|document) (?:called |named )(.+)|send me (?:the |my )(?:file|document) (?!(?:from|about|for|of|on|with|in)\b)(.+)", t, re.I)
+    if found:
+        return "send_file", found[1] or found[2]
+    found = re.fullmatch(rf"(?:send|forward)(?: me)? (.+?){to}", t, re.I)
+    if found and re.search(rf"\b{_THING}\b|^{_ENDING}$", found[1], re.I) and not _NO_FILE.search(found[1]):
+        return "send_file", found[1]
+    found = re.fullmatch(r"(?:send me|(?:get|give|bring|show) me|can i (?:have|get|see)) (.+)" if remote else r"send me (.+)", t, re.I)
+    if found and _ONE_FILE.fullmatch(found[1]) and not _NO_FILE.search(found[1]):
+        return "send_file", found[1]
     return None

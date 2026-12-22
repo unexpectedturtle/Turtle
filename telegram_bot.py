@@ -232,12 +232,12 @@ class Bot:
         if not answer.json().get("ok"):
             raise RuntimeError(f"{answer.status_code} sound file refused")
 
-    def message_me(self, words: str) -> str:
-        """"Send me a message and say ...": the words, written, on your own phone."""
+    def message_me(self, words: str, private=False) -> str:
+        """"Send me a message and say ...", "send that to my phone": the words, written, on your own phone. private: not in the log."""
         saved = settings()
         if not (self._stop and load_token() and saved.get("owner")):
             return "The Telegram bot is not on, so I can't reach your phone."
-        self.tell(words.strip()[:500], lost="I couldn't reach your phone, so your message was not sent.")
+        self.tell(words.strip()[:12000], lost="I couldn't reach your phone, so your message was not sent.", private=private)
         return "Okay, I'm sending that message to your phone."
 
     def voice_call(self, words: str, render) -> str:
@@ -381,7 +381,7 @@ class Bot:
             else:
                 return None
         else:
-            found = phone_files.parse(text)
+            found = phone_files.parse(text, remote=True)
         if not found:
             return None
         self.asking = None
@@ -614,9 +614,10 @@ class Bot:
                     item["phone"] = True
                 self.reminders._save()
 
-    def tell(self, words: str, optional=False, lost=""):
+    def tell(self, words: str, optional=False, lost="", private=False):
         """Send you a message (a reminder that came due). Never holds up the caller.
-        optional: only if you said "send my reminders to Telegram too". lost: what the laptop shows if it never got through."""
+        optional: only if you said "send my reminders to Telegram too". lost: what the laptop shows if it never got through.
+        private: from your copied text or screen, so not written in the log."""
         token, saved = load_token(), settings()
         if not (self._stop and token and saved.get("owner")) or (optional and not saved.get("copy_all")):
             return
@@ -624,7 +625,7 @@ class Bot:
         def go():
             try:
                 self.send(token, saved["owner"], words, PATIENT)       # in a private chat, the chat is you
-                write_log(f"turtle: {words}")
+                write_log(f"turtle: {'(private)' if private else words}")
             except Exception as error:
                 log.warning("Telegram: %s", scrub(error)[:200])
                 if lost:

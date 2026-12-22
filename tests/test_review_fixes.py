@@ -13,12 +13,14 @@ import tools
 home = Path(tempfile.mkdtemp())
 files.places = lambda: [home]
 for name in ("PasswordList.txt", "passwordmanager.csv", "SeedPhrase.txt", "recovery phrase.txt", "pins.txt", "mypin.txt", "seeds.txt",
-             "wallets.pdf", "mnemonic.txt", "2FA codes.txt", "logins.csv", "pwd.txt", "Passwords/2025/list.txt"):
+             "wallets.pdf", "mnemonic.txt", "2FA codes.txt", "logins.csv", "pwd.txt", "Passwords/2025/list.txt",
+             "parollar.docx", "\u015eifr\u0259l\u0259r.txt", "\u015fifre.txt", "Gizli.txt", "passord.txt", "N\u00f8kkel.txt", "Passwort.pdf", "geheim.txt", "mot de passe.txt", "contrase\u00f1as.xlsx",
+             "l\u00f6senord.txt", "\u043f\u0430\u0440\u043e\u043b\u0438.txt", "SecretKey.txt", "bus/my secrets.txt"):
     path = home / name
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("x")
     assert not phone_files.sendable(path), name
-for name in ("keyboard guide.pdf", "My CV.pdf", "Passport photo.jpg", "shopping list.txt"):
+for name in ("keyboard guide.pdf", "My CV.pdf", "Passport photo.jpg", "shopping list.txt", "Boarding pass.pdf", "ski-pass 2027.pdf", "secretary letter.docx", "S\u00f8knad.pdf", "compass.pdf"):
     (home / name).write_text("x")
     assert phone_files.sendable(home / name), name
 

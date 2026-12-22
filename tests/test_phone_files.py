@@ -33,9 +33,21 @@ for words, want in (("send my CV to my phone", ("send_file", "my CV")), ("Send m
     assert phone_files.parse(words) == want, (words, phone_files.parse(words))
     assert tools.quick_reply(words)[1][0]["do"] == want[0], words
     assert not brain.allowed({"type": "telegram", "do": want[0]})          # never on the AI's own idea
-for words in ("send me a message saying hi", "send a voice message to my phone", "send my reminders to telegram",
-              "send anna a message saying send me the file to my phone", "send me the weather"):
-    assert phone_files.parse(words) is None, (words, phone_files.parse(words))
+for words, query in (("send me the file called taxes", "taxes"), ("send me the file taxes 2025", "taxes 2025"), ("send me the document named rent", "rent"), ("send me my homework", "my homework"),
+                     ("send me the report", "the report"), ("Send me the invoice from March.", "the invoice from March"), ("send me my essay about turtles", "my essay about turtles"),
+                     ("send me the slides for Monday please", "the slides for Monday"), ("send me the pdf about taxes", "the pdf about taxes"), ("send me taxes.pdf", "taxes.pdf"),
+                     ("send holiday.jpg to my phone", "holiday.jpg"), ("send my CV to me", "my CV"), ("send my CV via Telegram", "my CV"), ("send me my boarding pass", "my boarding pass"),
+                     ("send me my photos from June", "my photos from June"), ("send the contract to my phone", "the contract"), ("send me the text file about rent", "the text file about rent")):
+    assert phone_files.parse(words) == phone_files.parse(words, remote=True) == ("send_file", query), (words, phone_files.parse(words))
+for words, query in (("get me my CV", "my CV"), ("can I have my homework", "my homework"), ("Give me the invoice from March", "the invoice from March"), ("can you give me my CV", "my CV")):
+    assert phone_files.parse(words, remote=True) == ("send_file", query) and phone_files.parse(words) is None, words          # only the phone means "to my phone"
+for words in ("send me a picture of my screen", "send me a photo of the laptop screen", "take a screenshot and send it to me", "take a screenshot and send it to my phone", "Send me the screenshot of my laptop"):
+    assert phone_files.parse(words) == ("screenshot", ""), (words, phone_files.parse(words))
+assert phone_files.parse("show me my screen", remote=True) == ("screenshot", "") and phone_files.parse("show me my screen") is None
+for words in ("send me a message saying hi", "send a voice message to my phone", "send my reminders to telegram", "send me my to-do list", "send me my notes", "send me a joke", "send me the weather report",
+              "send me the ticket prices", "send me the song lyrics", "send me my schedule", "send me a text", "send me my profile", "send me the homework answers", "give me the news", "can I have a pizza",
+              "get me my slippers", "send me a photo of a cat", "send anna a message saying send me the file to my phone", "send me the weather", "can I have the report ready by monday"):
+    assert phone_files.parse(words) is None and phone_files.parse(words, remote=True) is None, (words, phone_files.parse(words, remote=True))
 
 posts, state = [], {"owner": 42}
 
@@ -108,4 +120,49 @@ for log, count in ((f"{broken}10:00:00 INFO    turtle: Turtle starts. It is Tues
     assert selfcheck.errors()[0] == count, (log, selfcheck.errors())
 assert tools.quick_reply("Turtle, check yourself")[1] == [{"type": "selfcheck"}]
 assert brain.from_phone({"type": "selfcheck"})
+# "send that to my phone": your last answer, or the file that was just found
+import threading
+logged = []
+telegram_bot.write_log = logged.append
+bot._stop = threading.Event()
+state["phone_files"] = True
+tools.UI_HOOKS["phone_message"], tools.UI_HOOKS["phone_file"] = bot.message_me, bot.phone_file
+files._show = lambda path: None
+(home / "The cat.jpg").write_bytes(b"x"), (home / "Monday.pptx").write_bytes(b"x"), (home / "Sunday.pptx").write_bytes(b"x")
+for query, name in (("the photo of the cat", "The cat.jpg"), ("the slides for Monday", "Monday.pptx"), ("the file about the cat", "The cat.jpg"), ("my photo from the holiday", "holiday photo.jpg")):
+    assert files.search(query)[:1] == [home / name], (query, files.search(query))
+
+
+def came(kind):
+    end = time.monotonic() + 5
+    while time.monotonic() < end and not [p for p in posts if p[0] == kind]:
+        time.sleep(0.02)
+    return [p for p in posts if p[0] == kind]
+
+
+thinker = brain.Brain(tools.Reminders())
+recipe = "Mix flour, milk and eggs. " * 60
+thinker.ask = lambda prompt, system=None: {"say": recipe.strip(), "actions": []}
+posts.clear()
+assert thinker.handle("Send that to my phone.") == ("There's nothing to send yet.", False) and not posts
+thinker.handle("how do I make pancakes")
+assert thinker.handle("Send that to my phone.")[0] == "Okay, I'm sending that message to your phone." and came("sendMessage")[0][1]["text"] == recipe.strip()       # all of it
+assert thinker.handle("find my CV")[0].startswith("I found My CV")
+posts.clear()
+thinker.handle("can you send it to my phone please")
+assert came("sendDocument")[0][2]["document"][0] == "My CV.pdf"
+thinker.handle("how do I make pancakes")
+posts.clear(), logged.clear()
+thinker.private, thinker.last_said = True, "The door code in your copied text is 4711."
+thinker.handle("send this to my phone")
+assert "4711" in came("sendMessage")[0][1]["text"], posts                        # you asked for it, but it stays out of the log
+time.sleep(0.1)
+assert logged and "4711" not in str(logged), logged
+assert "at the laptop" not in str(thinker.handle("send that to Anna")[0])        # somebody else: not this
+on_phone = brain.Brain(tools.Reminders())
+on_phone.remote, on_phone.ask = True, lambda prompt, system=None: {"say": "Here you go.", "actions": []}
+posts.clear()
+on_phone.handle("send that to my phone")
+time.sleep(0.1)
+assert not posts
 print("phone files, voice messages and self-check: ok")

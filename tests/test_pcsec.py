@@ -38,6 +38,19 @@ SSID 2 : Cafe
 say, text, data = pcsec.wifi(out)
 assert "2 Wi-Fi networks" in say and "1 is open or old" in say and data["networks"][0]["name"] == "Home"
 assert "Location" in pcsec.wifi("Network shell commands need location permission")[0]
+import tempfile
+from pathlib import Path
+netsh = Path(tempfile.mkdtemp()) / "netsh.txt"
+netsh.write_bytes("SSID 1 : M\u00fcller Caf\u00e9\n    Authentication : WPA2-Personal\n         Signal : 80%\n".encode("oem"))        # netsh writes the old DOS letters
+real_run, asked = pcsec._run, []
+pcsec._run = lambda args, **more: asked.append(args[0]) or real_run(["cmd", "/c", "type", str(netsh)], **more)
+shown = []
+assert pcsec.run("wifi", show=lambda title, text: shown.append(text)).startswith("I see 1 Wi-Fi network. All of them are protected.")
+assert asked == ["netsh"] and "M\u00fcller Caf\u00e9" in shown[0], shown
+pcsec._run = real_run
+assert "1 program starts with Windows." in pcsec.safety({"firewall": [{"name": "Public", "on": "True"}], "startup": ["Turtle"]})[0]
+assert "1 port is open to the network" in pcsec.vulnerabilities([], [(445, "System")], [])[0] and "2 ports are open" in pcsec.vulnerabilities([], [(445, "System"), (80, "x")], [])[0]
+assert "can't see any devices" in pcsec.devices([])[0]
 
 rows = [{"ip": "192.168.1.1", "mac": "aa-bb-cc-dd-ee-ff"}, {"ip": "192.168.1.255", "mac": "FF-FF-FF-FF-FF-FF"},
         {"ip": "224.0.0.22", "mac": "01-00-5E-00-00-16"}]

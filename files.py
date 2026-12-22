@@ -27,7 +27,7 @@ SAFE = {".pdf", ".docx", ".doc", ".odt", ".rtf", ".txt", ".md", ".xlsx", ".xls",
 KINDS = {"pdf": {".pdf"}, "photo": {".jpg", ".jpeg", ".png", ".heic", ".webp"}, "video": {".mp4", ".mkv", ".mov", ".avi", ".webm"},
          "spreadsheet": {".xlsx", ".xls", ".csv", ".ods"}, "presentation": {".pptx", ".ppt", ".odp"},
          "song": {".mp3", ".wav", ".m4a", ".flac", ".ogg"}, "word": {".docx", ".doc", ".odt", ".rtf"}, "text": {".txt", ".md"}}
-KINDS.update(picture=KINDS["photo"], image=KINDS["photo"], excel=KINDS["spreadsheet"], powerpoint=KINDS["presentation"])
+KINDS.update(picture=KINDS["photo"], image=KINDS["photo"], excel=KINDS["spreadsheet"], powerpoint=KINDS["presentation"], slide=KINDS["presentation"])
 SAME = {"cv": {"cv", "resume"}, "resume": {"cv", "resume"}}
 SMALL = {"the", "a", "an", "my", "of", "from", "in", "on", "for", "about", "with", "and", "called", "named"}
 SKIP = {"node_modules", "appdata", "__pycache__", "venv", "site-packages", "$recycle.bin"}
@@ -84,14 +84,23 @@ def _walk(seconds=SECONDS):
         level = deeper
 
 
+# letters that Unicode doesn't see as a plain letter with something on it
+_PLAIN = str.maketrans({"\u0131": "i", "\u0259": "a", "\u00f8": "o", "\u00e6": "ae", "\u00df": "ss", "\u0142": "l", "\u0111": "d", "\u0153": "oe"})
+
+
 def _words(text) -> list:
     text = re.sub(r"([a-z])([A-Z])", r"\1 \2", text)                    # "MyInvoice" -> "My Invoice"
-    text = unicodedata.normalize("NFKD", text.lower().replace("ı", "i").replace("ə", "a"))
+    text = unicodedata.normalize("NFKD", text.lower().translate(_PLAIN))
     return re.findall(r"[^\W_]+", "".join(c for c in text if not unicodedata.combining(c)))        # "Müslüm" is found as "muslum" too
 
 
 def search(query: str) -> list:
     """The best matches, best first."""
+    m = re.fullmatch(rf"(?:(?:the|my|an?) )?({'|'.join(KINDS)}|file|document)s? (?:of|about|from|for|with|on|called|named) (.+)", query.strip(), re.IGNORECASE)
+    if m:                                                                # "the photo of the cat" is the cat photo
+        found = search(f"{m[2]} {m[1]}")
+        if found:
+            return found
     said = _words(query)
     said = [word for word in said if word not in SMALL] or said          # "the invoice from march"
     kind, folder_wanted, extra = None, False, []
@@ -157,7 +166,7 @@ def _show(path):
     subprocess.Popen(f'explorer.exe /select,"{path}"')
 
 
-def _said(path: Path) -> str:
+def said_name(path: Path) -> str:
     return re.sub(r"[_\-]+", " ", path.name if path.is_dir() else path.stem).strip()
 
 
@@ -167,12 +176,12 @@ def open_path(path: Path) -> str:
     last_found = path
     if path.is_dir():
         _start(path)
-        return f"Here's the {_said(path)} folder."
+        return f"Here's the {said_name(path)} folder."
     if path.suffix.lower() in SAFE:
         _start(path)
-        return f"Opening {_said(path)}."
+        return f"Opening {said_name(path)}."
     _show(path)
-    return f"{_said(path)} isn't a document, so I didn't open it. I've shown it in its folder."
+    return f"{said_name(path)} isn't a document, so I didn't open it. I've shown it in its folder."
 
 
 def run(action) -> str:
@@ -196,7 +205,7 @@ def run(action) -> str:
     last_found = found[0]
     _show(found[0])
     more = len(found) - 1
-    return (f"I found {_said(found[0])}, in {found[0].parent.name}."
+    return (f"I found {said_name(found[0])}, in {found[0].parent.name}."
             + (f" {more} more look similar." if more else "") + " Say open it, if that's the one.")
 
 

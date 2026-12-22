@@ -51,8 +51,8 @@ def parse(t: str):
 
 
 # ------------------------------------------------------------------ asking Windows
-def _run(args, timeout=60) -> str:
-    return subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
+def _run(args, timeout=60, encoding="utf-8") -> str:
+    return subprocess.run(args, capture_output=True, text=True, encoding=encoding, errors="replace", timeout=timeout,
                           creationflags=subprocess.CREATE_NO_WINDOW).stdout
 
 
@@ -113,7 +113,7 @@ def safety(facts: dict):
     startup = _list(facts.get("startup"))
     lines += ["", "STARTS WITH WINDOWS"] + [f"  - {name}" for name in startup]
     say = " ".join(problems) if problems else "The firewall and antivirus are on, and updates are recent."
-    say += f" {len(startup)} programs start with Windows."
+    say += f" {len(startup)} program{' starts' if len(startup) == 1 else 's start'} with Windows."
     return say, "\n".join(["PROBLEMS"] + ([f"  - {p}" for p in problems] or ["  none found"]) + [""] + lines), \
         {**facts, "problems": problems}
 
@@ -183,7 +183,7 @@ def vulnerabilities(programs, ports, found, updated=""):
               f"INSTALLED PROGRAMS ({len(programs)})"] + [f"  {name}  {version}" for name, version in programs]
     listed = [c for c in found if c.get("total")]
     failed = [c for c in found if c.get("error")]
-    say = f"{update} {len(ports)} ports are open to the network. "
+    say = f"{update} {len(ports)} port{' is' if len(ports) == 1 else 's are'} open to the network. "
     say += (f"{', '.join(c['product'] for c in listed[:3])} {'has' if len(listed) == 1 else 'have'} listed weaknesses to check, "
             "so update them." if listed else
             "I couldn't reach the weakness database." if failed else "I found no listed weaknesses in the programs I can look up.")
@@ -265,7 +265,7 @@ def devices(found: list):
     lines = ["Devices this laptop has recently heard from (quiet ones may be missing)", ""]
     lines += [f"  {d['ip']:16}{d['mac']:20}{d['name']}" for d in found] or ["  none"]
     say = (f"I can see {len(found)} device{'' if len(found) == 1 else 's'} on your network, your router included. "
-           "Check the list for anything you don't know.")
+           "Check the list for anything you don't know." if found else "I can't see any devices on your network right now.")
     return say, "\n".join(lines), {"devices": found}
 
 
@@ -288,7 +288,7 @@ def run(what: str, show=None, say_now=None) -> str:
                                           updated)
         title = "Vulnerability check"
     elif what == "wifi":
-        say, text, data = wifi(_run(["netsh", "wlan", "show", "networks", "mode=bssid"]))
+        say, text, data = wifi(_run(["netsh", "wlan", "show", "networks", "mode=bssid"], encoding="oem"))        # the old DOS letters
         title = "Wi-Fi networks near me"
     elif what == "devices":
         if not network_is_private():                     # checked again: you may have moved since the question

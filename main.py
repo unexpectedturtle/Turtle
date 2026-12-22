@@ -779,7 +779,7 @@ def run_gui():
             return who.send_to(name, str(action.get("say") or ""), assistant.voice.render if action.get("voice") and assistant.voice else None)
         return who.list_contacts()
     tools.UI_HOOKS["contact"] = contact
-    tools.UI_HOOKS["phone_message"] = lambda words: the_bot().message_me(words) if the_bot() else "The Telegram bot is not ready."
+    tools.UI_HOOKS["phone_message"] = lambda words, private=False: the_bot().message_me(words, private) if the_bot() else "The Telegram bot is not ready."
     tools.UI_HOOKS["phone_call"] = lambda words: (the_bot().voice_call(words, assistant.voice.render)
                                                   if the_bot() and assistant.voice else "The Telegram bot is not ready.")
     tools.UI_HOOKS["phone_file"] = lambda do, query: the_bot().phone_file(do, query) if the_bot() else "The Telegram bot is not ready."

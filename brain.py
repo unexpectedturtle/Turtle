@@ -151,6 +151,11 @@ def allowed(action) -> bool:
         or kind == "file" and do not in ("find", "open"))
 
 
+# "send that to my phone": the last answer, or the file that was just found
+SEND_THAT = re.compile(r"(?:(?:can|could) you )?(?:please )?(?:(?:send|text|forward) (?:it|that|this|(?:that|the|your)(?: last)? answer)(?: to me)? (?:to|on) (?:my |the )?(?:phone|telegram|mobile|cell)|"
+                       r"send (?:it|that|the answer) to me)(?: please)?")
+
+
 class Brain:
     private = False              # True when the last answer came from copied text or the screen: keep it out of the log
     last_said = ""
@@ -172,6 +177,7 @@ class Brain:
         talks = [t for t in diary.latest(config.HISTORY_TURNS) if 0 <= time.time() - t[0] < config.FORGET_AFTER_MINUTES * 60]
         if talks:
             self.history, self.last_talk = [(said, answer) for _, said, answer in talks], talks[-1][0]
+            self.last_said = "" if talks[-1][2] == diary.NOT_KEPT else talks[-1][2]
 
     # -------------------------------------------------------------- the main entry point
     def handle(self, text, say_now=None):
@@ -202,7 +208,9 @@ class Brain:
         self._drop_forgotten()
         if quick is not None and any(a.get("type") == "repeat" for a in quick[1]):
             self.last_source = "instant"
-            return (self.last_said if self.history else "I haven't said anything yet."), False
+            return (self.history and self.last_said or "I haven't said anything yet."), False
+        if quick is None and not self.remote and SEND_THAT.fullmatch(re.sub(rf"^(?:hey )?{tools.CALLED}[\s,.!]+", "", text.lower().strip(" .!?"))):
+            quick = self._send_that()
         self.private = False
         if quick is not None:
             say, actions = quick
@@ -273,6 +281,14 @@ class Brain:
         # What you dictate may be private, and "forget that" must not be remembered.
         self._remember(text, final, keep=not self.remote and not any(isinstance(a, dict) and a.get("type") in ("dictate", "forgot") for a in actions))
         return final, sleep
+
+    def _send_that(self):
+        import files
+        if files.last_found and self.last_said and files.said_name(files.last_found) in self.last_said:
+            return "", [{"type": "telegram", "do": "send_file", "query": "it"}]
+        if not (self.history and self.last_said):
+            return "There's nothing to send yet.", []
+        return "", [{"type": "telegram", "do": "message", "say": self.last_said, "private": self.private}]
 
     def _drop_forgotten(self):
         import memory

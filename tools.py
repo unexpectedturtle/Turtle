@@ -849,7 +849,7 @@ def quick_reply(text: str, remote=False, _split=True):
                         r"(?: bot| on telegram| with telegram| on (?:my |the )?(?:phone|telegram))?(?: please| now)?(?: (?:and (?:say|tell me|tell)|saying|that says|to say) (.{1,300}))?", t)
     if call:
         return "", [{"type": "telegram", "do": "call", "say": call.group(1) or ""}]
-    wanted = phone_files.parse(own)
+    wanted = phone_files.parse(own, remote)
     if wanted:
         return "", [{"type": "telegram", "do": wanted[0], "query": wanted[1]}]
     if re.fullmatch(rf"{ask}send (?:me )?(?:a |the )?voice (?:message|note)(?: (?:to|on) (?:{me}|me))? and (?:say|tell me)", t.rstrip(". ")):
@@ -2046,7 +2046,7 @@ def run_actions(actions, reminders: Reminders):
                 replace = True
             elif kind == "telegram" and action.get("do") == "message":
                 hook = UI_HOOKS.get("phone_message")
-                notes.append(hook(str(action.get("say") or "")) if hook else "The Telegram bot only works with my window open.")
+                notes.append(hook(str(action.get("say") or ""), action.get("private") is True) if hook else "The Telegram bot only works with my window open.")
                 replace = True
             elif kind == "telegram" and action.get("do") == "call":
                 hook = UI_HOOKS.get("phone_call")

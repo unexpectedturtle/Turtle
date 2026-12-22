@@ -85,6 +85,13 @@ next number and the date.
   as "two-factor authentication" or "prepared statements". When the AI can't be reached to judge an answer, Turtle says so
   instead of "Not quite"
 - "Check yourself" counts only the errors since Turtle was started, not those of last week
+- Files whose names mean "password" or "secret" in Azerbaijani, Turkish, Norwegian and some other languages ("parollar",
+  "passord") never leave the laptop either. A boarding pass can be sent; before, "pass" was taken for a password
+- "Send me the file called taxes", "send me my homework", "send me the invoice from March" and "send me taxes.pdf" send the
+  file. On the phone, "get me my CV" and "can I have my CV" work too, and "send me a picture of my screen"
+- "Send that to my phone" sends the last answer, or the file that was just found
+- "Say that again" also works right after a restart; before, Turtle said nothing
+- The Wi-Fi check shows names with special letters correctly
 - "Forget my name" forgets only your name. Before, it deleted everything: all facts and all old talks
 - "Forget where I live" forgets that fact, and the talks in which you said it. "Forget our conversations" deletes only the old
   talks. "Erase your memory" and "please forget everything about me" work as well; before, the AI answered these and nothing
