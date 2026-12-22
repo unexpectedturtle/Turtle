@@ -72,3 +72,22 @@ for content in ("", "{", '[1,"a",null]', '{"owner":"x","contacts":5}', "null"):
         tools.run_actions(tools.quick_reply(words)[1], tools.Reminders())
     telegram_bot.settings(), bot.contacts()
 print("attacks: ok")
+
+# too many voice messages in a minute are refused before anything is downloaded
+asked = []
+bot.voices = []
+bot.call = lambda token, method, **values: asked.append(method) or {}
+for _ in range(11):
+    problem = bot.listen(TOKEN, {"duration": 1, "file_size": 1, "file_id": "x"})[1]
+assert "a lot of voice messages" in problem and len(asked) == 10, (problem, len(asked))
+
+# a shortcut file and a file too big for Telegram stay on the laptop
+note = root / "Documents" / "note.txt"
+note.write_text("hello")
+assert phone_files.sendable(note)
+real_link, Path.is_symlink = Path.is_symlink, lambda self: True
+assert not phone_files.sendable(note)
+Path.is_symlink = real_link
+phone_files.LIMIT = 4
+assert not phone_files.sendable(note)
+print("limits: ok")
