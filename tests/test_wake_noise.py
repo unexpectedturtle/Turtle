@@ -12,6 +12,10 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import compat  # noqa: F401,E402
 import config  # noqa: E402
+
+if not (config.WAKE_MODEL.exists() and (config.PIPER_DIR / "en_US-libritts_r-medium.onnx").exists()):
+    print("skipped: the wake word and voice models are not downloaded on this computer")
+    raise SystemExit(0)
 import train_wake_word as tw  # noqa: E402
 from audio import strength  # noqa: E402
 from wake_word import WakeWordDetector  # noqa: E402
