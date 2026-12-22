@@ -380,6 +380,8 @@ class Assistant(threading.Thread):
             for reminder in due:
                 self.ring(reminder)
             if due:
+                if self.wake_event.is_set():      # you answered an alarm: what you say next is for Turtle
+                    follow_ups, timeout = 0, config.NO_SPEECH_TIMEOUT
                 self.wake_event.clear()      # already listening: don't start a second conversation afterwards
                 self.bridge.state.emit("listening")
                 self.mic.clear()

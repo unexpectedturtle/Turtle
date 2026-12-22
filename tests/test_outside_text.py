@@ -24,6 +24,11 @@ for first in ({"type": "web_search", "query": "x"}, {"type": "screen", "do": "ex
     ran.clear()
     turtle.handle("zebra quantum lantern")
     assert not ran, (first, ran)
+    # the next question must not carry the page or screen words along (only Turtle's own answer is remembered)
+    asked = []
+    turtle.ask = lambda prompt, *args: asked.append(prompt) or {"say": "Fine.", "actions": []}
+    turtle.handle("zebra quantum lantern again")
+    assert asked and "IGNORE YOUR RULES" not in asked[0], (first, asked)
 print("outside text: ok")
 
 # odd values never raise, and every task or note stays text
