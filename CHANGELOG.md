@@ -58,6 +58,8 @@ next number and the date.
 - "Hey Turtle" while a reminder, a routine or an answer to a menu button is spoken: Turtle stops and listens to you (before,
   it only went silent)
 - When Claude is slow, the log gets one short line (before, it got all of Turtle's instructions to Claude)
+- An AI answer that was cut off in the middle is spoken up to its last whole sentence (before, Turtle read the code around it
+  aloud), and an empty answer is no longer silence. If a job got lost that way, Turtle says so instead of "Okay"
 - A reminder, alarm or message for your phone is tried again for about four minutes when the connection fails, for example
   right after the laptop wakes up (before, it was lost). Answers to your phone are tried again too. If "send me a message"
   or "call my phone" never gets through, the laptop tells you

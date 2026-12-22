@@ -112,6 +112,30 @@ for text, say in (('```json\n{"say": "Hi", "actions": []}\n```', "Hi"), ('Sure! 
     reply = brain.parse_reply(text)
     assert reply["say"] == say and all(isinstance(a, dict) for a in reply["actions"]), (text, reply)
 
+# cut off in the middle (the offline AI may only write so much), or with a slip in it: Turtle never reads out the code around the words
+for text, say in (('{"say": "Owls are birds. They hunt at night. Some of th', "Owls are birds. They hunt at night."),
+                  ('{"say": "He said \\"hi\\". Then he le', 'He said "hi".'), ('{"say": "It is 5', brain.LOST), ('{"say":', brain.LOST),
+                  ('{"say": "Paris.", "actions": []', "Paris."), ('{"say": "Paris.",}', "Paris."), ('{"say": "One.\nTwo.", "actions": []}', "One.\nTwo."),
+                  ('{"say": "Caf\\u00e9 is nice. Caf\\u00', "Caf\u00e9 is nice."), ('{"say": "Paris.", "actions": []} {"say": "Rome."}', "Paris."),
+                  ('{"say": "Okay, I will remind you.", "actions": [{"type": "set_reminder", "text": "call mo', brain.LOST),
+                  ('{"say": "Okay, done.", "actions": [{"type": "sleep"}, ]}', brain.LOST),
+                  ('An object like {"name": "x"} holds a name.', 'An object like {"name": "x"} holds a name.')):
+    reply = brain.parse_reply(text)
+    assert reply["say"] == say and reply["actions"] == [], (text, reply)
+assert brain.parse_reply('Here you are: {"questions": [{"q": "a", "a": "b"}]}')["questions"]                    # the quiz still finds its questions
+
+claude_says(RuntimeError("down"))
+for answer, said in (('{"answer": "It is Paris."}', "It is Paris."), ("{}", brain.LOST), ('{"say": "", "actions": []}', brain.LOST),
+                     ('{"say": "Sure.", "actions": [{"type": "note", "do": "add", "text": "half a no', brain.LOST)):
+    ollama_says(answer)
+    assert turtle().handle("Tell me something about owls")[0] == said, answer               # never silence, never a claim without the job
+real_search, tools.web_search = tools.web_search, lambda query: "Nothing useful."
+answers = ['{"say": "Let me check.", "actions": [{"type": "web_search", "query": "owls"}]}', '{"say": "", "actions": [{"type": "web_search", "query": "owls again"}]}']
+one = turtle()
+one.ask = lambda prompt, system=None: brain.parse_reply(answers.pop(0))
+assert "couldn't find" in one.handle("Tell me something about owls")[0] and not answers
+tools.web_search = real_search
+
 # ------------------------------------------------------------------ the status shown at start-up
 for output, status in ((wrapped(good), "ok"), (wrapped("Not logged in", is_error=True), "Not logged in"),
                        (FileNotFoundError(), "Claude Code is not installed")):
