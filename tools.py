@@ -443,11 +443,20 @@ def fix_misheard(text: str) -> str:
 CALLED = f"(?:turtle|{config.NAME.lower()})"       # it always answers to Turtle too
 
 
+# "Don't play music", "he told me to turn off the lights": not an order to do it. The brain decides.
+NOT_AN_ORDER = re.compile(
+    r"(?:(?:please|no|and|but|so|okay|ok|well|just|now|hey) )*(?:"
+    r"(?:don't|dont|do not|never|you (?:shouldn't|should not|must not|can't)|i (?:don't|dont|do not|didn't|never) (?:want|need|ask|said?|tell|told))\b"
+    r"(?! ?(?:mind|forget|let me forget)\b)"
+    r"|(?:he|she|they|someone|somebody|everyone|mom|dad|my \w+) (?:just )?(?:said|says|told|tells|asked|asks|wants?|wanted)\b)")
+
+
 def quick_reply(text: str, remote=False, _split=True):
     """
     Answer the simplest requests instantly, without asking the AI (saves a few seconds).
     Returns (spoken_reply, actions) or None if the brain should handle it.
     """
+    text = text.replace("\u2019", "'")                    # phones write don\u2019t with a curly apostrophe
     parts = [p.strip() for p in re.split(r"(?<=[a-z0-9])[.!?]+\s+(?=[A-Z])", text.strip())] if _split else []
     plain = [re.sub(rf"^(?:hey )?{CALLED}[\s,]+", "", re.sub(r"[^\w\s]", "", s.lower())).strip() for s in parts]
     if len(parts) >= 2 and len(set(plain)) == 1:            # "Open Spotify. Hey Turtle, open Spotify.": said twice, done once
@@ -566,6 +575,8 @@ def quick_reply(text: str, remote=False, _split=True):
         return f"I'm Turtle, version {config.VERSION}.", []
     if re.fullmatch(r"(what('s| is) )?(today'?s |the )?date( today)?|(?:what|which) day is (it|today)( today)?", t):
         return f"Today is {now_text().rsplit(',', 1)[0]}.", []
+    if NOT_AN_ORDER.match(t):
+        return None
     m = re.fullmatch(r"(?:(?:can|could|would) you )?(?:please )?(?:open|launch|start) (?:the |my )?(.+?)(?: app)?(?: please)?", t)
     if m and m.group(1) not in media.SITES and _installed(m.group(1)):
         return f"Opening {m.group(1)}.", [{"type": "open_app", "name": m.group(1)}]
@@ -662,7 +673,7 @@ def parse_laptop(t: str):
         return {"type": "laptop", "do": "mode", "value": m.group(1)}
     # --- keyboard lights (ASUS Aura): colour, effects, brightness
     t = re.sub(r"^keys (?=\w)", "keyboard light ", t)                      # "keys off" (the phone's /keys command)
-    if re.search(r"\bkeyboard\b|\bbacklight\b|\brgb\b", t) and re.search(
+    if re.search(r"\bkeyboard\b|\bbacklight\b|\brgb\b", t) and not re.match(r"(how|why|when|who|is|are|does|do|did)\b", t) and re.search(
             r"\b(light|lights|lighting|backlight|led|leds|rgb|brightness|bright|brighter|dim|dimmer|colou?rs?|"
             r"rainbow|breathing|breathe|strobe|flash|cycle|effect|off|red|blue|green|purple|pink|white|yellow|"
             r"orange|cyan|teal|magenta|violet|lime|gold|turquoise)\b", t):
@@ -1131,6 +1142,7 @@ def parse_reminder(t: str):
         minutes = {"five": 5, "ten": 10, "fifteen": 15}.get(said) or int(said or 10) or 10
         return {"type": "set_reminder", "text": "Wake up! It's your alarm", "minutes": minutes, "snooze": True}
     t = re.sub(r"\bping me\b", "remind me", plain_meridiem(t))
+    t = re.sub(r"^(?:please )?(?:don't|do not) (?:let me forget|forget to remind me)\b", "remind me", t)
     if COMPLAINT.search(t.lower()) or not re.search(r"\b(remind\w*|alarm|timer|wake me)\b", t):
         return None
     daily = r"\b(every ?day|daily|every (morning|night|evening))\b"
