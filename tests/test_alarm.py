@@ -125,3 +125,19 @@ for phrase in ("turn off the music and set an alarm for 7", "turn off the light 
     got = tools.quick_reply(phrase)
     assert not got or all(a.get("do") != "cancel" for a in got[1]), (phrase, got)
 print("alarm off: ok")
+
+# ring, snooze, turn off: the snooze goes, tomorrow's daily alarm stays and is named
+missed.clear()
+clock = tools.Reminders()
+clock.items = [{"text": "Wake up! It's your alarm", "due": time.time() + 20 * 3600, "repeat": "daily"}]
+missed.note("Wake up! It's your alarm")
+tools.run_actions(tools.quick_reply("snooze")[1], clock)
+assert len(clock.items) == 2
+said = tools.run_actions(tools.quick_reply("turn off the alarm")[1], clock)[0]
+assert len(clock.items) == 1 and clock.items[0]["repeat"] == "daily" and "still set" in said[0], (said, clock.items)
+
+for verb in ("turn off", "switch off"):
+    for rest in ("the alarm for tomorrow", "the alarm at 7", "tomorrow's alarm", "the morning alarm"):
+        got = tools.quick_reply(f"{verb} {rest}")
+        assert got and got[1][0]["type"] != "sleep", (verb, rest, got)
+print("snooze off and longer phrases: ok")

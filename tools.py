@@ -304,6 +304,25 @@ class Reminders:
             self._save()
         return "Cancelled." if len(matches) == 1 else f"Cancelled {len(matches)}."
 
+    def mark_snoozed(self):
+        """The newest "snooze" alarm, so "turn off the alarm" knows it belongs to the one that rang."""
+        with self.lock:
+            fresh = [r for r in self.items if r["text"] == "Wake up! It's your alarm" and not r.get("repeat")]
+            if fresh:
+                min(fresh, key=lambda r: r["due"])["snoozed"] = True
+                self._save()
+
+    def quiet(self) -> str:
+        """"Turn off the alarm" just after it rang: its snooze goes too, other alarms stay (and are named)."""
+        with self.lock:
+            self.items = [r for r in self.items if not r.get("snoozed")]
+            self._save()
+            later = [r["due"] for r in self.items if "alarm" in r["text"].lower()]
+        if not later:
+            return "Okay, the alarm is off."
+        clock = dt.datetime.fromtimestamp(min(later)).strftime("%I:%M %p").lstrip("0")
+        return f"Okay, the alarm is off. Your next alarm is still set for {clock}."
+
     def time_left(self) -> str:
         """How long until the next timer (or, without one, the next reminder)."""
         with self.lock:
@@ -1030,6 +1049,10 @@ def parse_alarm_off(t: str):
                      r"((?: (?:all|of|my|the|every|daily|focus|pomodoro|\d{1,2}(?::\d\d)?(?: ?[ap]\.?m\.?)?))*)"
                      r" (alarms?|timers?|reminders?)(?: please)?[.!]?", t)
     if not m:
+        # names an alarm but says more than we can be sure of: ask, and above all don't just go to sleep
+        if re.match(r"(?:please |can you |could you )?(?:turn off|switch off)\b.*\balarms?\b", t) \
+                and not re.search(r"\b(and|when|if|after|before|until|then)\b", t):
+            return {"type": "answer", "text": 'Which alarm? Say "cancel my alarm", "cancel the 7 am alarm" or "cancel all alarms".'}
         return None
     words = m.group(1).split()
     action = {"type": "reminders", "do": "cancel", "kind": m.group(2),
@@ -1079,7 +1102,7 @@ def parse_reminder(t: str):
     if snooze:
         said = snooze.group(1)
         minutes = {"five": 5, "ten": 10, "fifteen": 15}.get(said) or int(said or 10) or 10
-        return {"type": "set_reminder", "text": "Wake up! It's your alarm", "minutes": minutes}
+        return {"type": "set_reminder", "text": "Wake up! It's your alarm", "minutes": minutes, "snooze": True}
     t = re.sub(r"\bping me\b", "remind me", plain_meridiem(t))
     if COMPLAINT.search(t.lower()) or not re.search(r"\b(remind\w*|alarm|timer|wake me)\b", t):
         return None
@@ -1179,6 +1202,8 @@ def run_actions(actions, reminders: Reminders):
             elif kind == "set_reminder" and action.get("text"):
                 at, day = (str(action[k]) if action.get(k) else None for k in ("at", "day"))   # an AI may send numbers
                 result = reminders.add(str(action["text"]), action.get("minutes"), at, action.get("repeat"), day)
+                if action.get("snooze") and not result.startswith("Sorry"):
+                    reminders.mark_snoozed()
                 if action.get("timer") and action.get("minutes") and not result.startswith("Sorry"):
                     result = f"Timer set for {_say_duration(float(action['minutes']))}."
                 notes.append(result)
@@ -1341,7 +1366,7 @@ def run_actions(actions, reminders: Reminders):
                 replace = True
             elif kind == "reminders":
                 if action.get("do") == "cancel" and action.get("just_quiet") and _alarm_just_rang():
-                    notes.append("Okay, the alarm is off.")
+                    notes.append(reminders.quiet())
                 elif action.get("do") == "cancel":
                     notes.append(reminders.cancel(str(action.get("kind") or "reminder"), str(action.get("what") or "")))
                 elif action.get("do") == "left":
