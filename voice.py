@@ -119,6 +119,30 @@ class Voice:
         gap = np.zeros(int(self.sample_rate * 0.12), np.int16)
         return np.concatenate([np.concatenate([soften(p, self.sample_rate), gap]) for p in pieces]), self.sample_rate
 
+    def ring(self, on_level=None, seconds=600):
+        """Ring like an alarm clock until stop() is called (hotkey, "Hey Turtle") or `seconds` have passed."""
+        self._stop.clear()
+        if self.closed:
+            return
+        self.speaking = True
+        rate, tone = 22050, alarm_tone(22050)
+        try:
+            with sd.OutputStream(samplerate=rate, channels=1, dtype="int16") as stream:
+                played = 0
+                while played < seconds * rate and not self._stop.is_set():
+                    for start in range(0, len(tone), BLOCK):
+                        if self._stop.is_set():
+                            break
+                        block = tone[start:start + BLOCK]
+                        if on_level:
+                            on_level(float(min(1.0, np.abs(block).max() / 32767)))
+                        stream.write(block)
+                    played += len(tone)
+        finally:
+            self.speaking = False
+            if on_level:
+                on_level(0.0)
+
     def speak(self, text, on_level=None):
         """Say `text` out loud. Blocks until finished (or stopped)."""
         text = clean_for_speech(text)
@@ -171,6 +195,15 @@ class Voice:
             self.speaking = False
             if on_level:
                 on_level(0.0)
+
+
+def alarm_tone(rate: int = 22050):
+    """One "beep-beep-beep-beep" followed by a quiet second and a half (that gap is when it can hear you)."""
+    t = np.arange(int(rate * 0.18)) / rate
+    beep = (np.sign(np.sin(2 * np.pi * 880 * t)) * 0.35 + np.sin(2 * np.pi * 1760 * t) * 0.55) * np.minimum(1, t * 200)
+    pause = np.zeros(int(rate * 0.09))
+    one = np.concatenate([beep, pause])
+    return (np.concatenate([one, one, one, one, np.zeros(int(rate * 1.5))]) * 0.9 * 32767).astype(np.int16)
 
 
 def play_chime(kind="wake"):

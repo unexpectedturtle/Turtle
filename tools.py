@@ -453,6 +453,7 @@ def quick_reply(text: str, remote=False, _split=True):
         return "", [extra]
     import clip
     import files
+    import missed
     import pcsec
     import screen
     import study
@@ -492,9 +493,9 @@ def quick_reply(text: str, remote=False, _split=True):
                         r",?\s*(?:and (?:say|tell me|write)|saying|that says|that|to say|:)\s*(.{1,500})", own, re.I | re.S)
     if note:
         return "", [{"type": "telegram", "do": "message", "say": note.group(1).strip()}]
-    call = re.fullmatch(rf"{ask}(?:(?:call|ring|phone) (?:{me}|me)|(?:send|give|record|make) (?:me |{me} )?(?:a |the )?(?:voice ?)(?:message|note)(?: (?:to|on|for) (?:{me}|me))?"
+    call = re.fullmatch(rf"{ask}(?:(?:call|ring|phone) (?:{me}|me)|(?:send|give|record|make) (?:me |{me} )?(?:a |the )?(?:voice ?)(?:(?:message|note|mail|recording)(?: (?:to|on|for) (?:{me}|me))?|(?:to|on) (?:{me}|me))"
                         rf"|(?:a |the )?voice ?(?:message|note)(?: (?:to|on|for) (?:{me}|me))?)"
-                        r"(?: on telegram| with telegram| on (?:my |the )?(?:phone|telegram))?(?: (?:and (?:say|tell me|tell)|saying|that says|to say) (.{1,300}))?", t)
+                        r"(?: bot| on telegram| with telegram| on (?:my |the )?(?:phone|telegram))?(?: please| now)?(?: (?:and (?:say|tell me|tell)|saying|that says|to say) (.{1,300}))?", t)
     if call:
         return "", [{"type": "telegram", "do": "call", "say": call.group(1) or ""}]
     job = webcheck.parse(t) or pcsec.parse(t)
@@ -502,7 +503,7 @@ def quick_reply(text: str, remote=False, _split=True):
         return "", [job]
     # "explain this error", "quiz me on...", "read this", "find my CV"
     import tutor
-    job = screen.parse(t) or study.parse(t) or clip.parse(t) or files.parse(t) or tutor.parse(t)
+    job = missed.parse(t) or screen.parse(t) or study.parse(t) or clip.parse(t) or files.parse(t) or tutor.parse(t)
     if job:
         return "", [job]
     daily = parse_daily(t)
@@ -1045,6 +1046,11 @@ def parse_reminder(t: str):
       "wake me up at 7:30", "remind me at 3 pm to call mom", "set a timer for 5 minutes"
     Returns a set_reminder action, or None.
     """
+    snooze = re.fullmatch(r"(?:please )?snooze(?: (?:the |my )?alarm)?(?: (?:for )?(\d{1,3}|five|ten|fifteen)(?: minutes?)?)?[.!]?", t.strip().lower())
+    if snooze:
+        said = snooze.group(1)
+        minutes = {"five": 5, "ten": 10, "fifteen": 15}.get(said) or int(said or 10)
+        return {"type": "set_reminder", "text": "Wake up! It's your alarm", "minutes": minutes}
     t = re.sub(r"\bping me\b", "remind me", plain_meridiem(t))
     if COMPLAINT.search(t.lower()) or not re.search(r"\b(remind\w*|alarm|timer|wake me)\b", t):
         return None
@@ -1227,6 +1233,9 @@ def run_actions(actions, reminders: Reminders):
                 notes.append({"start": session.start, "stop": session.stop, "task": session.task, "hint": session.hint,
                               "fix": session.fix, "restart": session.restart}.get(do, lambda: session.answer(str(action.get("text", ""))))())
                 replace = True
+            elif kind == "missed":
+                import missed
+                notes.append(missed.describe())
             elif kind == "news":
                 import news
                 notes.append(news.headlines(action.get("topic") if action.get("topic") in news.TOPICS else "cybersecurity"))

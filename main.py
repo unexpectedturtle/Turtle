@@ -443,8 +443,8 @@ class Assistant(threading.Thread):
         if self.detector:
             self.detector.reset()
 
-    def say(self, text):
-        """Speak. Returns True if you stopped it by saying "Hey Turtle"."""
+    def say(self, text, ringing=False):
+        """Speak (or, with ringing, sound the alarm). Returns True if you stopped it by saying "Hey Turtle"."""
         if len(text) > 500:             # "read this": bit by bit, so the window can show it and alarms still ring
             import clip
             for piece in clip.pieces(text):
@@ -461,7 +461,7 @@ class Assistant(threading.Thread):
         heard = []                     # the sound while speaking, to double-check a "Hey Turtle"
         # Not while the sentence itself says "Turtle", or it would stop itself.
         listen = bool(config.INTERRUPT_BY_VOICE and config.VERIFY_WAKE_WORD and self.detector and self.mic
-                      and not re.search(WAKE_SOUNDS, text.lower()))
+                      and (ringing or not re.search(WAKE_SOUNDS, text.lower())))   # ringing: nothing is said
         if listen:
             self.mic.clear()
             self.detector.reset()
@@ -497,7 +497,10 @@ class Assistant(threading.Thread):
                     heard.clear()
                     check.start()
 
-        self.voice.speak(text, on_level=while_speaking)
+        if ringing:
+            self.voice.ring(on_level=while_speaking)
+        else:
+            self.voice.speak(text, on_level=while_speaking)
         if check:
             check.join()               # speech recognition is used by one thread at a time
         if listen:
@@ -527,12 +530,23 @@ class Assistant(threading.Thread):
         self.bridge.notify.emit("Reminder", text)
         self.bridge.caption.emit("", "")
         from voice import play_chime
-        # Alarms ring three times; normal reminders are said once.
-        repeats = 3 if re.search(r"alarm|wake up", text, re.IGNORECASE) else 1
-        for _ in range(repeats):
+        import missed
+        import tools
+        # An alarm rings like a clock until you stop it; a normal reminder is said once.
+        if re.search(r"alarm|wake up", text, re.IGNORECASE):
+            heard = self.say(f"{text} Say Hey Turtle, or press the hotkey.", ringing=True)
+            unanswered = not heard and not getattr(self.voice, "stopped", False)
+            missed.note(text, unanswered)
+            if heard:
+                self.wake_event.set()                # now listen for "snooze"
+            elif unanswered and not getattr(self.voice, "closed", False):
+                if "phone" in tools.UI_HOOKS:
+                    tools.UI_HOOKS["phone"](f"You didn't answer your alarm: {text} Send \"snooze\" to hear it again.", False)
+                self.say(f"Reminder: {text}")        # nobody stopped it: say what it was for
+        else:
+            missed.note(text)
             play_chime("wake")
-            if self.say(f"Reminder: {text}"):
-                break                                # "Hey Turtle" also silences an alarm
+            self.say(f"Reminder: {text}")
         self.bridge.state.emit("sleeping")
 
     # ------------------------------------------------------------- controls

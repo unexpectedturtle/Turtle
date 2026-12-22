@@ -8,6 +8,10 @@ next number and the date.
 ## Unreleased (will be 0.5.0)
 
 **Added**
+- Real alarms: an alarm rings like a clock until you say "Hey Turtle" or press the hotkey (up to 10 minutes), then "snooze" or "snooze 5 minutes" sets it again
+- An alarm nobody answers is also sent to your phone
+- "What did I miss?": the alarms and reminders that went off in the last day
+- Telegram: /louder, /quieter and /previous; more ways of asking for a voice message ("send me a voice on telegram")
 - Telegram contacts: say "add a Telegram contact called Anna"; Turtle gives a code, she sends it to the bot, and you can then say "send Anna a message saying I'm late" (or "a voice message"). She can only receive: nothing she writes is ever carried out, and /stop ends it. Up to 5 contacts, 20 messages an hour.
 - "Call my phone" (also "call my phone and say dinner is ready"): Turtle sends its own voice to your phone as a Telegram voice message. Telegram bots cannot ring a phone, so this is the closest free way.
 - Telegram: change laptop settings from the phone: volume, screen brightness, mode, keyboard light, mute, lock, screenshot, music (`/volume 30`, `/mode turbo`, `/keys red`, ...). Opening apps, typing and files stay blocked.

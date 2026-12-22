@@ -145,6 +145,8 @@ class Fake:
     def process(self, frame): return True
     def stop(self): self.stopped = True
     def speak(self, text, on_level=None): on_level(0.5)
+    closed = False
+    def ring(self, on_level=None): self.speak("", on_level=on_level)
     def emit(self, *a): pass
     def __getattr__(self, name): return self
 
@@ -218,7 +220,7 @@ assistant, fake = pretend(NotYou)
 assert assistant.say("Here is a long answer.") is False and not fake.stopped
 fake.spoken = 0
 assistant.announce_reminder("Wake up! It's your alarm")
-assert fake.spoken == 3 and not fake.stopped, fake.spoken
+assert fake.spoken == 2 and not fake.stopped      # it rings, then says what it was for
 
 for sentence, cut in (("Here is a long answer.", True), ("Now say Hey Turtle.", False)):
     assistant, fake = pretend(Yes)

@@ -16,6 +16,7 @@ import time
 
 import config
 import diary
+import missed
 import store
 
 FILE = config.DATA_DIR / "memory.json"
@@ -83,6 +84,7 @@ def forget_all() -> bool:
         _save({"name": "", "facts": []})
         FILE.with_suffix(".bad").unlink(missing_ok=True)
         wiped += 1
+    missed.clear()
     return diary.forget_all()
 
 
