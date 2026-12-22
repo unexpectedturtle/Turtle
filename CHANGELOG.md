@@ -11,6 +11,9 @@ next number and the date.
 - Real alarms: an alarm rings like a clock until you say "Hey Turtle" or press the hotkey (up to 10 minutes), then "snooze" or "snooze 5 minutes" sets it again
 - An alarm nobody answers is also sent to your phone
 - "What did I miss?": the alarms and reminders that went off in the last day
+- Screenshots and files to your phone: "send me a screenshot", "send my CV to my phone", `/screenshot`, `/file my CV`. Asking from the phone works only after "let my phone get my files" is said at the laptop. Programs, anything named like a password or key, and files over 49 MB are never sent
+- Voice messages to the bot: speak instead of typing (up to a minute; turned into words on the laptop)
+- "Check yourself" (`/check`): microphone, Telegram, internet, disk space and recent errors
 - Telegram: /louder, /quieter and /previous; more ways of asking for a voice message ("send me a voice on telegram")
 - Telegram contacts: say "add a Telegram contact called Anna"; Turtle gives a code, she sends it to the bot, and you can then say "send Anna a message saying I'm late" (or "a voice message"). She can only receive: nothing she writes is ever carried out, and /stop ends it. Up to 5 contacts, 20 messages an hour.
 - "Call my phone" (also "call my phone and say dinner is ready"): Turtle sends its own voice to your phone as a Telegram voice message. Telegram bots cannot ring a phone, so this is the closest free way.

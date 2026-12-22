@@ -14,6 +14,7 @@ import collections
 import logging
 import os
 import re
+import threading
 import time
 
 import numpy as np
@@ -122,6 +123,7 @@ class Transcriber:
     """Two Whisper models: a quick one that double-checks "Hey Turtle", and a better one for your commands."""
 
     def __init__(self, model_name=None):
+        self.busy = threading.Lock()         # the microphone and a voice message from the phone take turns
         self.model = self._load(config.WAKE_WHISPER_MODEL)
         wanted = model_name or config.WHISPER_MODEL
         self.command_model = self.model
@@ -146,6 +148,10 @@ class Transcriber:
         )
 
     def transcribe(self, audio_int16, prompt=f"Hey {config.NAME}.") -> str:
+        with self.busy:
+            return self._transcribe(audio_int16, prompt)
+
+    def _transcribe(self, audio_int16, prompt):
         audio = audio_int16.astype(np.float32) / 32768
         segments, _info = self.command_model.transcribe(
             audio,

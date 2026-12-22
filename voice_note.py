@@ -38,6 +38,21 @@ def to_wav(samples, rate: int) -> bytes:
     return out.getvalue()
 
 
+def from_ogg(data: bytes, rate: int = 16000, seconds: int = 60):
+    """A voice message -> mono 16-bit samples at `rate`, never more than `seconds` of them."""
+    av = _real_av()
+    pieces, total = [], 0
+    with av.open(io.BytesIO(data), "r", format="ogg") as container:
+        resampler = av.AudioResampler(format="s16", layout="mono", rate=rate)
+        for frame in container.decode(audio=0):
+            for piece in resampler.resample(frame):
+                pieces.append(piece.to_ndarray().reshape(-1))
+                total += len(pieces[-1])
+            if total >= seconds * rate:
+                break
+    return np.concatenate(pieces)[:seconds * rate].astype(np.int16) if pieces else np.zeros(0, np.int16)
+
+
 def to_ogg(samples, rate: int) -> bytes:
     """Mono 16-bit samples -> the bytes of an Ogg/Opus file."""
     av = _real_av()

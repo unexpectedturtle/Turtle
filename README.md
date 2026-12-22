@@ -363,7 +363,7 @@ and [TODO.md](TODO.md) what is planned.
 
 | Version | Date | What's new |
 |---|---|---|
-| 0.5.0 | not released yet | to-do list, calendar, file finder, screen helper, translator, quiz, natural voices, better hearing, long-term memory |
+| 0.5.0 | not released yet | to-do list, calendar, file finder, screen helper, translator, quiz, natural voices, better hearing, long-term memory, real alarms, files and voice messages over Telegram, self-check |
 | 0.4.0 | 18 Dec 2026 | mascot, routines, morning briefing, interrupting by voice |
 | 0.3.0 | 17 Dec 2026 | settings window, memory, laptop modes, penetration test |
 | 0.2.0 | 17 Dec 2026 | new design, dashboard, widgets, voice ID, music |

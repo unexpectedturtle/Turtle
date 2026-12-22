@@ -4,8 +4,12 @@ telegram_bot.py - write to Turtle from your phone, and get the answer on Telegra
   * You make the bot with Telegram's @BotFather and type its token into Turtle's own window.
     Windows keeps the token (Credential Manager): it is never in a file, the code or the log.
   * A one-time code links YOUR account. Everyone else is ignored.
-  * From far away only safe jobs work: questions, to-do list, calendar, reminders, notes,
-    the weather and how the laptop is doing. Nothing opens, types, reads the screen or changes settings.
+  * From far away only safe jobs work: questions, to-do list, calendar, reminders, notes, the weather,
+    how the laptop is doing, and simple controls (volume, brightness, mode, keyboard light, music, lock).
+    Nothing opens, types or runs a program.
+  * Files and pictures of the screen are sent to your phone only after you said "let my phone get my
+    files" AT THE LAPTOP, and never anything that looks like a password or key.
+  * Voice messages you send are turned into words on the laptop, then treated like written ones.
   * Every message is written in data/telegram_log.txt. "Stop the Telegram bot" switches it off.
 
 Say "set up the Telegram bot" on the laptop. The laptop must be on, awake and online.
@@ -24,6 +28,7 @@ import requests
 
 import brain
 import config
+import phone_files
 import store
 import tools
 
@@ -34,6 +39,7 @@ TOKEN = re.compile(r"\d{5,15}:[A-Za-z0-9_-]{30,60}")
 TARGET = "Turtle/TelegramBot"            # the name in Windows' Credential Manager
 OLD = 10 * 60                            # seconds: a message older than this is not carried out
 CODE_LIFE, CODE_TRIES = 10 * 60, 5
+VOICE_LIMIT = 2 * 1024 * 1024            # a minute of voice is far smaller
 NOT_FROM_HERE = "I can't do that from Telegram."
 # Forgetting and renaming happen while a sentence is being read, so they are stopped before that.
 MEMORY = re.compile(r"^(?:please )?(?:(?:can|could) you )?(?:forget|call me|my name is|my name's|i am called|i'm called|"
@@ -68,7 +74,7 @@ COMMANDS = [("today", "Morning briefing"), ("todo", "My to-do list"), ("add", "A
             ("battery", "Battery level"), ("focus", "Focus time this week"), ("disk", "What fills the disk"), ("news", "Three security headlines"),
             ("volume", "Sound: /volume 30"), ("louder", "Sound a bit louder"), ("quieter", "Sound a bit quieter"), ("brightness", "Screen: /brightness 60"), ("mode", "Laptop mode: /mode turbo"),
             ("keys", "Keyboard light: /keys 50"), ("mute", "Mute or unmute"), ("lock", "Lock the laptop"),
-            ("screenshot", "Take a screenshot"), ("pause", "Pause the music"), ("next", "Next song"), ("previous", "Previous song"), ("help", "What I can do"), ("off", "Switch the bot off")]
+            ("screenshot", "A picture of the screen"), ("file", "Send me a file: /file my CV"), ("check", "Check Turtle is working"), ("pause", "Pause the music"), ("next", "Next song"), ("previous", "Previous song"), ("help", "What I can do"), ("off", "Switch the bot off")]
 HELP = "\n".join(f"/{name} - {what}" for name, what in COMMANDS) + "\n\nOr just write to me."
 LABELS = [*MENU, *ASK]
 KEYBOARD = {"keyboard": [[{"text": label} for label in LABELS[i:i + 2]] for i in range(0, len(LABELS), 2)],
@@ -136,8 +142,10 @@ def write_log(line: str):
 
 # ------------------------------------------------------------------ the bot
 class Bot:
-    def __init__(self, reminders, notify=lambda title, words: None):
+    def __init__(self, reminders, notify=lambda title, words: None, hear=None):
         self.reminders = reminders
+        self.hear = hear                     # turns a voice message's sound into words (Turtle's own ears)
+        self.voices = []                     # when voice messages were turned into words
         self.notify = notify
         self.turtle = brain.Brain(reminders)
         self.turtle.remote = True            # its own brain: nothing is shared with what you say at the laptop
@@ -290,12 +298,127 @@ class Bot:
                 return
             self.told_offline = time.time()
             return self.send(token, chat["id"], "I was offline when you sent that. Please send it again.")
+        heard = ""
+        if not text and isinstance(message.get("voice"), dict):
+            text, problem = self.listen(token, message["voice"])
+            if not text:
+                return self.send(token, chat["id"], problem)
+            heard = f"I heard: {text}\n"
         if not text:
-            return self.send(token, chat["id"], "I can only read written messages.")
+            return self.send(token, chat["id"], "I can only read written and voice messages.")
         write_log(f"you: {text}")
-        reply = self.answer(text)
+        sent = self.wants_file(token, chat["id"], text)
+        reply = heard + (sent if sent is not None else self.answer(text))
         write_log(f"turtle: {reply}")
         self.send(token, chat["id"], reply)
+
+    # -------------------------------------------------------- your voice messages
+    def listen(self, token, voice: dict):
+        """(the words, "") or ("", why not). Only ever called for your own, fresh messages."""
+        import voice_note
+        if not self.hear:
+            return "", "I can't listen to voice messages right now. Please write it."
+        length, size, file_id = voice.get("duration"), voice.get("file_size"), voice.get("file_id")
+        if not (isinstance(length, int) and 0 <= length <= 60 and isinstance(size, int) and 0 < size <= VOICE_LIMIT
+                and isinstance(file_id, str) and len(file_id) <= 200):
+            return "", "That voice message is too long. Keep it under a minute."
+        now = time.time()
+        self.voices = [t for t in self.voices if now - t < 60]
+        if len(self.voices) >= 10:
+            return "", "That's a lot of voice messages. Try again in a minute."
+        self.voices.append(now)
+        try:
+            path = self.call(token, "getFile", file_id=file_id).get("file_path", "")
+            if not re.fullmatch(r"[A-Za-z0-9_./-]{1,200}", path) or ".." in path:
+                raise ValueError("odd file path")
+            answer = requests.get(f"{API}/file/bot{token}/{path}", timeout=60)
+            if answer.status_code != 200 or len(answer.content) > VOICE_LIMIT:
+                raise ValueError(f"download refused ({answer.status_code})")
+            words = " ".join(self.hear(voice_note.from_ogg(answer.content)).split())[:500]
+        except Exception as error:
+            log.warning("Telegram voice message in: %s", scrub(error)[:200])
+            return "", "Sorry, I couldn't understand that voice message."
+        return (words, "") if words else ("", "I didn't hear any words in that.")
+
+    # -------------------------------------------------------- files and screenshots to your phone
+    def wants_file(self, token, chat, text):
+        """The reply if this message asks for a file or a picture of the screen, else None."""
+        if text.startswith("/"):
+            name, _, rest = text[1:].partition(" ")
+            name, rest = name.split("@")[0].lower(), rest.strip()
+            if name == "screenshot":
+                found = ("screenshot", "")
+            elif name == "file":
+                if not rest:
+                    return "Write it like this: /file my CV"
+                found = ("send_file", rest)
+            else:
+                return None
+        else:
+            found = phone_files.parse(text)
+        if not found:
+            return None
+        self.asking = None
+        do, query = found
+        if do in ("files_on", "files_off"):
+            return "That only works at the laptop."
+        if not settings().get("phone_files"):
+            return 'For safety, say "let my phone get my files" at the laptop first.'
+        return self._send_wanted(token, chat, do, query)
+
+    def _send_wanted(self, token, chat, do, query) -> str:
+        try:
+            if do == "screenshot":
+                picture = phone_files.whole_screen()
+                if not picture:
+                    return "I couldn't take a picture of the screen. It may be locked."
+                self.send_file(token, chat, "screen.png", picture)
+                return "Here's your screen."
+            path, problem = phone_files.find(query)
+            if problem:
+                return problem
+            self.send_file(token, chat, path.name, path.read_bytes())
+            return f"Here's {path.name}."
+        except Exception as error:
+            log.warning("Telegram file: %s", scrub(error)[:200])
+            return "Sorry, I couldn't send that."
+
+    def send_file(self, token, chat, name: str, content: bytes):
+        answer = requests.post(f"{API}/bot{token}/sendDocument", data={"chat_id": chat},
+                               files={"document": (name, content)}, timeout=180)
+        data = answer.json()
+        if not data.get("ok"):
+            raise RuntimeError(f"{data.get('error_code', answer.status_code)} {data.get('description', '')}")
+
+    def phone_file(self, do: str, query: str = "") -> str:
+        """Said at the laptop: "send my CV to my phone", "let my phone get my files"."""
+        if do in ("files_on", "files_off"):
+            change(phone_files=do == "files_on")
+            return ("Okay. Your phone can now ask for documents, pictures and screenshots." if do == "files_on"
+                    else "Okay. Your phone can no longer get files or screenshots.")
+        token, saved = load_token(), settings()
+        if not (self._stop and token and saved.get("owner")):
+            return "The Telegram bot is not on, so I can't reach your phone."
+
+        def go():
+            said = self._send_wanted(token, saved["owner"], do, query)
+            write_log(f"turtle: {said}")
+            if not said.startswith("Here's"):
+                self.notify("Telegram bot", said)
+        threading.Thread(target=go, daemon=True).start()
+        return "Okay, sending it to your phone."
+
+    def connected(self) -> str:
+        """For the self-check: "on", "off" or "trouble"."""
+        token = load_token()
+        if not (self._stop and token and settings().get("owner")):
+            return "off"
+        try:
+            self.call(token, "getMe")
+            return "on"
+        except Exception as error:
+            log.warning("Telegram check: %s", scrub(error)[:200])
+            return "trouble"
 
     def _link(self, token, who, chat, text):
         if not self.code or time.time() - self.code[1] > CODE_LIFE:

@@ -116,7 +116,7 @@ PHONE_LAPTOP = ("battery", "volume", "mute", "brightness", "brightness_change", 
 def from_phone(action) -> bool:
     """The only jobs a message from your phone may do. Everything not listed here is refused."""
     kind, do = action.get("type"), action.get("do")
-    return (kind in ("answer", "set_reminder", "briefing", "weather", "web_search", "fun", "repeat", "sleep", "focus_week", "disk", "news", "tutor", "missed")
+    return (kind in ("answer", "set_reminder", "briefing", "weather", "web_search", "fun", "repeat", "sleep", "focus_week", "disk", "news", "tutor", "missed", "selfcheck")
             and not action.get("routine")
             and not (kind == "tutor" and action.get("topic") == "report")        # your reports stay on the laptop
             or kind == "reminders" and do in ("list", "left")

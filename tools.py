@@ -455,7 +455,9 @@ def quick_reply(text: str, remote=False, _split=True):
     import files
     import missed
     import pcsec
+    import phone_files
     import screen
+    import selfcheck
     import study
     import webcheck
     if re.fullmatch(r"(?:please )?(?:set ?up|start|turn on|connect|open)(?: the| my)? telegram(?: bot)?", t):
@@ -498,12 +500,15 @@ def quick_reply(text: str, remote=False, _split=True):
                         r"(?: bot| on telegram| with telegram| on (?:my |the )?(?:phone|telegram))?(?: please| now)?(?: (?:and (?:say|tell me|tell)|saying|that says|to say) (.{1,300}))?", t)
     if call:
         return "", [{"type": "telegram", "do": "call", "say": call.group(1) or ""}]
+    wanted = phone_files.parse(own)
+    if wanted:
+        return "", [{"type": "telegram", "do": wanted[0], "query": wanted[1]}]
     job = webcheck.parse(t) or pcsec.parse(t)
     if job:
         return "", [job]
     # "explain this error", "quiz me on...", "read this", "find my CV"
     import tutor
-    job = missed.parse(t) or screen.parse(t) or study.parse(t) or clip.parse(t) or files.parse(t) or tutor.parse(t)
+    job = missed.parse(t) or selfcheck.parse(t) or screen.parse(t) or study.parse(t) or clip.parse(t) or files.parse(t) or tutor.parse(t)
     if job:
         return "", [job]
     daily = parse_daily(t)
@@ -1233,6 +1238,11 @@ def run_actions(actions, reminders: Reminders):
                 notes.append({"start": session.start, "stop": session.stop, "task": session.task, "hint": session.hint,
                               "fix": session.fix, "restart": session.restart}.get(do, lambda: session.answer(str(action.get("text", ""))))())
                 replace = True
+            elif kind == "selfcheck":
+                import selfcheck
+                import brain
+                hook = UI_HOOKS.get("selfcheck")
+                notes.append(selfcheck.report(hook() if hook else {"online": brain.internet_available()}))
             elif kind == "missed":
                 import missed
                 notes.append(missed.describe())
@@ -1381,6 +1391,10 @@ def run_actions(actions, reminders: Reminders):
             elif kind == "telegram" and str(action.get("do")).startswith("contact_"):
                 hook = UI_HOOKS.get("contact")
                 notes.append(hook(dict(action)) if hook else "The Telegram bot only works with my window open.")
+                replace = True
+            elif kind == "telegram" and action.get("do") in ("send_file", "screenshot", "files_on", "files_off"):
+                hook = UI_HOOKS.get("phone_file")
+                notes.append(hook(str(action["do"]), str(action.get("query") or "")) if hook else "The Telegram bot only works with my window open.")
                 replace = True
             elif kind == "telegram" and action.get("do") == "message":
                 hook = UI_HOOKS.get("phone_message")

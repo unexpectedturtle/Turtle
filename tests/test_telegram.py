@@ -169,7 +169,7 @@ try:
     assert "only works" not in message("remember the milk")
     before = len(sent)
     bot.handle(TOKEN, {"from": {"id": 1}, "chat": {"id": 1, "type": "private"}, "photo": [{}], "date": time.time()})
-    assert sent[before][1] == "I can only read written messages."
+    assert sent[before][1] == "I can only read written and voice messages."
     bot.reminders.items = []
     bot.reminders.add("made at the laptop", minutes=50)
     message("remind me to water the plants in 40 minutes")

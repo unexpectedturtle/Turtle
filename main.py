@@ -86,6 +86,7 @@ class Assistant(threading.Thread):
         self.teach_event = threading.Event()  # set by "Teach Turtle my voice" in the tray
         self.commands = queue.Queue()         # sentences picked from the mascot's menu
         self.paused = False
+        self.last_sound = 0.0                 # when the microphone last gave anything (for the self-check)
         self.claude_ready = False             # is Claude Code logged in?
         self.running = True
         self.voice = self.mic = self.detector = self.transcriber = self.brain = self.reminders = None
@@ -173,6 +174,8 @@ class Assistant(threading.Thread):
             frame = self.mic.read(timeout=0.5)
             silent_reads = silent_reads + 1 if frame is None else 0
             if frame is not None:
+                if frame.any():
+                    self.last_sound = time.time()
                 loudest = max(loudest, loudness(frame))
                 recent.append(frame)
             # Every 2 s, if someone spoke, write how close it came to "Hey Turtle" in the log.
@@ -660,7 +663,8 @@ def run_gui():
 
     def the_bot():
         if not bot and assistant.reminders:
-            bot.append(telegram_bot.Bot(assistant.reminders, notify=bridge.notify.emit))
+            bot.append(telegram_bot.Bot(assistant.reminders, notify=bridge.notify.emit,
+                                        hear=lambda sound: assistant.transcriber.transcribe(sound, prompt=None)))
         return bot[0] if bot else None
     telegram_window = TelegramSetup(the_bot)
     bridge.telegram.connect(telegram_window.open)
@@ -698,6 +702,13 @@ def run_gui():
     tools.UI_HOOKS["phone_message"] = lambda words: the_bot().message_me(words) if the_bot() else "The Telegram bot is not ready."
     tools.UI_HOOKS["phone_call"] = lambda words: (the_bot().voice_call(words, assistant.voice.render)
                                                   if the_bot() and assistant.voice else "The Telegram bot is not ready.")
+    tools.UI_HOOKS["phone_file"] = lambda do, query: the_bot().phone_file(do, query) if the_bot() else "The Telegram bot is not ready."
+
+    def health():
+        import brain
+        return {"mic": time.time() - assistant.last_sound < 15, "online": brain.internet_available(),
+                "telegram": the_bot().connected() if the_bot() else None}
+    tools.UI_HOOKS["selfcheck"] = health
     tools.UI_HOOKS["phone"] = lambda words, optional=False: bot and bot[0].tell(words, optional)
 
     def start_telegram():
