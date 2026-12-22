@@ -19,6 +19,7 @@ Test it on its own (type instead of talk):   python brain.py
 
 import json
 import logging
+import os
 import re
 import socket
 import subprocess
@@ -505,11 +506,16 @@ def ask_claude(prompt, system=SYSTEM_PROMPT) -> str:
         "--strict-mcp-config",              # don't start any MCP servers
         "--no-session-persistence",         # don't fill your Claude Code history with these
     ]
+    # Safe mode skips the user's plugins and memory notes, which saves about 1,900 tokens per question.
+    # It is switched on through the environment, not the --safe-mode flag: an older Claude Code
+    # would reject an unknown flag, and Turtle would quietly fall back to the offline AI.
+    environment = {**os.environ, "CLAUDE_CODE_SAFE_MODE": "1"}
     try:
         completed = subprocess.run(
             command, input=prompt, capture_output=True, text=True, encoding="utf-8",
-            timeout=config.CLAUDE_TIMEOUT, cwd=config.DATA_DIR,  # neutral folder: no CLAUDE.md
-            creationflags=subprocess.CREATE_NO_WINDOW,            # no flashing console window
+            timeout=config.CLAUDE_TIMEOUT, env=environment,
+            cwd=config.DATA_DIR,                       # Claude Code also reads CLAUDE.md in the folders above this one, so keep none there
+            creationflags=subprocess.CREATE_NO_WINDOW,  # no flashing console window
         )
     except subprocess.TimeoutExpired:            # its own text repeats the whole command, prompt and all
         raise RuntimeError(f"no answer in {config.CLAUDE_TIMEOUT} seconds") from None

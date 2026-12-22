@@ -4,6 +4,7 @@ import isolate  # noqa: F401  (keeps your real data safe; must come first)
 import datetime as dt
 import json
 import logging
+import os
 import subprocess
 import time
 import types
@@ -63,6 +64,10 @@ command, options = sent[0]
 assert command[command.index("--tools") + 1] == "" and "--strict-mcp-config" in command      # it can touch nothing itself
 assert options["input"] == "What is the capital of France?" and options["input"] not in command  # never on the command line
 assert options["cwd"] == config.DATA_DIR and options["timeout"] == config.CLAUDE_TIMEOUT and not options.get("shell")
+# safe mode skips the plugins and memory notes (about 1,900 tokens per question); it goes through the environment, as an older Claude Code would reject a flag
+assert options["env"]["CLAUDE_CODE_SAFE_MODE"] == "1" and "--safe-mode" not in command
+assert options["env"]["PATH"] == os.environ["PATH"]                  # the rest of the environment stays, or the login and `claude` would break
+assert "CLAUDE_CODE_SAFE_MODE" not in os.environ                      # Turtle's own environment is left alone
 
 # ------------------------------------------------------------------ Claude fails in every way: the offline AI answers
 for output, wait in ((wrapped("Please log in", is_error=True), 900), (wrapped("Overloaded", is_error=True), 120), (wrapped(""), 120), (wrapped("  "), 120),
