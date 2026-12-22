@@ -91,3 +91,29 @@ Path.is_symlink = real_link
 phone_files.LIMIT = 4
 assert not phone_files.sendable(note)
 print("limits: ok")
+
+# "my latest screenshot" / "my last download", and the picture maker (no real screen is read)
+import pc
+
+phone_files.LIMIT = 49 * 1024 * 1024
+files.places = lambda: [root / "Documents"]
+pc.screenshots_folder = lambda: root / "Documents"
+assert phone_files.find("my latest screenshot")[0] is None
+(root / "Documents" / "shot.png").write_bytes(b"x")
+assert phone_files.find("my latest screenshot")[0].name == "shot.png"
+files.newest_download = lambda: root / "passwords" / "bank.txt"
+assert phone_files.find("my last download")[0] is None
+assert phone_files.as_png(2, 2, bytes(16)).startswith(b"\x89PNG")
+
+# a broken button press is an apology, never a crash
+import clicker
+import screen
+
+
+def broken(handle, name):
+    raise subprocess.TimeoutExpired("powershell", 30)
+
+
+clicker.press, screen.window_in_front = broken, lambda: (1, "")
+assert clicker.run({"do": "press", "target": "play"}).startswith("Sorry")
+print("more paths: ok")
