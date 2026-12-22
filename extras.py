@@ -16,6 +16,7 @@ import store
 
 # ------------------------------------------------------------------ notes
 MAX_NOTES = 100
+LONGEST_NOTE = 2000        # letters; more than you can say in one go or send from the phone
 _lock = threading.Lock()          # the laptop and the Telegram bot can save at the same moment
 
 
@@ -28,7 +29,7 @@ def notes() -> list:
 
 
 def add_note(text: str) -> str:
-    text = " ".join(str(text).split())[:300]
+    text = " ".join(str(text).split())[:LONGEST_NOTE]
     if not text:
         return "What should the note say?"
     with _lock:

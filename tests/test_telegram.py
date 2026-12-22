@@ -204,6 +204,15 @@ try:
             assert said in (brain.NOT_FROM_PHONE, "Processor at 3 percent."), (kind, do, said)
     assert not opened, opened
 
+    # ------------------------------------------------------------ a long message is taken whole or not at all, never cut without a word
+    import extras
+    extras.delete_notes(last_only=False)
+    long_note = "take a note " + "water the plants on the balcony, " * 30 + "and the last word is cactus"
+    assert 900 < len(long_note) < telegram_bot.LONGEST and "Noted" in message(long_note) and "cactus" in extras.read_notes()
+    extras.delete_notes(last_only=False)
+    assert "too long" in message("take a note " + "water the plants, " * 200) and "plants" not in extras.read_notes()
+    assert message("x" * 5000, who=2) is None                                # a stranger still gets no answer
+
     # ------------------------------------------------------------ old, long, and off
     count = len(todo.open_tasks())
     assert "offline" in message("add old thing to my to-do list", age=3600) and len(todo.open_tasks()) == count

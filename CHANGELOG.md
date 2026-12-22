@@ -56,6 +56,11 @@ next number and the date.
 - "Hey Turtle" to an alarm that rings while Turtle reads a long text: Turtle listens at once and no longer reads the rest first
 - "Um... and..." several times in a row is no question: Turtle goes back to sleep instead of asking the AI
 - When Claude is slow, the log gets one short line (before, it got all of Turtle's instructions to Claude)
+- A reminder, alarm or message for your phone is tried again for about four minutes when the connection fails, for example
+  right after the laptop wakes up (before, it was lost). Answers to your phone are tried again too. If "send me a message"
+  or "call my phone" never gets through, the laptop tells you
+- Long messages to the bot are taken whole, up to 1,500 letters, or refused (before, everything after 500 letters was
+  dropped without a word). Long notes keep their end (they were cut after 300 letters)
 - "What did I miss?": the alarms and reminders that went off in the last day
 - Screenshots and files to your phone: "send me a screenshot", "send my CV to my phone", `/screenshot`, `/file my CV`. Asking from the phone works only after "let my phone get my files" is said at the laptop. Programs, anything named like a password or key, and files over 49 MB are never sent
 - Voice messages to the bot: speak instead of typing (up to a minute; turned into words on the laptop)

@@ -41,6 +41,8 @@ TARGET = "Turtle/TelegramBot"            # the name in Windows' Credential Manag
 OLD = 10 * 60                            # seconds: a message older than this is not carried out
 CODE_LIFE, CODE_TRIES = 10 * 60, 5
 VOICE_LIMIT = 2 * 1024 * 1024            # a minute of voice is far smaller
+LONGEST = 1500                           # letters in one message to Turtle; a minute of talking is about a thousand
+SOON, PATIENT = (2, 10, 30), (5, 15, 30, 60, 120)     # seconds between tries without a connection: an answer to you, a reminder
 NOT_FROM_HERE = "I can't do that from Telegram."
 # Forgetting and renaming happen while a sentence is being read, so they are stopped before that.
 MEMORY = re.compile(r"^(?:please )?(?:(?:can|could) you )?(?:forget|call me|my name is|my name's|i am called|i'm called|"
@@ -193,9 +195,22 @@ class Bot:
             raise RuntimeError(f"{data.get('error_code', answer.status_code)} {data.get('description', '')}")
         return data["result"]
 
-    def send(self, token, chat, words):
+    def _keep_trying(self, waits, job):
+        """The Wi-Fi needs a moment after the laptop wakes up, and connections break. What Telegram itself refuses is final."""
+        stop = self._stop or threading.Event()
+        for wait in waits:
+            try:
+                return job()
+            except (requests.RequestException, RuntimeError) as error:
+                passing = isinstance(error, requests.RequestException) or re.match(r"(?:429|5\d\d)\b", str(error))
+                if not passing or stop.wait(wait):
+                    raise
+        return job()
+
+    def send(self, token, chat, words, waits=None):
         for start in range(0, len(words), 4000):             # Telegram takes at most 4096 letters at once
-            self.call(token, "sendMessage", chat_id=chat, text=words[start:start + 4000], reply_markup=KEYBOARD)
+            self._keep_trying(SOON if waits is None else waits, lambda: self.call(
+                token, "sendMessage", chat_id=chat, text=words[start:start + 4000], reply_markup=KEYBOARD))
 
     def send_voice(self, token, chat, ogg: bytes):
         answer = requests.post(f"{API}/bot{token}/sendVoice", data={"chat_id": chat},
@@ -222,7 +237,7 @@ class Bot:
         saved = settings()
         if not (self._stop and load_token() and saved.get("owner")):
             return "The Telegram bot is not on, so I can't reach your phone."
-        self.tell(words.strip()[:500])
+        self.tell(words.strip()[:500], lost="I couldn't reach your phone, so your message was not sent.")
         return "Okay, I'm sending that message to your phone."
 
     def voice_call(self, words: str, render) -> str:
@@ -235,10 +250,11 @@ class Bot:
         def go():
             try:
                 samples, rate = render(words)
-                self.deliver_voice(token, saved["owner"], samples, rate)
+                self._keep_trying(PATIENT, lambda: self.deliver_voice(token, saved["owner"], samples, rate))
                 write_log("turtle: (voice message)")
             except Exception as error:
                 log.warning("Telegram voice message: %s", scrub(error)[:200])
+                self.notify("Telegram bot", "I couldn't reach your phone, so the voice message was not sent.")
         threading.Thread(target=go, daemon=True).start()
         return "Okay, I'm sending a voice message to your phone."
 
@@ -281,16 +297,16 @@ class Bot:
         sender, chat = message.get("from"), message.get("chat")
         sender, chat = sender if isinstance(sender, dict) else {}, chat if isinstance(chat, dict) else {}
         text = message.get("text")
-        text = text.strip()[:500] if isinstance(text, str) else ""
+        text = text.strip() if isinstance(text, str) else ""
         if chat.get("type") != "private" or sender.get("is_bot"):
             return
         who, owner = sender.get("id"), settings().get("owner")
         if type(who) is not int:                             # a real Telegram id is always a whole number
             return
         if owner is None:
-            return self._link(token, who, chat.get("id"), text) if text else None
+            return self._link(token, who, chat.get("id"), text[:100]) if text else None
         if who != owner:
-            if self._contact(token, who, chat.get("id"), text):
+            if self._contact(token, who, chat.get("id"), text[:100]):
                 return
             if who not in self.strangers and len(self.strangers) < 100:     # once each: the log can't be flooded
                 self.strangers.add(who)
@@ -305,6 +321,8 @@ class Bot:
             return self.send(token, chat["id"], "I was offline when you sent that. Please send it again.")
         if any(key.startswith("forward_") for key in message):   # someone else's words are never your command
             return self.send(token, chat["id"], "I don't act on forwarded messages. Write it yourself.")
+        if len(text) > LONGEST:                              # half a request can mean something else: all of it or nothing
+            return self.send(token, chat["id"], f"That's too long for me. Please keep it under {LONGEST} letters.")
         heard = ""
         if not text and isinstance(message.get("voice"), dict):
             text, problem = self.listen(token, message["voice"])
@@ -342,7 +360,7 @@ class Bot:
             answer = requests.get(f"{API}/file/bot{token}/{path}", timeout=60)
             if answer.status_code != 200 or len(answer.content) > VOICE_LIMIT:
                 raise ValueError(f"download refused ({answer.status_code})")
-            words = " ".join(self.hear(voice_note.from_ogg(answer.content)).split())[:500]
+            words = " ".join(self.hear(voice_note.from_ogg(answer.content)).split())[:LONGEST]
         except Exception as error:
             log.warning("Telegram voice message in: %s", scrub(error)[:200])
             return "", "Sorry, I couldn't understand that voice message."
@@ -596,17 +614,19 @@ class Bot:
                     item["phone"] = True
                 self.reminders._save()
 
-    def tell(self, words: str, optional=False):
+    def tell(self, words: str, optional=False, lost=""):
         """Send you a message (a reminder that came due). Never holds up the caller.
-        optional: only if you said "send my reminders to Telegram too"."""
+        optional: only if you said "send my reminders to Telegram too". lost: what the laptop shows if it never got through."""
         token, saved = load_token(), settings()
         if not (self._stop and token and saved.get("owner")) or (optional and not saved.get("copy_all")):
             return
 
         def go():
             try:
-                self.send(token, saved["owner"], words)        # in a private chat, the chat is you
+                self.send(token, saved["owner"], words, PATIENT)       # in a private chat, the chat is you
                 write_log(f"turtle: {words}")
             except Exception as error:
                 log.warning("Telegram: %s", scrub(error)[:200])
+                if lost:
+                    self.notify("Telegram bot", lost)
         threading.Thread(target=go, daemon=True).start()
