@@ -74,7 +74,8 @@ def change_brightness(delta: int) -> str:
     current = get_brightness()
     if current is None:
         return "Sorry, I can't change the brightness on this screen."
-    set_brightness(current + delta)
+    if "Sorry" in (answer := set_brightness(current + delta)):
+        return answer
     return "Brighter." if delta > 0 else "Dimmer."
 
 

@@ -191,8 +191,7 @@ class Assistant(threading.Thread):
                     self.detector.peak = 0.0
                 last_report, loudest = time.time(), 0.0
             try:
-                for reminder in self.reminders.pop_due():
-                    self.ring(reminder)
+                self.ring_all(self.reminders.pop_due())
                 if silent_reads >= 10:                  # about 5 s: unplugged headset, or the laptop slept
                     silent_reads = -50                  # if this fails, try again in half a minute
                     try:
@@ -383,12 +382,11 @@ class Assistant(threading.Thread):
         while self.running:
             # A timer or alarm that comes due mid-conversation is announced right away.
             due = self.reminders.pop_due()
-            for reminder in due:
-                self.ring(reminder)
-            if due:
-                if self.wake_event.is_set():      # you answered an alarm: what you say next is for Turtle
-                    follow_ups, timeout = 0, config.NO_SPEECH_TIMEOUT
+            self.ring_all(due)
+            if self.wake_event.is_set():     # you answered an alarm or pressed the hotkey: what you say next is for Turtle
+                follow_ups, timeout = 0, config.NO_SPEECH_TIMEOUT
                 self.wake_event.clear()      # already listening: don't start a second conversation afterwards
+            if due:
                 self.bridge.state.emit("listening")
                 self.mic.clear()
             audio = record_utterance(Replay(self.mic, begun) if begun else self.mic, timeout=timeout,
@@ -398,6 +396,7 @@ class Assistant(threading.Thread):
                 if self.reminders.any_due():
                     continue
                 break
+            self.wake_event.clear()          # the hotkey while already listening: that was this question
             self.bridge.state.emit("thinking")
             self.bridge.level.emit(0.0)
             started = time.time()
@@ -471,8 +470,7 @@ class Assistant(threading.Thread):
         if len(text) > 500 and not ringing:   # "read this": bit by bit, so the window can show it and alarms still ring
             import clip
             for piece in clip.pieces(text):
-                for reminder in self.reminders.pop_due() if self.reminders else []:
-                    self.ring(reminder)
+                self.ring_all(self.reminders.pop_due() if self.reminders else [])
                 if self.say(piece):
                     return True
                 if not self.running or getattr(self.voice, "stopped", False):      # the hotkey: "shush"
@@ -523,7 +521,10 @@ class Assistant(threading.Thread):
         if ringing:
             self.voice.ring(on_level=while_speaking)
         else:
-            self.voice.speak(text, on_level=while_speaking)
+            try:
+                self.voice.speak(text, on_level=while_speaking)
+            except Exception as error:     # no speakers: the answer is still in the window
+                log.warning("Turtle couldn't speak: %s", error)
         if check:
             check.join()               # speech recognition is used by one thread at a time
         if listen:
@@ -531,6 +532,14 @@ class Assistant(threading.Thread):
         if not self.interrupted:       # otherwise keep it: it's the rest of your sentence
             self.mic.clear()           # don't let Turtle hear its own voice
         return self.interrupted
+
+    def ring_all(self, due):
+        """Several can come due together: one that fails must not take the others with it."""
+        for reminder in due:
+            try:
+                self.ring(reminder)
+            except Exception:
+                log.exception("A reminder went wrong")
 
     def ring(self, reminder):
         """A reminder's time has come: say it, or run the routine it times."""

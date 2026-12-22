@@ -215,9 +215,10 @@ class Reminders:
     def pop_due(self):
         """Remove and return reminders whose time has come."""
         with self.lock:
-            due = [r for r in self.items if r["due"] <= time.time()]
+            now = time.time()          # looked at once: a reminder must never fall between two looks at the clock
+            due = [r for r in self.items if r["due"] <= now]
             if due:
-                self.items = [r for r in self.items if r["due"] > time.time()]
+                self.items = [r for r in self.items if r["due"] > now]
                 for index, item in enumerate(due):
                     if isinstance(item.get("pomodoro"), dict):
                         following, words = _next_pomodoro(item)

@@ -17,6 +17,10 @@ next number and the date.
 - Notes, alarm history and habits saved by the laptop and the phone at once are no longer lost
 - "Hey Turtle, what time is it?" said in one breath works: the words after the name are no longer lost, and Turtle skips the greeting
 - Silence right after talking no longer sets off false wake-up checks, during which a real "Hey Turtle" could be missed
+- Two reminders due together: if one fails, the other is still announced
+- Without speakers (headphones just disconnected) Turtle keeps going and shows its answer in the window
+- Pressing the hotkey while Turtle already listens no longer starts a second conversation afterwards
+- "Brighter" is only said when the brightness changed; without Spotify installed, a song plays on YouTube
 - An alarm more than half an hour late (the laptop was off) is reported, not rung
 - "What did I miss?": the alarms and reminders that went off in the last day
 - Screenshots and files to your phone: "send me a screenshot", "send my CV to my phone", `/screenshot`, `/file my CV`. Asking from the phone works only after "let my phone get my files" is said at the laptop. Programs, anything named like a password or key, and files over 49 MB are never sent

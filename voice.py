@@ -215,8 +215,11 @@ def play_chime(kind="wake"):
         t = np.arange(int(sr * 0.09)) / sr
         envelope = np.minimum(1, t * 80) * np.exp(-t * 18)
         pieces.append(np.sin(2 * np.pi * freq * t) * envelope * 0.25)
-    sd.play(np.concatenate(pieces).astype(np.float32), sr)
-    sd.wait()
+    try:
+        sd.play(np.concatenate(pieces).astype(np.float32), sr)
+        sd.wait()
+    except Exception as error:         # headphones just disconnected: a beep isn't worth stopping for
+        log.warning("The beep couldn't play: %s", error)
 
 
 if __name__ == "__main__":

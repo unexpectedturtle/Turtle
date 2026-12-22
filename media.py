@@ -205,7 +205,10 @@ def play_music(query: str = "", app: str = "spotify") -> str:
     already_open = spotify_title() is not None
     if not query:
         if not already_open:
-            os.startfile("spotify:")
+            try:
+                os.startfile("spotify:")
+            except OSError:
+                return "Sorry, I can't open Spotify on this laptop."
             _wait_for_spotify()
             time.sleep(2.5)             # give it a moment to load your last song
         if not spotify_playing():
@@ -219,7 +222,10 @@ def play_music(query: str = "", app: str = "spotify") -> str:
     before = spotify_title()
     # Opening "spotify:track:<id>" shows the song; adding it as the "context" and pressing
     # play starts it. Spotify starts it by itself when it wasn't playing anything yet.
-    os.startfile(f"spotify:track:{track_id}")
+    try:
+        os.startfile(f"spotify:track:{track_id}")
+    except OSError:                     # Spotify isn't installed
+        return play_music(query, app="youtube")
     _wait_for_spotify()
     time.sleep(3 if not already_open else 1.5)
     title = spotify_title() or ""
