@@ -10,6 +10,7 @@ telegram_bot.py - write to Turtle from your phone, and get the answer on Telegra
   * Files and pictures of the screen are sent to your phone only after you said "let my phone get my
     files" AT THE LAPTOP, and never anything that looks like a password or key.
   * Voice messages you send are turned into words on the laptop, then treated like written ones.
+  * Forwarded messages are not carried out: those are someone else's words.
   * Every message is written in data/telegram_log.txt. "Stop the Telegram bot" switches it off.
 
 Say "set up the Telegram bot" on the laptop. The laptop must be on, awake and online.
@@ -302,6 +303,8 @@ class Bot:
                 return
             self.told_offline = time.time()
             return self.send(token, chat["id"], "I was offline when you sent that. Please send it again.")
+        if any(key.startswith("forward_") for key in message):   # someone else's words are never your command
+            return self.send(token, chat["id"], "I don't act on forwarded messages. Write it yourself.")
         heard = ""
         if not text and isinstance(message.get("voice"), dict):
             text, problem = self.listen(token, message["voice"])

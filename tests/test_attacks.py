@@ -1,0 +1,74 @@
+"""Things someone might try against the bot and file sending: forwarded orders, linked folders, errors that hold the token, damaged files."""
+import isolate  # noqa: F401  (keeps your real data safe; must come first)
+
+import logging
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+import requests
+
+import config
+import files
+import phone_files
+import telegram_bot
+import tools
+
+TOKEN = "123456789:" + "A" * 35
+sent, acted = [], []
+bot = telegram_bot.Bot(tools.Reminders(), hear=lambda sound: "lock the laptop")
+bot.send = lambda token, chat, words: sent.append(words)
+bot.answer = lambda text: acted.append(text) or "ok"
+telegram_bot.change(owner=1)
+message = {"from": {"id": 1}, "chat": {"id": 1, "type": "private"}, "date": time.time(), "text": "lock the laptop"}
+for key in ("forward_origin", "forward_date", "forward_from"):
+    bot.handle(TOKEN, {**message, key: {"id": 2}})
+    assert not acted and "forwarded" in sent[-1], (key, acted, sent)
+bot.handle(TOKEN, message)
+assert acted == ["lock the laptop"]
+
+
+# a network error names the whole address, token included: it must not reach a log
+def offline(url, *args, **kwargs):
+    raise requests.ConnectionError(f"Max retries exceeded with url: {url}")
+
+
+class Catch(logging.Handler):
+    lines = []
+
+    def emit(self, record):
+        self.lines.append(record.getMessage())
+
+
+logging.getLogger("turtle").addHandler(Catch())
+real_post, real_get, real_load = requests.post, requests.get, telegram_bot.load_token
+requests.post = requests.get = offline
+telegram_bot.load_token = lambda: TOKEN
+bot._stop = object()
+assert bot.connected() == "trouble"
+bot._send_wanted(TOKEN, 1, "send_file", "nothing")
+assert bot.listen(TOKEN, {"duration": 1, "file_size": 1, "file_id": "x"})[0] == ""
+requests.post, requests.get, telegram_bot.load_token = real_post, real_get, real_load
+telegram_bot.write_log(f"failed: https://api.telegram.org/bot{TOKEN}/getMe")
+assert Catch.lines and TOKEN not in " ".join(Catch.lines) + (config.DATA_DIR / "telegram_log.txt").read_text("utf-8")
+
+# a linked folder inside your documents must not open a door to what is behind it
+root = Path(tempfile.mkdtemp())
+(root / "Documents").mkdir()
+(root / "passwords").mkdir()
+(root / "passwords" / "bank.txt").write_text("x")
+made = subprocess.run(["cmd", "/c", "mklink", "/J", str(root / "Documents" / "stuff"), str(root / "passwords")], capture_output=True)
+assert made.returncode == 0, made.stderr
+files.places = lambda: [root / "Documents"]
+for query in ("bank", "bank file", "..\\passwords\\bank", str(root / "passwords" / "bank.txt")):
+    assert phone_files.find(query)[0] is None, query
+
+# damaged data files never stop the everyday questions
+for content in ("", "{", '[1,"a",null]', '{"owner":"x","contacts":5}', "null"):
+    for name in ("telegram.json", "todo.json", "history.json", "habits.json", "reminders.json", "notes.json"):
+        (config.DATA_DIR / name).write_text(content, encoding="utf-8")
+    for words in ("what did i miss", "what are my reminders", "what's on my to-do list", "read my notes", "what do i usually do"):
+        tools.run_actions(tools.quick_reply(words)[1], tools.Reminders())
+    telegram_bot.settings(), bot.contacts()
+print("attacks: ok")

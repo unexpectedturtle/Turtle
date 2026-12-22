@@ -38,6 +38,10 @@ assert len(written) <= 5 and clock.stopped                               # and s
 for phrase, minutes in (("snooze", 10), ("Snooze.", 10), ("snooze for 5 minutes", 5), ("snooze the alarm", 10), ("snooze ten minutes", 10)):
     got = tools.quick_reply(phrase)
     assert got and got[1][0]["type"] == "set_reminder" and got[1][0]["minutes"] == minutes, (phrase, got)
+assert tools.quick_reply("snooze 0 minutes")[1][0]["minutes"] == 10
+for phrase in ("turn off the alarm", "turn off my alarm", "switch off the alarm"):
+    got = tools.quick_reply(phrase)
+    assert got and got[1][0]["do"] == "cancel", (phrase, got)
 print("alarm: ok")
 
 # ---------------------------------------------------------------- what happens when nobody, or somebody, answers
@@ -88,3 +92,18 @@ for words in ("send me a voice on telegram", "can you send a voice to my telegra
               "send a voice message to my telegram bot"):
     assert tools.quick_reply(words)[1][0]["do"] == "call", (words, tools.quick_reply(words))
 print("unanswered alarm and history: ok")
+
+# an alarm that is hours late (the laptop was off) is reported, not rung
+import time
+
+turtle = main.Assistant(Window())
+turtle.voice = types.SimpleNamespace(stopped=False, closed=False)
+said = []
+turtle.say = lambda text, ringing=False: said.append((text, ringing)) or False
+missed.clear()
+turtle.ring({"text": "Wake up! It's your alarm", "due": time.time() - 3 * 3600})
+assert said == [("You missed an alarm: Wake up! It's your alarm", False)] and missed.load()[-1]["unanswered"], said
+said.clear()
+turtle.ring({"text": "Wake up! It's your alarm", "due": time.time() - 5})
+assert said[0][1], said
+print("late alarm: ok")

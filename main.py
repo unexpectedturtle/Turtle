@@ -526,7 +526,9 @@ class Assistant(threading.Thread):
         if "phone" in tools.UI_HOOKS:                  # set from Telegram: send it there too; others only if you asked for all
             tools.UI_HOOKS["phone"](f"Reminder: {reminder['text']}", not reminder.get("phone"))
         if not reminder.get("routine"):
-            return self.announce_reminder(reminder["text"])
+            # the laptop was off or asleep: hours later, ringing like a clock helps nobody
+            late = time.time() - reminder.get("due", time.time()) > tools.ROUTINE_LATE
+            return self.announce_reminder(reminder["text"], late=late)
         log.info("Timed routine: %s", reminder["routine"])
         said = tools.run_due_routine(reminder, self.reminders)
         self.bridge.notify.emit("Turtle", said)
@@ -534,7 +536,7 @@ class Assistant(threading.Thread):
         play_chime("wake")
         self.say(said)
 
-    def announce_reminder(self, text):
+    def announce_reminder(self, text, late=False):
         log.info("Reminder: %s", text)
         if hasattr(self.bridge, "reminder"):
             self.bridge.reminder.emit(text)
@@ -546,6 +548,11 @@ class Assistant(threading.Thread):
         # An alarm rings like a clock until you stop it; a normal reminder is said once.
         # ("check the smoke alarm" is a reminder, not an alarm)
         if re.search(r"^wake up\b|it's your alarm|^(?:your |my )?alarm[.!]?$", text.strip(), re.IGNORECASE):
+            if late:
+                missed.note(text, True)
+                self.say(f"You missed an alarm: {text}")
+                self.bridge.state.emit("sleeping")
+                return
             try:
                 heard = self.say(f"{text} Say Hey Turtle, or press the hotkey.", ringing=True)
             except Exception:                        # no speakers: still counts as unanswered

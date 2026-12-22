@@ -559,7 +559,7 @@ def quick_reply(text: str, remote=False, _split=True):
     about_it = re.match(r"(what|how|why|when|where|who|does|do|is|are)\b", t) or \
         re.search(r"\bmean(s|ing)?\b|\b(don't|do not) (want (to|you to) )?(go|turn|stop|be|shut)\b", t)
     if len(t.split()) <= 8 and not about_it and re.search(
-            r"\b(turn (it )?off(?! (your|my|his|her|their|a) )|shut up|be quiet|go away|stop (it|talking|listening)|leave me alone|"
+            r"\b(turn (it )?off(?! (your|my|his|her|their|a) )(?! (the )?(alarm|timer|reminder)s?\b)|shut up|be quiet|go away|stop (it|talking|listening)|leave me alone|"
             r"go to sleep|not talking to you|i'?m not talking to you)\b", t):
         return "Okay.", [{"type": "sleep"}]
     job = parse_pc(t)
@@ -1033,7 +1033,7 @@ def parse_reminder_control(t: str):
     m = re.fullmatch(r"(?:cancel|stop|end|finish)(?: the| my)? (focus|pomodoro)(?: session| mode| time| timer)?", t)
     if m:
         return {"type": "reminders", "do": "cancel", "kind": "timers", "what": m.group(1)}
-    m = re.fullmatch(r"(?:please |can you |could you )?(?:cancel|delete|remove|clear|stop)(?: (.*?))?"
+    m = re.fullmatch(r"(?:please |can you |could you )?(?:cancel|delete|remove|clear|stop|turn off|switch off)(?: (.*?))?"
                      r" ?\b(reminders?|alarms?|timers?)\b(?: (.*))?", t)
     if m:
         what = " ".join(part for part in (m.group(1), m.group(3)) if part)
@@ -1060,7 +1060,7 @@ def parse_reminder(t: str):
     snooze = re.fullmatch(r"(?:please )?snooze(?: (?:the |my )?alarm)?(?: (?:for )?(\d{1,3}|five|ten|fifteen)(?: minutes?)?)?[.!]?", t.strip().lower())
     if snooze:
         said = snooze.group(1)
-        minutes = {"five": 5, "ten": 10, "fifteen": 15}.get(said) or int(said or 10)
+        minutes = {"five": 5, "ten": 10, "fifteen": 15}.get(said) or int(said or 10) or 10
         return {"type": "set_reminder", "text": "Wake up! It's your alarm", "minutes": minutes}
     t = re.sub(r"\bping me\b", "remind me", plain_meridiem(t))
     if COMPLAINT.search(t.lower()) or not re.search(r"\b(remind\w*|alarm|timer|wake me)\b", t):
