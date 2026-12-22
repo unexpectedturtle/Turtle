@@ -41,7 +41,10 @@ next number and the date.
 - "Move my alarm to 8", "add 5 minutes to my timer" (before, "move" left the old alarm ringing as well)
 - Several wishes in one sentence are all done: "set a timer for 5 minutes and tell me a joke", "alarms for 7, 7:10 and
   7:20", "turn off the music and the keyboard light". If one of them needs the AI, the AI gets the whole sentence. Before,
-  the rest was dropped, and "set a timer for 5 minutes and screenshot" set the brightness to 5
+  the rest was dropped, and "set a timer for 5 minutes and screenshot" set the brightness to 5. Something Turtle has no
+  command for can still be missed next to a timer or alarm ("... and order pizza")
+- "Text Anna I'm late and set a timer" sends nothing: Turtle asks you to say the second part on its own
+- From the phone: if only half of a message is allowed, the bot says so; "show my to-do list" is answered in words
 - Corrections count: "set an alarm for 7. No, for 8"
 - "Do I have an alarm for 7?" and "the alarm at 7 was too loud" no longer set an alarm
 - An alarm more than half an hour late (the laptop was off) is reported, not rung

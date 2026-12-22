@@ -226,7 +226,9 @@ class Brain:
                 # search results Turtle only talks - it does no actions at all.
                 actions = []
 
+        refused = []
         if self.remote:
+            actions = [{**a, "do": "read"} if a.get("type") == "todo" and a.get("do") == "show" else a for a in actions]     # in words
             # Filtered here, before any job can run. "How's my laptop" answers in words: no window opens.
             if any(a.get("type") == "dashboard" and a.get("show", True) for a in actions):
                 actions = [a for a in actions if a.get("type") != "dashboard"] + [{"type": "answer", "text": laptop_status()}]
@@ -237,6 +239,7 @@ class Brain:
                 if not actions:
                     self._remember(text, say, keep=False)
                     return say, False
+                say = "I can't do all of that from Telegram."
 
         for kind, job in (("copied", self._copied), ("screen", self._screen), ("quiz", self._start_quiz), ("translate", self._translate),
                           ("webcheck", self._webcheck), ("pccheck", self._pccheck)):
@@ -252,7 +255,7 @@ class Brain:
         if not self.remote:
             import habits
             habits.note(actions)
-        final = " ".join(part for part in ([] if replace else [say]) + notes if part).strip()
+        final = " ".join(part for part in ([] if replace and not refused else [say]) + notes if part).strip()
         if self.quiz_on and not sleep:           # you asked for something else in the middle of the quiz
             final = f"{final} Back to the quiz. {self.quiz.ask()}".strip()
         if not final and actions:

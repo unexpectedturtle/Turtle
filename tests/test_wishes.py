@@ -218,15 +218,24 @@ Don't open Spotify and close Chrome | AI
 Set a timer for 5 minutes and louder | 5.0, volume_up
 Set a timer for 5 minutes and screenshot | 5.0, screenshot
 Turn off the music and the keyboard light | play_pause_off, keyboard
-Send me a screenshot and set a timer for 5 minutes | AI
+Open Spotify and screenshot | spotify, screenshot
+Send me a screenshot and set a timer for 5 minutes | screenshot, 5.0
+Send my reminders to Telegram and set a timer for 5 minutes | copy_on, 5.0
+Set a timer for 5 minutes and text Anna I'm late | 5.0, contact_send
 Send my brother a picture and set a timer for 5 minutes | AI
 Write my brother a letter and play music | AI
-Text Anna I'm late and set a timer for 5 minutes | AI
+Text Anna I'm late and set a timer for 5 minutes | I'm not sure where your words end. Please say the second part on its own.
+Text Anna I'm late. Set a timer for 5 minutes. | I'm not sure where your words end. Please say the second part on its own.
+Set a timer for 5 minutes and text Anna I'm late and open the door | I'm not sure where your words end. Please say the second part on its own.
+Take a note buy milk and set a timer for 5 minutes | AI
 Take a note buy milk and turn left | add
 Play some music and louder | play_music, volume_up
 Play Thunder and brighter | thunder, brightness_change
 Open Spotify, and like this song. | like
 Cancel all my alarms and reminders | cancel
+Send me a screenshot and what time is it | screenshot, answer
+Open Chrome and Spotify | chrome, spotify
+Close Chrome and Spotify | chrome, spotify
 Old, no date | AI"""
 for line in WISHES.splitlines():
     sentence, wanted = line.split(" | ")
@@ -235,6 +244,7 @@ assert tools.quick_reply("Open YouTube and play Shake It Off")[1][0]["app"] == "
 assert tools.quick_reply("Text Anna I'm late. Call me when you can.")[1][0]["say"] == "I'm late. Call me when you can."
 assert tools.quick_reply("Take a note buy milk and call mom")[1][0]["text"] == "buy milk and call mom"
 
+assert tools.quick_reply("Turn off the music and keyboard light")[1][1]["value"] == 0
 assert tools.quick_reply("Turn off the keyboard light and the music")[1] == [*tools.quick_reply("turn off the keyboard light")[1], *tools.quick_reply("turn off the music")[1]]
 assert tools.quick_reply("Set a timer for rice and peas for 10 minutes")[1][0]["text"] == "Your timer for rice and peas is done"
 
@@ -259,6 +269,12 @@ for one in ONES:
             lost.append((one, other, reply))
 assert not lost, "\n".join(map(str, lost))
 assert both > len(ONES) ** 2 / 2, both                         # and most of them without the AI
+
+# cancelling alarms and timers leaves the other reminders alone
+ALL = [("call mom", NOW + dt.timedelta(hours=1), {}), (ALARM, NOW + dt.timedelta(hours=9), {}), ("Your timer is done", NOW + dt.timedelta(minutes=9), {})]
+for sentence, left in (("cancel my alarms and my timers", ["call mom"]), ("Delete all timers and alarms", ["call mom"]), ("cancel my alarm and my timer", ["call mom"]),
+                       ("cancel my timers", ["call mom", ALARM]), ("cancel all my alarms and reminders", [])):
+    assert [i["text"] for i in kept(sentence, *ALL)[0].items] == left, (sentence, kept(sentence, *ALL)[0].items)
 
 # a fact is remembered once, also next to another wish
 facts = []

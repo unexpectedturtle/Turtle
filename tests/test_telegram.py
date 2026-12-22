@@ -153,6 +153,12 @@ try:
                   "set up the telegram bot", "start study mode", "start study mode every day at 7 pm",
                   "delete all my notes", "cancel all reminders", "play some music", "something only the AI understands"):
         assert message(words) == brain.NOT_FROM_PHONE, (words, sent[-1])
+    # two wishes in one message: the refused one never runs, and you are told so, also when the other one is done
+    for good, answer in (("set a timer for 5 minutes", "Timer set for 5 minutes."), ("what time is it", "It's ")):
+        for bad in ("open notion", "play some music", "cancel my alarms", "send me a screenshot", "open the dashboard and open notion"):
+            for words in (f"{good} and {bad}", f"{bad} and {good}"):
+                assert message(words).startswith("I can't do all of that from Telegram. ") and answer in message(words), (words, sent[-1])
+    assert "only works" not in message("show my to-do list") and message("show my to-do list") != brain.NOT_FROM_PHONE
     for words in ("forget everything about me", "call me Bob", "remember that I like tea"):
         assert "only works at the laptop" in message(words), words
     assert memory.load()["facts"] == ["You study IT"] and memory.name() != "Bob"
@@ -190,6 +196,8 @@ try:
         for do in ("remove", "delete_all", "cancel", "clear", "lock", "screenshot", "open", "show"):
             if kind == "laptop" and do in ("lock", "screenshot"):
                 continue                                              # these two are allowed from the phone now
+            if kind == "todo" and do == "show":
+                continue                                              # read out in words; no window opens (checked below)
             ai["actions"] = [{"type": kind, "do": do, "name": "x", "url": "https://example.com", "text": "x",
                               "value": 1, "show": True, "query": "x"}]
             said = message("something only the AI understands")

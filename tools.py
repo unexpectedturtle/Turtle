@@ -535,7 +535,7 @@ def the_order(t: str, text: str):
 
 
 # These need your full attention, one at a time: never together with another wish.
-_ALONE = {"repeat", "webcheck", "pccheck", "dictate", "telegram", "lab", "routine_timer", "routine", "copied", "screen", "quiz", "translate",
+_ALONE = {"repeat", "webcheck", "pccheck", "dictate", "lab", "routine_timer", "routine", "copied", "screen", "quiz", "translate",
           "file", "tutor", "news", "disk", "clear_reminders", "click"}
 _FILLER = re.compile(rf"(?:(?:thanks?|thank you|please|okay|ok|hey|hi|hello|yes|yeah|no|nope|wait|sorry|actually|well|so|um+|uh+|{CALLED})(?: |$))*")
 # What comes after these is yours, with every "and" in it: "text Anna I'm late and lock the door"
@@ -590,6 +590,8 @@ def _wishes(text: str) -> list:
 
 # The verb of "turn off the music and the keyboard light" counts for both.
 _SHARED = re.compile(_POLITE + r"((?:turn|switch) (?:on|off)|open|close|start|stop|show(?: me)?|cancel|delete|clear)\b")
+# A message is sent at once, so Turtle never guesses where it ends: "text Anna I'm late and set a timer".
+_WHERE_IT_ENDS = "I'm not sure where your words end. Please say the second part on its own."
 _AND_A_TIME = re.compile(rf"\b(?:and|then) (?:(?:and|then|also|please) )*{_SETS_A_TIME.pattern}")
 
 
@@ -609,26 +611,31 @@ def _halves(wish: str, remote: bool) -> list:
     def kinds(actions):
         return {action["type"] for action in actions or []}
 
+    def words(actions):                                  # what you said yourself: a note, a title, a name
+        return " ".join(str(value) for action in actions or [] for key, value in action.items() if key in ("text", "say", "query", "name", "topic", "what"))
+
     glues = list(re.finditer(r",?\s+(?:and|then)\s+(?:(?:and|then|also|please)\s+)*", wish, re.I)) if len(wish) < 200 else []
     whole = does(wish) if glues else None
-    if not whole or any(action.get("open") for action in whole):       # "open Spotify and like this song" is one action
+    if any(action.get("open") for action in whole or []):              # "open Spotify and like this song" is one action
         return [wish]
     for glue in glues:
         first, second = wish[:glue.start()], wish[glue.end():]
         around = re.findall(r"[\w']+", first)[-1:] + re.findall(r"[\w']+", second)[:1]
         in_its_text = r"\b(?:\W+(?:and|then|also|please))+\W+".join(map(re.escape, around))
-        if len(around) < 2 or re.search(in_its_text, str(whole), re.I):
+        if len(around) < 2 or re.search(in_its_text, words(whole), re.I) and around[0].lower() in words(does(first)).lower():
             continue
         if kinds(does(first)) == kinds(whole) and _goes_on(_tidy(first), _tidy(second)):
             continue                                     # "remind me to eat at 5 and play music"
         verb = _SHARED.match(_tidy(first))
-        if verb and not is_order(second) and does(f"{verb[1]} {second}"):
+        # "Turn off the music and keyboard light", "open Chrome and Spotify"; but "open Spotify and screenshot" takes one
+        needs_it = verb and (verb[1].startswith(("turn", "switch")) or re.match(r"(?:the|my|all)\b", _tidy(second)) or not does(second))
+        if needs_it and not is_order(second) and does(f"{verb[1]} {second}"):
             second = f"{verb[1]} {second}"
         answers = does(first), does(second)
         if all(answers):
             two = whole in answers or not kinds(answers[0] + answers[1]) <= kinds(whole)
         else:
-            two = whole in answers and is_order(second if whole == answers[0] else first)
+            two = whole and whole in answers and is_order(second if whole == answers[0] else first)
         if two:
             return [first, *_halves(second, remote)]
     return [wish]
@@ -643,10 +650,17 @@ def _several(text: str, remote: bool):
     sentences = re.split(r"[.!?]+\s+", text)
     if len(sentences) > 1 and _TAKEN_BACK.fullmatch(_tidy(sentences[-1])):
         return None                                      # "text Anna I'm late. no, don't"
-    if _YOUR_WORDS.match(_tidy(text)) and _AND_A_TIME.search(_tidy(text)):
-        return None                                      # "text Anna I'm late and set a timer": for Anna or for Turtle?
+
+    def has_words(action):
+        return action["type"] in ("telegram", "dictate") and bool(action.get("say") or action.get("text"))
+
+    mixed = _YOUR_WORDS.match(_tidy(text)) and _AND_A_TIME.search(_tidy(text))
+    if mixed and not _REMEMBERS.match(_tidy(text)) and any(map(has_words, (quick_reply(text, remote, _split=False) or ("", []))[1])):
+        return _WHERE_IT_ENDS, []
     pieces = _wishes(text)
     wishes = [half for piece in pieces for half in _halves(piece, remote)]
+    if mixed and len(wishes) < 2:
+        return None                                      # "remember that I like tea and set a timer"
     if len(wishes) < 2:                                  # rewritten: "open YouTube and play Hello"
         return bool(wishes) and wishes[0] != text and quick_reply(wishes[0], remote, _split=False) or False
     last = _tidy(wishes[-1])
@@ -679,14 +693,17 @@ def _several(text: str, remote: bool):
     if len(parts) < 2:
         return quick_reply(parts[0], remote, _split=False) if parts else False
     found = [understood(p) for p in parts]
+    wanted = [f[1] if isinstance(f, tuple) else [] for f in found]
     if not all(found):
-        if len(wishes) > len(pieces):
-            return None                                  # the answer to one half would hide the other
-        if not any(found) or _YOUR_WORDS.match(_tidy(parts[0])):
-            return False
-        wanted = sum(bool(f or _ORDER.match(_tidy(p)) or _QUESTION.match(_tidy(p))) for f, p in zip(found, parts))
-        return None if wanted > 1 else False
-    if len(parts) > 6 or any(a["type"] in _ALONE for f in found if f is not True for a in f[1]):
+        if len(wishes) == len(pieces):                   # else the answer to one half would hide the other
+            if not any(found) or _YOUR_WORDS.match(_tidy(parts[0])):
+                return False
+            if sum(bool(f or _ORDER.match(_tidy(p)) or _QUESTION.match(_tidy(p))) for f, p in zip(found, parts)) < 2:
+                return False
+        return (_WHERE_IT_ENDS, []) if any(has_words(a) for some in wanted for a in some) else None
+    if any(has_words(a) for some in wanted[:-1] for a in some):
+        return _WHERE_IT_ENDS, []
+    if len(parts) > 6 or any(a["type"] in _ALONE or str(a.get("do")).startswith("contact_") and not has_words(a) for some in wanted for a in some):
         return None
     found = [quick_reply(p, remote, _split=False) if f is True else f for p, f in zip(parts, found)]
     if not all(found):
@@ -1378,7 +1395,10 @@ def parse_reminder_control(t: str):
         what = " ".join(part for part in (m.group(1), m.group(3)) if part)
         both = r"(?:(?:all|every|my|the|of|and|reminders?|alarms?|timers?) ?)*"
         if re.search(r"\band\b", what) and re.fullmatch(both, what):            # "cancel all my alarms and reminders"
-            return {"type": "reminders", "do": "cancel", "kind": "reminders", "what": "all"}
+            kinds = re.findall(r"\b(?:reminder|alarm|timer)s?\b", t)
+            if any(kind.startswith("reminder") for kind in kinds):
+                return {"type": "reminders", "do": "cancel", "kind": "reminders", "what": "all"}
+            return {"type": "reminders", "do": "cancel", "kind": " and ".join(kinds), "what": "all" if re.search(r"\b(?:all|every)\b", what) else "my"}
         if re.search(r"\b(?:notes?|lists?|tasks?) and\b|\band (?:all )?(?:my |the )?(?:notes?|lists?|tasks?)\b", what):
             return None
         return {"type": "reminders", "do": "cancel", "kind": m.group(2), "what": what}
@@ -1863,7 +1883,8 @@ def run_actions(actions, reminders: Reminders):
                         _alarm_just_rang() or any(r.get("snoozed") for r in reminders.items)):
                     notes.append(reminders.quiet())
                 elif action.get("do") == "cancel":
-                    notes.append(reminders.cancel(str(action.get("kind") or "reminder"), str(action.get("what") or "")))
+                    for one in str(action.get("kind") or "reminder").split(" and "):       # "my alarms and timers"
+                        notes.append(reminders.cancel(one, str(action.get("what") or "")))
                 elif action.get("do") == "move":
                     notes.append(reminders.move(str(action.get("kind") or "alarm"), str(action.get("what") or ""), str(action.get("at") or ""),
                                                 action.get("day"), float(action.get("minutes") or 0)))
