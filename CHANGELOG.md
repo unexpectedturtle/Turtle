@@ -13,6 +13,8 @@ next number and the date.
 - "What did I miss?": the alarms and reminders that went off in the last day
 - Screenshots and files to your phone: "send me a screenshot", "send my CV to my phone", `/screenshot`, `/file my CV`. Asking from the phone works only after "let my phone get my files" is said at the laptop. Programs, anything named like a password or key, and files over 49 MB are never sent
 - Voice messages to the bot: speak instead of typing (up to a minute; turned into words on the laptop)
+- Mascot menu: "What did I miss?" and "Check yourself"
+- Speech recognition knows the words Turtle, Telegram, Pomodoro, snooze and alarm better
 - "Click Play", "like this song": presses a button by name in the window you are using (only at the laptop; delete, send, buy and similar buttons are refused)
 - "What's wrong on my screen?" now works
 - A silent pop-up, at most once a day, about a task that has been on your list for 3 days ("stop nudging me" switches it off); calendar warnings can reach your phone too

@@ -46,6 +46,7 @@ CHATTER = ["Drink some water?", "Sit up straight!", "Time for a stretch?", "I'm 
            "Save your work!", "Rest your eyes a moment."]
 # The menu's actions are ordinary sentences, handled exactly as if you had said them.
 MENU = [("Morning briefing", "brief me"), ("Start a 25 minute focus", "start a focus session"),
+        ("What did I miss?", "what did I miss"), ("Check yourself", "check yourself"),
         ("Read my notes", "read my notes"), ("Take a screenshot", "take a screenshot"),
         ("Work mode", "work mode"), ("Tell me a joke", "tell me a joke")]
 TRICKS = {"dance": 4.0, "spin": 1.6, "jump": 1.4, "eat": 3.0, "hide": 3.5, "dizzy": 2.5,

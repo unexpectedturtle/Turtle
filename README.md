@@ -123,7 +123,11 @@ Write to Turtle from your phone when you're not at home. Free.
 From your phone: questions, to-do list, calendar, reminders, notes, weather, battery and how the laptop is doing.
 From the phone you can also change the laptop's sound, screen brightness, mode, keyboard light, mute, lock it, take a screenshot and control the music
 (`/volume 30`, `/brightness 60`, `/mode turbo`, `/keys red`, `/mute`, `/lock`, `/screenshot`, `/pause`, `/next`, or just write it).
-It can't open anything, type, read your screen or files, or run security checks.
+It can't open or run anything, type, or run security checks.
+You can also send **voice messages** instead of typing (up to a minute; the laptop turns them into words).
+**Files and pictures of the screen**: first say *"let my phone get my files"* at the laptop. Then `/file my CV` or `/screenshot`
+(or *"send me a screenshot"*) work from the phone. Only documents, pictures, music and videos from your own folders are sent,
+never programs or anything named like a password or key, and nothing over 49 MB. *"Stop letting my phone get my files"* locks it again.
 The buttons under the chat do the common things: to-do list, reminders, calendar, briefing, laptop status, battery,
 "Add a task" and "Remind me". Type `/` for commands: /today, /todo, /add, /done, /focus, /disk, /news, /remind, /reminders, /calendar, /note,
 /notes, /status, /battery, /help, /off. A reminder set from the phone is also sent to the phone when it comes due; say *"send my reminders to Telegram too"* at the laptop to get every reminder and timer there.
@@ -134,8 +138,16 @@ only the laptop can switch it on. The laptop must be on, awake and online. Teleg
 they aren't end-to-end encrypted, so Turtle's saved facts about you and old talks are not sent with phone questions.
 
 Keep it safe: turn on **two-step verification** in Telegram (someone who takes over your Telegram account can read your
-to-do list and calendar), keep the token secret (if it leaks, send `/revoke` to BotFather and set Turtle up again), and send
+to-do list and calendar and, if you allowed it, get your documents and pictures of your screen), keep the token secret (if it leaks, send `/revoke` to BotFather and set Turtle up again), and send
 `/setjoingroups` to BotFather and choose *Disable*, so nobody can add your bot to a group.
+
+## Alarms and other helpers
+
+- An **alarm rings** until you say *"Hey Turtle"* or press the hotkey (10 minutes at most), then *"snooze"* or *"snooze 5 minutes"*. An alarm nobody answers is sent to your phone. The laptop's sound must be on.
+- *"What did I miss?"* lists the alarms and reminders that went off in the last day.
+- *"Check yourself"* looks at the microphone, Telegram, the internet, the disk and recent errors.
+- *"Click Play"* or *"like this song"* presses a button by its name. Buttons that delete, send or buy are refused.
+- *"What do I usually do in the morning?"* and, at most once a day, a silent pop-up about a task that has waited 3 days (*"stop nudging me"*).
 
 ## Requirements
 
