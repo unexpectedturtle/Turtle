@@ -1100,7 +1100,8 @@ def parse_reminder(t: str):
         if late and not re.search(r"[ap]m", clock) and re.match(r"([1-9]|1[01])(:\d\d)?$", clock):
             clock += " pm"                       # "tonight at 9" means 9 in the evening
         if _parse_clock_time(clock):
-            label = what or ("Wake up! It's your alarm" if re.search(r"alarm|wake me", t) else "Your reminder")
+            wakes = re.search(r"alarm|wake me", t)
+            label = (f"Wake up! {what[:1].upper()}{what[1:]}" if wakes else what) if what else "Wake up! It's your alarm" if wakes else "Your reminder"
             found = {"type": "set_reminder", "text": label, "at": clock}
             if repeat:
                 found["repeat"] = repeat

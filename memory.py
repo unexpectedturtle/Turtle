@@ -85,9 +85,10 @@ def forget_all() -> bool:
         _save({"name": "", "facts": []})
         FILE.with_suffix(".bad").unlink(missing_ok=True)
         wiped += 1
+    forgotten = diary.forget_all()
     missed.clear()
     habits.clear()
-    return diary.forget_all()
+    return forgotten
 
 
 def forget_last() -> bool:

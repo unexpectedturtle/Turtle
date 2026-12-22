@@ -11,7 +11,7 @@ import re
 import subprocess
 
 RISKY = re.compile(r"delete|remove|erase|format|uninstall|reset|send|submit|post|publish|buy|purchase|pay|order|checkout|transfer|"
-                   r"confirm|accept|agree|allow|authori[sz]e|yes|ok|shut ?down|restart|sign ?out|log ?out|discard|empty|don't save|install|run", re.I)
+                   r"confirm|accept|agree|allow|approve|continue|proceed|share|donate|bid|place|unsubscribe|replace|block|grant|clear|trash|close without saving|authori[sz]e|yes|ok|shut ?down|restart|sign ?out|log ?out|discard|empty|don't save|don’t save|install|run", re.I)
 LIKE_NAMES = ("Add to Liked Songs", "Save to Your Library")
 # The name comes in through environment variables, so nothing you say ever becomes part of the command.
 SCRIPT = r"""
@@ -24,11 +24,15 @@ $kinds = 'Button', 'Hyperlink', 'MenuItem', 'TabItem', 'CheckBox', 'ListItem', '
 $all = $root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
 $usable = @($all | Where-Object { $kinds -contains ($_.Current.ControlType.ProgrammaticName -replace 'ControlType.', '') -and $_.Current.IsEnabled })
 $found = @($usable | Where-Object { $_.Current.Name.Trim() -eq $wanted })
-if (-not $found) { $found = @($usable | Where-Object { $_.Current.Name.Trim().StartsWith($wanted, 'OrdinalIgnoreCase') }) }
+# Otherwise the start of a name, whole words only, and only when a single button fits.
+if (-not $found) {
+    $found = @($usable | Where-Object { $_.Current.Name.Trim() -match ('^' + [regex]::Escape($wanted) + '\b') })
+    if ($found.Count -gt 1) { 'none'; exit }
+}
 if (-not $found) { 'none'; exit }
 $element = $found[0]
 $name = $element.Current.Name.Trim()
-if ($name -match $env:TURTLE_RISKY) { 'risky'; exit }
+if ($name.Replace([string][char]0x2019, "'") -match $env:TURTLE_RISKY) { 'risky'; exit }
 $pattern = $null
 if ($element.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) { $pattern.Invoke() }
 elseif ($element.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$pattern)) { $pattern.Toggle() }
@@ -39,7 +43,7 @@ else { 'none'; exit }
 
 
 def risky(words: str) -> bool:
-    return bool(re.search(rf"\b(?:{RISKY.pattern})\b", words, re.I))
+    return bool(re.search(rf"\b(?:{RISKY.pattern})\b", words.replace("’", "'"), re.I))
 
 
 def press(handle, name: str) -> str:
@@ -91,7 +95,10 @@ def parse(t: str):
     t = re.sub(r" (?:please|for me)$", "", t)
     if re.fullmatch(r"(?:open spotify and )?(?:like|save) (?:this|the|that) (?:song|track)(?: (?:on|in) spotify)?", t):
         return {"type": "click", "do": "like", "target": ""}
-    m = re.fullmatch(r"(?:click|press|tap)(?: on)? (?:the )?(.{1,40}?)(?: button| link| tab)?", t)
+    # "press conference today" is a question, not a button: say "the ...", "... button", or a single word
+    m = (re.fullmatch(r"(?:click|press|tap)(?: on)?(?: the)? (.{1,40}?) (?:button|link|tab)", t)
+         or re.fullmatch(r"(?:click(?: on)?|press|tap(?: on)?) the (.{1,40})", t)
+         or re.fullmatch(r"click(?: on)? (\S{2,40})", t) or re.fullmatch(r"(?:press|tap) (play|pause|next|previous|stop|back)()", t))
     if m and m.group(1) not in ("it", "that", "this", "here", "there", "enter", "escape", "space") and len(m.group(1).split()) <= 5:
         return {"type": "click", "do": "press", "target": m.group(1)}
     return None

@@ -17,7 +17,7 @@ def errors(lines: int = 2000):
         return 0, ""
     found = [line for line in text.splitlines()[-lines:] if re.search(r"^\S+(?: \S+)? (?:ERROR|CRITICAL)\b", line)]
     last = found[-1] if found else ""
-    last = re.sub(r"\d{5,15}:[A-Za-z0-9_-]{30,60}", "<token>", re.sub(r"[A-Za-z]:\\\S+", "<a file>", last))
+    last = re.sub(r"\d{5,15}:[A-Za-z0-9_-]{30,60}", "<token>", re.sub(r"[A-Za-z]:\\.*", "<a file>", last))
     return len(found), last.split(": ", 1)[-1][:120]
 
 

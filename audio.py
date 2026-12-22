@@ -7,6 +7,7 @@ detector, then the listener) takes frames out of the queue in order.
 """
 
 import queue
+import time
 
 import numpy as np
 import sounddevice as sd
@@ -19,6 +20,7 @@ class Microphone:
         self.device = config.MIC_DEVICE if device is None else device
         self.frames = queue.Queue(maxsize=500)  # ~40 s of audio before old frames are dropped
         self.stream = None
+        self.last_sound = 0.0                 # when the microphone last gave anything (for the self-check)
 
     def _open(self, device):
         self.stream = sd.InputStream(
@@ -33,6 +35,8 @@ class Microphone:
 
     def _on_audio(self, indata, frame_count, time_info, status):
         """Called by sounddevice on its own thread every 80 ms with fresh audio."""
+        if indata.any():
+            self.last_sound = time.time()
         try:
             self.frames.put_nowait(indata[:, 0].copy())
         except queue.Full:

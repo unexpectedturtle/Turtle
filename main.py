@@ -86,7 +86,6 @@ class Assistant(threading.Thread):
         self.teach_event = threading.Event()  # set by "Teach Turtle my voice" in the tray
         self.commands = queue.Queue()         # sentences picked from the mascot's menu
         self.paused = False
-        self.last_sound = 0.0                 # when the microphone last gave anything (for the self-check)
         self.claude_ready = False             # is Claude Code logged in?
         self.running = True
         self.voice = self.mic = self.detector = self.transcriber = self.brain = self.reminders = None
@@ -174,8 +173,6 @@ class Assistant(threading.Thread):
             frame = self.mic.read(timeout=0.5)
             silent_reads = silent_reads + 1 if frame is None else 0
             if frame is not None:
-                if frame.any():
-                    self.last_sound = time.time()
                 loudest = max(loudest, loudness(frame))
                 recent.append(frame)
             # Every 2 s, if someone spoke, write how close it came to "Hey Turtle" in the log.
@@ -205,8 +202,8 @@ class Assistant(threading.Thread):
                             tools.UI_HOOKS["phone"](starting, True)
                         self.announce_reminder(starting)
                     import proactive
-                    waiting = proactive.nudge()
-                    if waiting and not self.paused:
+                    waiting = None if self.paused else proactive.nudge()
+                    if waiting:
                         self.bridge.notify.emit("Turtle", waiting)
                         import tools
                         if "phone" in tools.UI_HOOKS:
@@ -458,7 +455,7 @@ class Assistant(threading.Thread):
 
     def say(self, text, ringing=False):
         """Speak (or, with ringing, sound the alarm). Returns True if you stopped it by saying "Hey Turtle"."""
-        if len(text) > 500:             # "read this": bit by bit, so the window can show it and alarms still ring
+        if len(text) > 500 and not ringing:   # "read this": bit by bit, so the window can show it and alarms still ring
             import clip
             for piece in clip.pieces(text):
                 for reminder in self.reminders.pop_due() if self.reminders else []:
@@ -546,8 +543,13 @@ class Assistant(threading.Thread):
         import missed
         import tools
         # An alarm rings like a clock until you stop it; a normal reminder is said once.
-        if re.search(r"alarm|wake up", text, re.IGNORECASE):
-            heard = self.say(f"{text} Say Hey Turtle, or press the hotkey.", ringing=True)
+        # ("check the smoke alarm" is a reminder, not an alarm)
+        if re.search(r"^wake up\b|it's your alarm|^(?:your |my )?alarm[.!]?$", text.strip(), re.IGNORECASE):
+            try:
+                heard = self.say(f"{text} Say Hey Turtle, or press the hotkey.", ringing=True)
+            except Exception:                        # no speakers: still counts as unanswered
+                log.exception("The alarm couldn't ring")
+                heard = False
             unanswered = not heard and not getattr(self.voice, "stopped", False)
             missed.note(text, unanswered)
             if heard:
@@ -716,7 +718,7 @@ def run_gui():
 
     def health():
         import brain
-        return {"mic": time.time() - assistant.last_sound < 15, "online": brain.internet_available(),
+        return {"mic": time.time() - getattr(assistant.mic, "last_sound", 0) < 15, "online": brain.internet_available(),
                 "telegram": the_bot().connected() if the_bot() else None}
     tools.UI_HOOKS["selfcheck"] = health
     tools.UI_HOOKS["phone"] = lambda words, optional=False: bot and bot[0].tell(words, optional)

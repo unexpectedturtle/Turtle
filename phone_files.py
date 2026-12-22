@@ -16,14 +16,31 @@ import files
 import pc
 
 LIMIT = 49 * 1024 * 1024
-SECRET = re.compile(r"pass(?:word|wd|code|phrase)?s?(?![a-z])|secret|token|credential|(?<![a-z])(?:api|private|ssh|recovery|backup)[ _-]?(?:keys?|codes?)|"
-                    r"(?<![a-z])(?:pin|seed|id_rsa|id_ed25519|wallet|vault|keepass|bitwarden|env)(?![a-z])|\.(?:kdbx|pem|key|pfx|ppk)$", re.I)
+# Names are split into words first ("PasswordList" -> "password list"), and every folder above the file counts.
+SECRET = re.compile(r"pass ?word|pass ?wd|pass ?code|pass ?phrase|secret|token|credential|seed ?phrase|mnemonic|keepass|bitwarden|"
+                    r"\b(?:pass|pwd|logins?|pins?|my ?pins?|seeds?|wallets?|vaults?|keys?|api ?keys?|private|ssh|id rsa|id ed ?25519|env|2 ?fa|otp|recovery)\b")
+KEY_FILES = {".kdbx", ".pem", ".key", ".pfx", ".ppk"}
+
+
+def looks_secret(name: str) -> bool:
+    name = re.sub(r"([a-z])([A-Z])", r"\1 \2", name)
+    return bool(SECRET.search(" ".join(re.findall(r"[a-z]+|\d+fa|\d+", name.lower()))))
+
+
+def _inside(path: Path) -> list:
+    """The file's name and the folders it is in, up to your own folder (or its last three folders)."""
+    for place in files.places():
+        try:
+            return list(path.relative_to(place).parts)
+        except ValueError:
+            continue
+    return list(path.parts[-4:])
 
 
 def sendable(path: Path) -> bool:
     try:
-        return (path.is_file() and not path.is_symlink() and path.suffix.lower() in files.SAFE
-                and not SECRET.search(path.name) and not SECRET.search(path.parent.name) and 0 < path.stat().st_size <= LIMIT)
+        return (path.is_file() and not path.is_symlink() and path.suffix.lower() in files.SAFE and path.suffix.lower() not in KEY_FILES
+                and not any(looks_secret(part) for part in _inside(path)) and 0 < path.stat().st_size <= LIMIT)
     except OSError:
         return False
 
@@ -90,9 +107,12 @@ def as_png(width: int, height: int, pixels: bytes) -> bytes:
 
 
 # ------------------------------------------------------------------ understanding what you said
+FILE_WORD = (r"\b(?:files?|documents?|docs?|pdfs?|photos?|pictures?|images?|videos?|songs?|spreadsheets?|excel|presentations?|powerpoint|"
+             r"downloads?|screen ?shots?|cv|resume|certificates?|report|invoice|ticket|essay|homework|slides)\b")
 def parse(t: str):
     """(do, query) for "send ... to my phone" / "send me ...", or None. Messages and voice notes are not files."""
     t = re.sub(r"^(?:please |(?:can|could) you )+", "", re.sub(r"\s+", " ", t).strip(" .!?"), flags=re.I)
+    t = re.sub(r"^(?:hey )?turtle[\s,.!]+(?:(?:please |(?:can|could) you )+)?", "", t, flags=re.I)
     t = re.sub(r" please$", "", t, flags=re.I)
     to = r"(?: (?:to|on) (?:my |the )?(?:phone|telegram(?: bot)?|mobile))"
     if re.fullmatch(r"(?:let|allow) my phone (?:to )?(?:get|fetch|ask for|have) (?:my )?(?:files|files and screenshots)", t, re.I):
@@ -104,7 +124,7 @@ def parse(t: str):
         return "screenshot", ""
     found = (re.fullmatch(rf"(?:send|forward)(?: me)? (?P<q>.+?){to}", t, re.I)
              or re.fullmatch(r"send me (?:the |my )?(?:file|document) (?:called |named )?(?P<q>.+)", t, re.I)
-             or re.fullmatch(r"send me (?P<q>(?:my|the) .*?(?:file|document|pdf|photo|picture|video|spreadsheet|presentation|download|screen ?shot|cv|resume))", t, re.I))
-    if found and not re.search(r"\b(?:message|text|note|voice|reminders?|timers?|alarms?|saying|that says)\b", found["q"], re.I):
+             or re.fullmatch(r"send me (?P<q>(?:my|the) .*?\b(?:file|document|pdf|photo|picture|video|spreadsheet|presentation|download|screen ?shot|cv|resume))", t, re.I))
+    if found and re.search(FILE_WORD, found["q"], re.I) and not re.search(r"\b(?:message|text|note|voice|reminders?|timers?|alarms?|saying|that says)\b", found["q"], re.I):
         return "send_file", found["q"]
     return None

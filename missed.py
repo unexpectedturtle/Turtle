@@ -30,8 +30,11 @@ def note(text: str, unanswered=False):
 
 
 def clear():
-    _file().unlink(missing_ok=True)
-    _file().with_suffix(".bad").unlink(missing_ok=True)
+    for path in (_file(), _file().with_suffix(".bad")):
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:                      # held open by something: empty it instead
+            store.write_json(_file(), [])
 
 
 def describe() -> str:

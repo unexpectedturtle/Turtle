@@ -58,5 +58,5 @@ class TelegramSetup(QDialog):
         if bot:
             bot.stop(for_good=True)
         telegram_bot.delete_token()
-        telegram_bot.change(owner=None, enabled=False)
+        telegram_bot.change(owner=None, enabled=False, phone_files=False, copy_all=False)
         self.status.setText("Removed. The token is deleted from this laptop.")

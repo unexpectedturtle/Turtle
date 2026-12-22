@@ -131,8 +131,12 @@ def settings() -> dict:
     return store.read_json(config.DATA_DIR / "telegram.json", dict)
 
 
+_saving = threading.Lock()
+
+
 def change(**values):
-    store.write_json(config.DATA_DIR / "telegram.json", {**settings(), **values})
+    with _saving:
+        store.write_json(config.DATA_DIR / "telegram.json", {**settings(), **values})
 
 
 def write_log(line: str):
@@ -178,7 +182,7 @@ class Bot:
         """A new owner: the old one is forgotten until this code arrives."""
         code = f"{secrets.randbelow(1_000_000):06d}"
         self.code = (code, time.time(), CODE_TRIES)
-        change(owner=None)
+        change(owner=None, phone_files=False, copy_all=False)
         return code
 
     def call(self, token, method, **values):
@@ -307,7 +311,8 @@ class Bot:
         if not text:
             return self.send(token, chat["id"], "I can only read written and voice messages.")
         write_log(f"you: {text}")
-        sent = self.wants_file(token, chat["id"], text)
+        # while a button waits for your words ("Add a task"), they are not a request for a file
+        sent = None if self.asking and not text.startswith("/") else self.wants_file(token, chat["id"], text)
         reply = heard + (sent if sent is not None else self.answer(text))
         write_log(f"turtle: {reply}")
         self.send(token, chat["id"], reply)
