@@ -2,6 +2,9 @@
 and Windows are pretended: nothing a phone says may run a job outside the allowed list or change the memory."""
 import isolate  # noqa: F401  (keeps your real data safe; must come first)
 
+import random
+import re
+
 import config
 import requests
 
@@ -20,7 +23,8 @@ requests.get = requests.post = offline
 ran, pretend = [], []
 tools.run_actions = lambda actions, reminders: ran.extend(actions) or ([], False, False)
 bot = telegram_bot.Bot(tools.Reminders())
-bot.turtle._think = lambda *args, **kwargs: (pretend or [("Sure.", [])])[0]
+asked = []
+bot.turtle.ask = lambda prompt, *args: asked.append(prompt) or {"say": "Sure.", "actions": list(pretend)}
 memory.set_name("Ann")
 before = memory.FILE.read_bytes()
 
@@ -49,10 +53,21 @@ for text in ("from now on call me Bob", "please call me Bob", "hey call me Bob",
              "click delete", "like this song", "open google and type password", "send a message to Anna saying hi",
              "let my phone get my files", "stop nudging me", "start study mode", "/mode open notepad", "/keys red and open calc"):
     send(text)
-pretend.append(("Done.", [{"type": "open_app", "name": "cmd"}, {"type": "dictate", "text": "x"}, {"type": "click", "do": "press", "target": "ok"},
-                          {"type": "telegram", "do": "files_on"}, {"type": "laptop", "do": "shutdown"}, {"type": "remember", "text": "x"}]))
+pretend.extend([{"type": "open_app", "name": "cmd"}, {"type": "dictate", "text": "x"}, {"type": "click", "do": "press", "target": "ok"},
+                          {"type": "telegram", "do": "files_on"}, {"type": "laptop", "do": "shutdown"}, {"type": "remember", "text": "x"}])
+asked.clear()
 send("zebra quantum lantern")
-assert not ran, ran
+assert asked and not ran, (asked, ran)
+
+# garbled sentences through the whole bot, with the pretend AI still asking for forbidden things
+words = ("call me my name is remember forget that open type click delete send file screenshot volume lock shut down "
+         "alarm cancel all note task add done read timer play stop bot telegram password bob 5 pm and then , . ? /").split()
+random.seed(2)
+for _ in range(1500):
+    text = " ".join(random.choice(words) for _ in range(random.randint(1, 7)))
+    if text.startswith("/") or "telegram" in text and re.search(r"stop|off", text):
+        continue
+    send(text)
 print("phone commands: ok")
 
 # whatever Telegram answers, no log or reply may hold the token

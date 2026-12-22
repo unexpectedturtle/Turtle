@@ -33,6 +33,16 @@ import screen  # noqa: E402
 
 screen.read_front = lambda: ("", "", "I don't see an open window.")
 
+# ... or ask the real AI.
+import brain  # noqa: E402
+
+
+def _no_ai(*args, **kwargs):
+    raise RuntimeError("tests never ask the real AI")
+
+
+brain.ask_claude = brain.ask_ollama = _no_ai
+
 # ... or press keys, change the volume or brightness, lock the screen, or open a program or a website.
 import ctypes  # noqa: E402
 import types  # noqa: E402
