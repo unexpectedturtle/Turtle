@@ -141,3 +141,12 @@ for verb in ("turn off", "switch off"):
         got = tools.quick_reply(f"{verb} {rest}")
         assert got and got[1][0]["type"] != "sleep", (verb, rest, got)
 print("snooze off and longer phrases: ok")
+
+# a long snooze is still "the alarm" after the 15 minutes are over
+missed.clear()
+clock = tools.Reminders()
+clock.items = [{"text": "Wake up! It's your alarm", "due": time.time() + 20 * 3600, "repeat": "daily"}]
+tools.run_actions(tools.quick_reply("snooze 30 minutes")[1], clock)
+tools.run_actions(tools.quick_reply("turn off the alarm")[1], clock)
+assert [i.get("repeat") for i in clock.items] == ["daily"], clock.items
+print("long snooze off: ok")

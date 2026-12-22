@@ -1365,7 +1365,8 @@ def run_actions(actions, reminders: Reminders):
                 notes.append("Here I am!" if action.get("show", True) else "Okay, hiding.")
                 replace = True
             elif kind == "reminders":
-                if action.get("do") == "cancel" and action.get("just_quiet") and _alarm_just_rang():
+                if action.get("do") == "cancel" and action.get("just_quiet") and (
+                        _alarm_just_rang() or any(r.get("snoozed") for r in reminders.items)):
                     notes.append(reminders.quiet())
                 elif action.get("do") == "cancel":
                     notes.append(reminders.cancel(str(action.get("kind") or "reminder"), str(action.get("what") or "")))
