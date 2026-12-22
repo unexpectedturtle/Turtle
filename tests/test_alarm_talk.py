@@ -4,7 +4,10 @@ import isolate  # noqa: F401  (keeps your real data safe; must come first)
 import time
 import types
 
+import numpy as np
+
 import brain
+import clip
 import config
 import listener
 import main
@@ -24,7 +27,7 @@ turtle.running = True
 turtle.reminders = tools.Reminders()
 turtle.brain = brain.Brain(turtle.reminders)
 turtle.voice = types.SimpleNamespace(stopped=False, closed=False)
-turtle.mic = types.SimpleNamespace(clear=lambda: None)
+turtle.mic = types.SimpleNamespace(clear=lambda: None, read=lambda timeout=0: None)
 turtle.detector = None
 turtle.knows_voice = lambda: False
 turtle.is_my_voice = lambda audio, follow_up=False: True
@@ -86,13 +89,53 @@ def speak(text, on_level=None):
 
 def ring(on_level=None):
     spoken.append("RING")
-    turtle.interrupted, turtle.wake_sound = True, ("the sound of: Hey Turtle, snooze",)
+    turtle.interrupted, turtle.wake_sound = True, (np.zeros(config.FRAME_SAMPLES, np.int16),)
 
 
 turtle.voice.speak, turtle.voice.ring = speak, ring
 turtle.wake_event.clear()
 assert turtle.say("This is one sentence of a long story. " * 40) is True
 assert spoken[-1] == "RING" and turtle.wake_event.is_set() and turtle.wake_sound, spoken
+
+# ---- the hotkey pressed while Turtle was still thinking: the long answer is read all the same
+story = "This is one sentence of a long story. " * 40
+turtle.voice.speak = lambda text, on_level=None: spoken.append(text)
+spoken.clear()
+turtle.reminders.items = []
+turtle.wake_event.set()
+assert turtle.say(story) is False and "".join("".join(spoken).split()) == "".join(story.split()), spoken
+assert turtle.wake_event.is_set()                    # and afterwards Turtle still listens
+# an answered alarm in the middle counts also then
+spoken.clear()
+turtle.voice.speak = speak
+assert turtle.say(story) is True and spoken[-1] == "RING" and turtle.wake_event.is_set(), spoken
+# a reminder in the middle (nothing to answer): it is said, and the reading goes on to the end
+
+
+def speak_and_remind(text, on_level=None):
+    spoken.append(text)
+    if len(spoken) == 2:
+        turtle.reminders.items = [{"text": "call mom", "due": time.time() - 1}]
+
+
+for pressed in (False, True):
+    spoken.clear()
+    turtle.voice.speak = speak_and_remind
+    turtle.wake_event.set() if pressed else turtle.wake_event.clear()
+    assert turtle.say(story) is False and turtle.wake_event.is_set() is pressed
+    assert spoken[2] == "Reminder: call mom" and "".join("".join(spoken[:2] + spoken[3:]).split()) == "".join(story.split()), spoken
+
+# ---- the whole way: "read this", an alarm rings in the middle, "Hey Turtle", "snooze"
+spoken.clear()
+turtle.voice.speak = speak
+turtle.reminders.items = []
+turtle.wake_event.clear()
+clip.copied_text = lambda: (story, "")
+script[:] = ["read this", "snooze", None]
+turtle.conversation()
+assert spoken.count("RING") == 1 and len(spoken) == 4 and "wake you at" in spoken[3], spoken      # two pieces, the alarm, the answer
+assert [bool(i.get("snoozed")) for i in turtle.reminders.items] == [True], turtle.reminders.items
+assert not turtle.wake_event.is_set() and not script, script                             # no second conversation afterwards
 print("long texts and an alarm in the middle: ok")
 
 # ---- "Um... and..." three times is no question: Turtle goes back to sleep and asks no AI

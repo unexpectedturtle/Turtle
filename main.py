@@ -485,8 +485,16 @@ class Assistant(threading.Thread):
         if len(text) > 500 and not ringing:   # "read this": bit by bit, so the window can show it and alarms still ring
             import clip
             for piece in clip.pieces(text):
-                self.ring_all(self.reminders.pop_due() if self.reminders else [])
-                if self.wake_event.is_set() or self.say(piece):      # you answered an alarm: listen now, not after the rest
+                due = self.reminders.pop_due() if self.reminders else []
+                if due:
+                    pressed = self.wake_event.is_set()       # the hotkey, while Turtle was still thinking
+                    self.wake_event.clear()
+                    self.ring_all(due)
+                    if self.wake_event.is_set():             # you answered an alarm: listen now, not after the rest
+                        return True
+                    if pressed:
+                        self.wake_event.set()
+                if self.say(piece):
                     return True
                 if not self.running or getattr(self.voice, "stopped", False):      # the hotkey: "shush"
                     return False
@@ -793,7 +801,7 @@ def run_gui():
     battery_timer = QTimer()
     battery_timer.timeout.connect(check_battery)
     battery_timer.start(60_000)
-    pet.next_due = lambda: assistant.reminders.items[0] if assistant.reminders and assistant.reminders.items else None
+    pet.next_due = lambda: next(iter(assistant.reminders.items), None) if assistant.reminders else None
 
     def battery_low():
         import pc
