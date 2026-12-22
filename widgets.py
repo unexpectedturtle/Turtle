@@ -124,12 +124,15 @@ class HudWidget(QWidget):
 def ask_claude_plain(question: str) -> str:
     """Ask Claude (through Claude Code, your subscription). Falls back to the offline AI."""
     if config.CLAUDE_EXE:
+        # Safe mode skips plugins and memory notes (about 1,900 tokens per question). It goes through the
+        # environment, not the --safe-mode flag, which an older Claude Code would reject.
+        environment = {**os.environ, "CLAUDE_CODE_SAFE_MODE": "1"}
         try:
             done = subprocess.run(
                 [config.CLAUDE_EXE, "-p", "--model", config.CLAUDE_MODEL, "--output-format", "text",
                  "--tools", "", "--strict-mcp-config", "--no-session-persistence",
                  "--system-prompt", "You are a helpful assistant in a small desktop widget. Answer briefly and clearly."],
-                input=question, capture_output=True, text=True, encoding="utf-8", timeout=90,
+                input=question, capture_output=True, text=True, encoding="utf-8", timeout=90, env=environment,
                 cwd=config.DATA_DIR, creationflags=subprocess.CREATE_NO_WINDOW)
             answer = done.stdout.strip()
             if done.returncode == 0 and answer and "not logged in" not in answer.lower():

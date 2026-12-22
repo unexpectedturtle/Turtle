@@ -133,7 +133,7 @@ runs = []
 
 
 def run(command, input="", **options):
-    runs.append((command, input))
+    runs.append((command, input, options))
     return result
 
 
@@ -143,6 +143,9 @@ widgets.subprocess = types.SimpleNamespace(run=run, CREATE_NO_WINDOW=0)
 config.CLAUDE_EXE = "claude"
 result = types.SimpleNamespace(returncode=0, stdout="An owl.\n")
 assert widgets.ask_claude_plain("what is it") == "An owl." and runs[0][1] == "what is it" and "what is it" not in runs[0][0]
+# safe mode (set through the environment, not a flag an older Claude Code would reject) keeps plugins and memory notes out; the rest of the environment stays
+assert runs[0][2]["env"]["CLAUDE_CODE_SAFE_MODE"] == "1" and "--safe-mode" not in runs[0][0]
+assert runs[0][2]["env"]["PATH"] == os.environ["PATH"]
 result = types.SimpleNamespace(returncode=1, stdout="Not logged in")
 requests.post = lambda *a, **k: types.SimpleNamespace(json=lambda: {"message": {"content": " A bird. "}})
 assert widgets.ask_claude_plain("what is it").startswith("A bird.\n\n(offline AI")

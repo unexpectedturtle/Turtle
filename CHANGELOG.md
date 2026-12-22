@@ -132,6 +132,8 @@ next number and the date.
 - Better hearing: a bigger speech model for commands (105 instead of 78 of 144 noisy test commands exactly right, about one second slower)
 - Turtle's window and mascot have a new, more realistic look
 - Follows a conversation for 12 questions and 20 minutes, and remembers 2,000 facts instead of 50
+- Each question to Claude is about 1,900 tokens smaller, also in the mini chat widget: Turtle no longer sends your Claude Code
+  plugins and memory notes along, which uses less of your Claude limit
 
 ## 0.4.0 - 2026-12-18
 - Mascot, routines ("work mode"), morning briefing, and stopping Turtle with your voice

@@ -58,6 +58,7 @@ def turtle():
 
 # ------------------------------------------------------------------ what Claude is sent
 claude_says(wrapped(good)), ollama_says(offline)
+safe_mode_before = os.environ.get("CLAUDE_CODE_SAFE_MODE")
 one = turtle()
 assert one.ask("What is the capital of France?")["say"] == "Paris." and one.last_source == "claude"
 command, options = sent[0]
@@ -67,7 +68,7 @@ assert options["cwd"] == config.DATA_DIR and options["timeout"] == config.CLAUDE
 # safe mode skips the plugins and memory notes (about 1,900 tokens per question); it goes through the environment, as an older Claude Code would reject a flag
 assert options["env"]["CLAUDE_CODE_SAFE_MODE"] == "1" and "--safe-mode" not in command
 assert options["env"]["PATH"] == os.environ["PATH"]                  # the rest of the environment stays, or the login and `claude` would break
-assert "CLAUDE_CODE_SAFE_MODE" not in os.environ                      # Turtle's own environment is left alone
+assert os.environ.get("CLAUDE_CODE_SAFE_MODE") == safe_mode_before                      # Turtle's own environment is left alone
 
 # ------------------------------------------------------------------ Claude fails in every way: the offline AI answers
 for output, wait in ((wrapped("Please log in", is_error=True), 900), (wrapped("Overloaded", is_error=True), 120), (wrapped(""), 120), (wrapped("  "), 120),
