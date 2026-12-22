@@ -30,6 +30,8 @@ next number and the date.
   tomorrow" as tomorrow. "Twenty past seven" and "ten to eight" work too
 - Typing, mouse clicks, breath, a fan or another steady sound no longer set off "did you call me?" checks. Typing did so
   about 90 times a minute, which cost battery, and a real "Hey Turtle" could be missed meanwhile
+- The voice check is a little less strict by default (0.45, it was 0.50), so your own voice is turned away less often. A value
+  saved in Settings still wins
 - "Please don't play music" no longer plays music: a refusal, or what someone else said, is no longer taken as a direct
   order (the AI may still answer it). Curly apostrophes, as phones type them, are understood
 - Reminders keep what you said: "remind me about the meeting" lost its text, "not to forget the keys" became "forget the

@@ -53,7 +53,7 @@ NO_SPEECH_TIMEOUT = 6.0    # give up if you say nothing for this long
 MAX_RECORD_SECONDS = 20.0
 FOLLOW_UP_SECONDS = 8.0    # after answering, listen this long for a follow-up question
 ONLY_MY_VOICE = True       # after "Teach Turtle my voice", ignore everyone else's voice
-VOICE_MATCH = 0.5          # 0..1: how close a voice must sound to yours (higher = stricter)
+VOICE_MATCH = 0.45         # 0..1: how close a voice must sound to yours (higher = stricter)
 FOLLOW_UPS_NEED_NAME = True  # until Turtle knows your voice, follow-ups must include "Turtle" too
                             # (once it knows your voice, the voice check does this job instead)
 GREET_ON_WAKE = True       # say hello (with your name) every time Turtle wakes up
