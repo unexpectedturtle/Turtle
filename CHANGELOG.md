@@ -90,6 +90,10 @@ next number and the date.
 - "Send me the file called taxes", "send me my homework", "send me the invoice from March" and "send me taxes.pdf" send the
   file. On the phone, "get me my CV" and "can I have my CV" work too, and "send me a picture of my screen"
 - "Send that to my phone" sends the last answer, or the file that was just found
+- After a screenshot, "send to my phone", "send it to me" and "send me the last screenshot" send the picture. Before, Turtle
+  said that it can't send files, or sent only the words "Screenshot saved". "Take a screenshot and send it to me" works too,
+  also as one of several wishes: "Open Spotify, then take a screenshot. Then send it to my Telegram". The picture waits until
+  the app you opened is there
 - "Say that again" also works right after a restart; before, Turtle said nothing
 - The Wi-Fi check shows names with special letters correctly
 - A website on your blocked list is really blocked, also when it is written as "www.tiktok.com" (then "open tiktok.com" still

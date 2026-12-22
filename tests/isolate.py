@@ -24,6 +24,8 @@ if Path(config.DATA_DIR).resolve() != Path(FOLDER).resolve():
 import pc  # noqa: E402
 
 pc.send_text = lambda text: True
+waited = []                      # for which window Turtle would have waited
+real_wait_for_window, pc.wait_for_window = pc.wait_for_window, waited.append
 
 # No test may open your files, or look at what you copied.
 import clip  # noqa: E402

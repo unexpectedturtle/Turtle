@@ -615,6 +615,15 @@ _SETS_A_TIME = re.compile(r"(?:remind me|wake me|(?:(?:set|put|make|start|add) )
 _NEXT_WISH = re.compile(rf"((?:[.!?;,]+\s+|[,?]?\s+(?:and|then)\s+)(?:(?:and|then|also|please)\s+)*)(?=(?:{_VERB}|what|how|(?:an?|another) (?:alarm|timer|reminder))\b)", re.I)
 
 
+# "Take a screenshot. Then send it to my Telegram, to me, I mean." is one wish, and one new picture: the saved file may not be there yet
+_SHOT_TO_PHONE = re.compile(r"\b(?:take|capture|grab)(?: me)? (?:a|an|another|the|one)(?: new| quick| more)? (?:screen ?shot|screw ?shot|screen ?shut|picture of (?:my|the) screen)"
+                            r"[.,!]?\s+(?:(?:and|then|also|now|please),?\s+)*sen[dt] "
+                            r"(?:(?:it to me|me it|me that|it|that|this|me)(?: (?:to|on|via) (?:my |the )?(?:phone|telegram|mobile|cell))?|to me|(?:to|on|via) (?:my |the )?(?:phone|telegram|mobile|cell))"
+                            r"(?:,? to me)?(?:,? i mean)?(?:,? please)?(?=\s*(?:$|[.,!?;]|(?:and|then)\b))", re.I)
+_NOT_NOW = re.compile(r"\b(?:remind(?:er)?|don't|do not|never|how|when|said|says|add|tasks?|to[- ]?do|list|search|look up|ask|forget)\b", re.I)      # in the same sentence
+_SOMEBODYS_WORDS = re.compile(r"\b(?:text|message|write|type|dictate|say|saying|tell (?!me\b)|notes?|remember|spell|translate|voicemail)\b", re.I)      # anywhere before it
+
+
 def _tidy(s: str) -> str:
     return re.sub(rf"^(?:hey )?{CALLED}\s+", "", re.sub(r"[^\w\s':]|:(?!\d)", "", s.lower()).strip())
 
@@ -635,6 +644,14 @@ def _wishes(text: str) -> list:
     """What you said, one wish at a time."""
     found = []
     ends = r"(?<=[a-z0-9])[.!?]+\s+(?=[A-Z])"
+
+    def one_picture(shot):                               # never in what Anna gets, or in a task or reminder
+        before = text[:shot.start()]
+        if _SOMEBODYS_WORDS.search(before) or _NOT_NOW.search(re.split(r"[.!?]\s", before)[-1]):
+            return shot[0]
+        return ("S" if shot[0][0].isupper() else "s") + "end me a screenshot"        # a capital starts a new sentence below
+
+    text = _SHOT_TO_PHONE.sub(one_picture, text)
     if not _YOUR_WORDS.match(_tidy(text)):               # "tell Anna I'm late, sorry" is all for Anna
         ends += rf"|[.!?;,]+\s+(?={_OOPS})"
     for sentence in re.split(ends, text.strip()):
@@ -1766,22 +1783,31 @@ def run_actions(actions, reminders: Reminders):
     words (e.g. "I'll remind you at 3:30 PM" is more precise than the AI's guess).
     """
     notes, sleep, replace = [], False, False
+    before = None                                        # "open Spotify and take a screenshot": the window in front until then
     for action in actions or []:
         if not isinstance(action, dict):
             continue
         action = {key: value for key, value in action.items() if value is not None}       # null from an AI: the same as left out
         kind = action.get("type")
         try:
+            front = pc.front_handle()
+            if before is not None and action.get("do") == "screenshot":
+                pc.wait_for_window(before)
+                before = None
             if kind == "open_app" and action.get("name"):
                 result = open_app(str(action["name"]))
                 if result.startswith("Sorry"):
                     notes.append(result)
                     replace = True
+                elif before is None:
+                    before = front
             elif kind == "open_website" and action.get("url"):
                 result = open_website(str(action["url"]))
                 if result.startswith("Sorry"):
                     notes.append(result)
                     replace = True
+                elif before is None:
+                    before = front
             elif kind == "set_reminder" and action.get("text"):
                 at, day, repeat = (str(action[k]) if action.get(k) else None for k in ("at", "day", "repeat"))   # an AI may send numbers
                 result = reminders.add(str(action["text"]), action.get("minutes"), at, repeat, day)

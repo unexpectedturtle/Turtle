@@ -55,9 +55,7 @@ def find(query: str):
     if re.fullmatch(r"(?:my |the )?(?:last|latest|newest) download(?:ed file)?", query, re.I):
         found = [files.newest_download()]
     elif re.fullmatch(r"(?:my |the )?(?:last|latest|newest) screen ?shot", query, re.I):
-        folder = pc.screenshots_folder()
-        shots = sorted(folder.glob("*.png"), key=lambda p: p.stat().st_mtime) if folder.is_dir() else []
-        found = shots[-1:]
+        found = pc.screenshots()[-1:]
     elif query == "it":                          # "find my CV", then "send it to my phone"
         found = [files.last_found]
     else:
@@ -127,7 +125,8 @@ def parse(t: str, remote=False):
     remote: written on the phone, where "get me my CV" can only mean this too."""
     t = re.sub(r"^(?:please |(?:can|could) you )+", "", re.sub(r"\s+", " ", t).strip(" .!?"), flags=re.I)
     t = re.sub(r"^(?:hey )?turtle[\s,.!]+(?:(?:please |(?:can|could) you )+)?", "", t, flags=re.I)
-    t = re.sub(r" please$", "", t, flags=re.I)
+    t = re.sub(r"^(?:no|okay|ok|yes),? (?=send\b)", "", t, flags=re.I)
+    t = re.sub(r",? please$", "", t, flags=re.I)
     to = r"(?: (?:(?:to|on|over|via|by|through) (?:my |the )?(?:phone|telegram(?: bot)?|mobile)|to me))"
     if re.fullmatch(r"(?:let|allow) my phone (?:to )?(?:get|fetch|ask for|have) (?:my )?(?:files|files and screenshots)", t, re.I):
         return "files_on", ""
@@ -135,9 +134,12 @@ def parse(t: str, remote=False):
         return "files_off", ""
     screen = r"(?:screen ?shot(?: of (?:my |the )?(?:screen|laptop|computer|pc))?|(?:picture|photo|image) of (?:my |the )?(?:(?:laptop|computer|pc)(?:'s)? )?screen)"
     verbs = r"(?:send|take and send|get|give|show)" if remote else r"(?:send|take and send)"
-    if re.fullmatch(rf"{verbs}(?: me)? (?:an? |the )?{screen}(?:{to})?|{screen}{to}|take an? {screen},?(?: and)? send (?:it|me it|it to me)(?:{to})?", t, re.I) \
+    if re.fullmatch(rf"{verbs}(?: me)? (?:an? |the )?{screen}(?:{to})?|{screen}{to}|take an? {screen},?(?: and| then)* send (?:it|me it|it to me|to me)(?:{to})?", t, re.I) \
             or remote and re.fullmatch(r"show me (?:my|the) (?:(?:laptop|computer|pc)(?:'s)? )?screen", t, re.I):
         return "screenshot", ""
+    shot = r"(?:the |my |this |that )?(?:(?:last|latest|newest) )?screen ?shot"          # "the screenshot, the last screenshot,"
+    if re.fullmatch(rf"send(?: me)? {shot}(?:,? {shot})*(?:,?{to})?", t, re.I) and re.search(r"\b(?:this|that|last|latest|newest)\b", t, re.I):
+        return "send_file", "the last screenshot"
     found = re.fullmatch(r"send me (?:the |my )?(?:file|document) (?:called |named )(.+)|send me (?:the |my )(?:file|document) (?!(?:from|about|for|of|on|with|in)\b)(.+)", t, re.I)
     if found:
         return "send_file", found[1] or found[2]

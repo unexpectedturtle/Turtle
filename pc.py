@@ -6,6 +6,7 @@ Only Windows' own system files are used (through ctypes), so nothing has to be i
 
 import ctypes
 import os
+import time
 import uuid
 from ctypes import wintypes
 from pathlib import Path
@@ -48,12 +49,15 @@ def lock() -> str:
     return "Locking your laptop." if ctypes.windll.user32.LockWorkStation() else "I couldn't lock the laptop."
 
 
+SHOT_SAVED, SHOT_SHOWN = "Screenshot saved in your Pictures, Screenshots folder.", "Here's your last screenshot."
+
+
 def screenshot() -> str:
     """Press Windows + Print Screen: Windows saves the picture in Pictures, Screenshots."""
     press = ctypes.windll.user32.keybd_event
     for key, up in ((0x5B, 0), (0x2C, 0), (0x2C, 2), (0x5B, 2)):
         press(key, 0, up | 1, 0)
-    return "Screenshot saved in your Pictures, Screenshots folder."
+    return SHOT_SAVED
 
 
 class _Keys(ctypes.Structure):
@@ -78,6 +82,21 @@ def front_window():
     user32.GetClassNameW(handle, kind, 256)
     user32.GetWindowTextW(handle, title, 256)
     return kind.value, title.value
+
+
+def front_handle() -> int:
+    """Which window has the keyboard, as a number (0: none). Its title is not looked at."""
+    user32 = ctypes.windll.user32
+    user32.GetForegroundWindow.restype = ctypes.c_void_p
+    return user32.GetForegroundWindow() or 0
+
+
+def wait_for_window(before: int):
+    """Until another window than `before` is in front (5 seconds at most), and a moment more, so it is drawn."""
+    end = time.monotonic() + 5
+    while front_handle() in (0, before) and time.monotonic() < end:
+        time.sleep(0.1)
+    time.sleep(1.5)
 
 
 def front_is_mine() -> bool:
@@ -144,17 +163,24 @@ def screenshots_folder() -> Path:
     return Path.home() / "Pictures" / "Screenshots"
 
 
+def screenshots() -> list:
+    """Your screenshots, the newest one last."""
+    folder = screenshots_folder()
+    pictures = [p for p in folder.iterdir() if p.suffix.lower() in (".png", ".jpg", ".jpeg")] if folder.is_dir() else []
+    return sorted(pictures, key=lambda p: p.stat().st_mtime)
+
+
 def open_screenshot(folder_only=False) -> str:
     """Show the newest screenshot, or the folder. Only picture files are ever opened."""
     folder = screenshots_folder()
     if not folder.is_dir():
         return "You don't have a screenshots folder yet."
-    pictures = [p for p in folder.iterdir() if p.suffix.lower() in (".png", ".jpg", ".jpeg")]
+    pictures = screenshots()
     if folder_only or not pictures:
         os.startfile(folder)
         return "Here are your screenshots."
-    os.startfile(max(pictures, key=lambda p: p.stat().st_mtime))
-    return "Here's your last screenshot."
+    os.startfile(pictures[-1])
+    return SHOT_SHOWN
 
 
 def show_desktop() -> str:

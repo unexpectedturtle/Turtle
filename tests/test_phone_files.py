@@ -165,4 +165,90 @@ posts.clear()
 on_phone.handle("send that to my phone")
 time.sleep(0.1)
 assert not posts
+
+# "take a screenshot", then "send to my phone": the saved picture, not the sentence about it
+import os
+
+import pc
+
+shots = Path(tempfile.mkdtemp())
+for age, name in ((60, "Screenshot (1).png"), (5, "Screenshot (2).png")):
+    (shots / name).write_bytes(b"x")
+    os.utime(shots / name, (time.time() - age,) * 2)
+pc.screenshots_folder, pc.screenshot, pc.front_handle = lambda: shots, lambda: pc.SHOT_SAVED, lambda: 7
+NEW, SAVED = "screen.png", "Screenshot (2).png"
+
+
+def sent(*said, answer="Sure."):
+    """What reached the phone: names of files and words."""
+    turtle = brain.Brain(tools.Reminders())
+    turtle.ask = lambda prompt, system=None: {"say": answer, "actions": []}
+    files.last_found = None
+    for words in said[:-1]:
+        turtle.ask = lambda prompt, system=None, say=words[1] if isinstance(words, tuple) else answer: {"say": say, "actions": []}
+        turtle.handle(words[0] if isinstance(words, tuple) else words)
+    posts.clear()
+    turtle.handle(said[-1])
+    end = time.monotonic() + 5
+    while time.monotonic() < end and any(t.name.endswith("(go)") for t in threading.enumerate()):
+        time.sleep(0.01)
+    return [p[2]["document"][0] if p[0] == "sendDocument" else p[1]["text"] for p in posts]
+
+
+for first in ("Take a screenshot.", "Open my last screenshot."):
+    for words in ("Send to my phone.", "Send it to my phone.", "Send that to me.", "Send to me.", "Send me to the Telegram.", "No, send it to my phone.", "Send me the screenshot.",
+                  "Send this screenshot to me.", "Send that screenshot to my phone.", "Send the screenshot to my phone.", "Send me the last screenshot.",
+                  "No, send me the screenshot, the last screenshot, to my Telegram."):
+        assert sent(first, words) == [SAVED], (first, words, sent(first, words))
+    assert sent(first, "Send me a screenshot.") == [NEW]                                   # "a": a new one
+for words in ("Take a screenshot and send it to me.", "Take a screenshot and send to me.", "Take a screenshot and send to my phone.", "Take a screenshot, then send it to my phone.",
+              "Turtle, take a screenshot and then send it to my Telegram.", "Mute the sound, then take a screenshot, then send me to the Telegram.", "Send me the screenshot."):
+    assert sent(words) == [NEW], (words, sent(words))
+for words in ("Open the Spotify, then take a screenshot, then send me to the Telegram.", "Open the Spotify, then take a screenshot. Then send it to my Telegram, to me, I mean.",
+              "Open Spotify. Take a screenshot. Send it to me.", "Open Spotify, take a screenshot and send it to me.", "Take a screenshot, then sent me.", "Take a screenshot. Send it to me, please."):
+    isolate.opened.clear(), isolate.waited.clear()
+    assert sent(words) == [NEW], (words, sent(words))
+    spotify = "Spotify" in words                      # it is opened, and the picture waits until it is there
+    assert bool(isolate.opened) == bool(isolate.waited) == spotify, (words, isolate.opened, isolate.waited)
+isolate.waited.clear()
+said = tools.run_actions([{"type": "open_app", "name": "blabla"}, {"type": "laptop", "do": "screenshot"}], None)[0]
+assert said[0].startswith("Sorry") and said[1] == pc.SHOT_SAVED and not isolate.waited, said                # no such app: nothing to wait for
+fronts, slept = iter([7, 0, 8]), []
+pc.front_handle, pc.time = lambda: next(fronts), type("Clock", (), {"monotonic": time.monotonic, "sleep": slept.append})
+isolate.real_wait_for_window(7)
+pc.front_handle = lambda: 7
+assert slept == [0.1, 0.1, 1.5], slept
+assert tools.quick_reply("How do I take a screenshot and send it to my phone?") is None
+assert sent("Google cats. Take a screenshot and send it to me.") == [NEW]
+# other people, tasks and notes get exactly your words
+for words in ("Text Anna take a screenshot and send it to me.", "Open Spotify. Text Anna take a screenshot and send it to me.", "Open Spotify and text Anna take a screenshot and send it to me.",
+              "text Anna I'm late. take a screenshot and send it to me", "Add a task to take a screenshot and send it to me.", "To-do: take a screenshot and send it to me.", "Take a note: take a screenshot and send it to me.",
+              "Remind me at 5 pm to take a screenshot and send it to me."):
+    assert "send me a screenshot" not in str(tools.quick_reply(words)) and sent(words) == [], (words, tools.quick_reply(words))
+# an answer about sending in between: "it" is still the picture, or the recipe
+hint = 'I can\'t do that myself. Just say "send me a screenshot" or "send it to my phone".'
+tools.UI_HOOKS["telegram"] = lambda do: "The Telegram bot is on."
+for between in (("put that picture on my phone", hint), "Start Telegram."):
+    for words in ("Send it to my phone.", "Send it to my phone, please.", "Send me the screenshot, please."):
+        assert sent("Take a screenshot.", between, words) == [SAVED], (between, words, sent("Take a screenshot.", between, words))
+assert sent(("how do I make pancakes", "Mix flour and milk."), ("put that on my phone", hint), "Send it to my phone.") == ["Mix flour and milk."]
+assert sent("Take a screenshot.", "Send it to my phone.", "Send it to my phone.") == [SAVED]
+for other in ("One thing left: fix the Telegram bot.", "You can send it to your phone with a cable.", "A Telegram bot is a program that answers messages."):       # an answer like any other
+    assert sent("Take a screenshot.", ("tell me something", other), "Send it to my phone.") == [other], other
+(shots / "Screenshot (3).jpg").write_bytes(b"x")                                   # the one that "open my last screenshot" shows
+assert sent("Open my last screenshot.", "Send it to my phone.") == ["Screenshot (3).jpg"]
+assert phone_files.parse("Take a screenshot, then send it to me", remote=True) == ("screenshot", "")
+assert sent("how do I make pancakes", "Send to my phone.", answer="Mix flour and milk.") == ["Mix flour and milk."]
+about = "To take a screenshot, press Windows and Print Screen."
+assert sent("how do I take a screenshot", "Send it to my phone.", answer=about) == [about]     # words about screenshots stay words
+assert sent("Take a screenshot.", "how do I make pancakes", "Send to my phone.", answer="Mix flour and milk.") == ["Mix flour and milk."]
+for words in ("Take a screenshot and send it to Anna.", "Send to Anna.", "Send the screenshot to Anna.", "Remind me to take a screenshot and send it to my phone.", "Send to my phone.",
+              "Don't send it to my phone.", "Never send me the screenshot."):
+    assert sent(words) == [], (words, sent(words))
+assert sent("Take a screenshot.", "Don't send it to my phone.") == [] == sent("Take a screenshot.", "Send it to Anna.")
+on_phone.last_said = pc.SHOT_SAVED
+posts.clear()
+on_phone.handle("send to my phone")
+time.sleep(0.1)
+assert not posts                                     # asked from the phone, only the bot's own locked way counts
 print("phone files, voice messages and self-check: ok")
