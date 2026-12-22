@@ -420,7 +420,9 @@ class Assistant(threading.Thread):
             if text:
                 ears.frames.clear()              # (a pause after the name: the rest is still to come)
             log.info("Heard (%.1fs): %r", time.time() - started, raw)
-            if (not raw.strip() or FILLERS.fullmatch(raw)) and ignored < 2:      # only a noise: keep listening
+            if not raw.strip() or FILLERS.fullmatch(raw):      # only a noise: keep listening, but not for ever
+                if ignored >= 2:
+                    break
                 ignored += 1
                 self.bridge.state.emit("listening")
                 self.bridge.caption.emit("", "I didn't catch that.")
@@ -484,7 +486,7 @@ class Assistant(threading.Thread):
             import clip
             for piece in clip.pieces(text):
                 self.ring_all(self.reminders.pop_due() if self.reminders else [])
-                if self.say(piece):
+                if self.wake_event.is_set() or self.say(piece):      # you answered an alarm: listen now, not after the rest
                     return True
                 if not self.running or getattr(self.voice, "stopped", False):      # the hotkey: "shush"
                     return False

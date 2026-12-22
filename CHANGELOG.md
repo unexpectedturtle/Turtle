@@ -52,6 +52,9 @@ next number and the date.
 - An alarm more than half an hour late (the laptop was off) is reported, not rung
 - In the nights the clocks change, a running timer keeps its real length (it rang an hour early in March and an hour late in
   October), and a daily alarm between 3 and 4 in the morning does not move by an hour for good
+- "Read this" works for a long text without full stops, such as a list (before, that ended in an error)
+- "Hey Turtle" to an alarm that rings while Turtle reads a long text: Turtle listens at once and no longer reads the rest first
+- "Um... and..." several times in a row is no question: Turtle goes back to sleep instead of asking the AI
 - "What did I miss?": the alarms and reminders that went off in the last day
 - Screenshots and files to your phone: "send me a screenshot", "send my CV to my phone", `/screenshot`, `/file my CV`. Asking from the phone works only after "let my phone get my files" is said at the laptop. Programs, anything named like a password or key, and files over 49 MB are never sent
 - Voice messages to the bot: speak instead of typing (up to a minute; turned into words on the laptop)

@@ -68,10 +68,22 @@ def other_letters(text: str) -> bool:
     return bool(letters) and sum(ord(c) > 0x24F for c in letters) > len(letters) / 2
 
 
+def _shorter(sentence: str, longest=480):
+    """A very long "sentence" (a list without full stops) in parts: cut after a line or a comma if there is one, else between words."""
+    while len(sentence) > longest:
+        end = max(sentence.rfind(mark, longest // 2, longest) for mark in "\n,;:")
+        if end < 0:
+            end = sentence.rfind(" ", longest // 2, longest)
+        end = end if end > 0 else longest - 1
+        yield sentence[:end + 1].strip()
+        sentence = sentence[end + 1:].strip()
+    yield sentence
+
+
 def pieces(text: str, size=260) -> list:
-    """Split a long text at the ends of sentences, so it can be stopped and shown bit by bit."""
+    """Split a long text at the ends of sentences, so it can be stopped and shown bit by bit. No piece is over 480 letters."""
     parts = [""]
-    for sentence in re.split(r"(?<=[.!?]) +", text):
+    for sentence in (part for whole in re.split(r"(?<=[.!?]) +", text) for part in _shorter(whole)):
         if parts[-1] and len(parts[-1]) + len(sentence) > size:
             parts.append("")
         parts[-1] = (parts[-1] + " " + sentence).strip()

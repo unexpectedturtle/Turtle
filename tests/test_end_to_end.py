@@ -86,7 +86,7 @@ class Recorder:
 
 
 TALK = [2.0, "Hey Turtle", 2.0, "What time is it?",
-        7.0,                             # like a real person: wait until Turtle has answered
+        10.0,                            # like a real person: wait until Turtle has answered (slower while other tests run)
         "Turtle, remind me to stretch in five minutes.", 14.0]
 
 

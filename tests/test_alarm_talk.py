@@ -63,3 +63,47 @@ assert len(rang) == 2, rang                          # the snoozed one rang in t
 assert [i.get("repeat") for i in turtle.reminders.items] == ["daily"], turtle.reminders.items
 assert any("alarm is off" in words for words in said) and not script[:-1], (said, script)
 print("alarm conversation: ok")
+
+# ---- a long text is read bit by bit, also a list without a single full stop
+turtle.say = types.MethodType(main.Assistant.say, turtle)
+spoken = []
+turtle.voice = types.SimpleNamespace(stopped=False, closed=False, speak=lambda text, on_level=None: spoken.append(text))
+for text in ("\n".join(f"item number {i} of a long list" for i in range(40)), "word " * 300, "x" * 900, "One, two, three, " * 60, "A sentence. " * 80):
+    spoken.clear()
+    assert turtle.say(text) is False
+    assert len(spoken) > 1 and max(map(len, spoken)) <= 500, (text[:30], [len(s) for s in spoken])
+    assert "".join("".join(spoken).split()) == "".join(text.split()), (text[:30], spoken)      # nothing lost, nothing twice
+
+# ---- an alarm rings in the middle of it and you answer: Turtle listens now, not after the rest of the text
+spoken.clear()
+
+
+def speak(text, on_level=None):
+    spoken.append(text)
+    if len(spoken) == 2:
+        turtle.reminders.items = [{"text": "Wake up! It's your alarm", "due": time.time() - 1}]
+
+
+def ring(on_level=None):
+    spoken.append("RING")
+    turtle.interrupted, turtle.wake_sound = True, ("the sound of: Hey Turtle, snooze",)
+
+
+turtle.voice.speak, turtle.voice.ring = speak, ring
+turtle.wake_event.clear()
+assert turtle.say("This is one sentence of a long story. " * 40) is True
+assert spoken[-1] == "RING" and turtle.wake_event.is_set() and turtle.wake_sound, spoken
+print("long texts and an alarm in the middle: ok")
+
+# ---- "Um... and..." three times is no question: Turtle goes back to sleep and asks no AI
+asked, turtle.say = [], lambda text, ringing=False: False
+turtle.brain = types.SimpleNamespace(handle=lambda text, say_now=None: asked.append(text) or ("", False), last_source="", private=False, quiz_on=False)
+turtle.reminders.items = []
+turtle.wake_event.clear()
+script[:] = ["Um.", "And...", "So,", "Uh.", "play some music", None]
+turtle.conversation()
+assert not asked, asked
+script[:] = ["Um.", "And...", "What time is it?", None]
+turtle.conversation()
+assert asked == ["What time is it?"], asked
+print("fillers are no question: ok")
