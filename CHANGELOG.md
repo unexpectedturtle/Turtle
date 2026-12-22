@@ -12,6 +12,8 @@ next number and the date.
 - An alarm nobody answers is also sent to your phone
 - Forwarded Telegram messages are not carried out (they are someone else's words)
 - "Turn off the alarm" now cancels it (before, Turtle went to sleep and the alarm stayed)
+- "Stop the alarm" right after it rang only quiets it; tomorrow's daily alarm stays
+- Notes, alarm history and habits saved by the laptop and the phone at once are no longer lost
 - An alarm more than half an hour late (the laptop was off) is reported, not rung
 - "What did I miss?": the alarms and reminders that went off in the last day
 - Screenshots and files to your phone: "send me a screenshot", "send my CV to my phone", `/screenshot`, `/file my CV`. Asking from the phone works only after "let my phone get my files" is said at the laptop. Programs, anything named like a password or key, and files over 49 MB are never sent
