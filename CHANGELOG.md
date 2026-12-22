@@ -55,6 +55,8 @@ next number and the date.
 - "Read this" works for a long text without full stops, such as a list (before, that ended in an error)
 - "Hey Turtle" to an alarm that rings while Turtle reads a long text: Turtle listens at once and no longer reads the rest first
 - "Um... and..." several times in a row is no question: Turtle goes back to sleep instead of asking the AI
+- "Hey Turtle" while a reminder, a routine or an answer to a menu button is spoken: Turtle stops and listens to you (before,
+  it only went silent)
 - When Claude is slow, the log gets one short line (before, it got all of Turtle's instructions to Claude)
 - A reminder, alarm or message for your phone is tried again for about four minutes when the connection fails, for example
   right after the laptop wakes up (before, it was lost). Answers to your phone are tried again too. If "send me a message"

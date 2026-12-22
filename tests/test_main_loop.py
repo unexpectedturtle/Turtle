@@ -155,6 +155,27 @@ for really, interrupted in ((True, True), (False, False)):
 turtle = make(frames=10 ** 6, wake_at=[1])
 assert turtle.say("I am Turtle.") is False and turtle.detector.count == 0  # it doesn't stop itself with its own name
 
+# ... and outside a conversation (a reminder, a routine, a menu answer, a battery warning): it stops, and then it listens
+def cut_in(prepare):
+    """Each conversation that follows: (how much sound of your "Hey Turtle" it got, how often the microphone was emptied)."""
+    turtle, talks = make(frames=10 ** 6, wake_at=[12]), []
+    turtle.really_said_hey_turtle = lambda sound, hint=True: True
+    turtle.brain.handle = lambda text, say_now=None: ("It's noon.", False)
+    turtle.conversation = lambda before=(): (talks.append((len(before), turtle.mic.cleared)), setattr(turtle, "running", False))
+    prepare(turtle)
+    threading.Timer(3, lambda: setattr(turtle, "running", False)).start()
+    turtle.loop()
+    return talks
+
+
+due = lambda **more: lambda turtle: setattr(turtle.reminders, "items", [{"text": "call mom", "due": time.time() - 1, **more}])  # noqa: E731
+for name, prepare in (("reminder", due()), ("routine", due(routine="study mode")), ("menu", lambda turtle: turtle.commands.put("what time is it"))):
+    talks = cut_in(prepare)
+    assert len(talks) == 1 and talks[0][0] >= 5 and talks[0][1] == 1, (name, talks)      # "Hey Turtle, snooze": your words are kept
+extras.BatteryWatch = lambda: types.SimpleNamespace(check=lambda warnings=["Your battery is low."]: warnings.pop() if warnings else None)
+assert len(cut_in(lambda turtle: None)) == 1
+extras.BatteryWatch = lambda: types.SimpleNamespace(check=lambda: None)
+
 # a long text goes piece by piece; an alarm rings in between; "Hey Turtle" stops the rest
 long_text = " ".join(f"This is sentence number {n} of a long page." for n in range(60))
 turtle = make()

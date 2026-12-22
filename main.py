@@ -92,7 +92,7 @@ class Assistant(threading.Thread):
         self.teach_event = threading.Event()  # set by "Teach Turtle my voice" in the tray
         self.commands = queue.Queue()         # sentences picked from the mascot's menu
         self.paused = False
-        self.wake_sound = ()                  # the "Hey Turtle" that stopped an alarm: "Hey Turtle, snooze" goes on after it
+        self.wake_sound = ()                  # the "Hey Turtle" that stopped an alarm or a reminder: "Hey Turtle, snooze" goes on after it
         self.claude_ready = False             # is Claude Code logged in?
         self.running = True
         self.voice = self.mic = self.detector = self.transcriber = self.brain = self.reminders = None
@@ -218,7 +218,7 @@ class Assistant(threading.Thread):
                 if warning and not self.paused:
                     log.info("Battery warning: %s", warning)
                     self.bridge.notify.emit("Battery", warning)
-                    self.say(warning)
+                    self.announce(warning)
                     self.bridge.state.emit("sleeping")
                 if self.teach_event.is_set():
                     self.teach_event.clear()
@@ -251,9 +251,10 @@ class Assistant(threading.Thread):
         self.bridge.caption.emit(text, "")
         reply, _sleep = self.brain.handle(text, say_now=self.say)
         if reply:
-            self.say(reply)
+            self.announce(reply)
         self.bridge.state.emit("sleeping")
-        self.mic.clear()
+        if not self.wake_event.is_set():     # otherwise keep it: it's the rest of your sentence
+            self.mic.clear()
         if self.detector:
             self.detector.reset()
 
@@ -399,6 +400,7 @@ class Assistant(threading.Thread):
                 self.bridge.state.emit("listening")
                 if not begun:
                     self.mic.clear()
+            self.wake_sound = ()
             audio = record_utterance(ears, timeout=timeout,
                                      on_level=self.bridge.level.emit,
                                      should_stop=lambda: not self.running or self.reminders.any_due())
@@ -518,9 +520,7 @@ class Assistant(threading.Thread):
             waker = getattr(self, "waker_voice", None)
             if self.really_said_hey_turtle(sound, hint=False):          # strict: an alarm may be ringing
                 log.info("Interrupted by 'Hey Turtle'")
-                self.interrupted = True
-                if ringing:
-                    self.wake_sound = sound
+                self.interrupted, self.wake_sound = True, sound
                 self.voice.stop()
             else:
                 self.waker_voice = waker
@@ -558,6 +558,11 @@ class Assistant(threading.Thread):
             self.mic.clear()           # don't let Turtle hear its own voice
         return self.interrupted
 
+    def announce(self, text):
+        """Say something nobody asked for just now. Stopped by "Hey Turtle"? Then you have something to say: listen."""
+        if self.say(text):
+            self.wake_event.set()
+
     def ring_all(self, due):
         """Several can come due together: one that fails must not take the others with it."""
         for reminder in due:
@@ -580,7 +585,7 @@ class Assistant(threading.Thread):
         self.bridge.notify.emit("Turtle", said)
         from voice import play_chime
         play_chime("wake")
-        self.say(said)
+        self.announce(said)
 
     def announce_reminder(self, text, late=False):
         log.info("Reminder: %s", text)
@@ -596,7 +601,7 @@ class Assistant(threading.Thread):
         if re.search(r"^wake up\b|it's your alarm|^(?:your |my )?alarm[.!]?$", text.strip(), re.IGNORECASE):
             if late:
                 missed.note(text, True)
-                self.say(f"You missed an alarm: {text}")
+                self.announce(f"You missed an alarm: {text}")
                 self.bridge.state.emit("sleeping")
                 return
             try:
@@ -611,11 +616,11 @@ class Assistant(threading.Thread):
             elif unanswered and not getattr(self.voice, "closed", False):
                 if "phone" in tools.UI_HOOKS:
                     tools.UI_HOOKS["phone"](f"You didn't answer your alarm: {text} Send \"snooze\" to hear it again.", False)
-                self.say(f"Reminder: {text}")        # nobody stopped it: say what it was for
+                self.announce(f"Reminder: {text}")   # nobody stopped it: say what it was for
         else:
             missed.note(text)
             play_chime("wake")
-            self.say(f"Reminder: {text}")
+            self.announce(f"Reminder: {text}")
         self.bridge.state.emit("sleeping")
 
     # ------------------------------------------------------------- controls
