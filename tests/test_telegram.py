@@ -328,3 +328,25 @@ assert "/mode turbo" in bot.answer("/mode")
 assert "/volume" in telegram_bot.HELP and "/lock" in telegram_bot.HELP
 assert len(telegram_bot.COMMANDS) <= 100 and all(len(d) <= 256 and n.islower() for n, d in telegram_bot.COMMANDS)
 print("laptop controls from the phone: ok")
+
+# ---- a button that waits for your words doesn't wait for ever
+bot.asking, heard = None, []
+bot.turtle.handle = lambda words: heard.append(words) or ("ok", [])
+assert bot.answer("Add a task") == telegram_bot.ASK["Add a task"][0]
+bot.answer("buy milk")
+assert heard == ["add buy milk to my to-do list"]
+bot.answer("Add a task")
+later = time.time() + telegram_bot.ASK_LIFE + 1
+telegram_bot.time = type("Later", (), {"time": staticmethod(lambda: later), "monotonic": staticmethod(time.monotonic)})
+bot.answer("how is the weather")
+assert heard[-1] == "how is the weather", heard
+telegram_bot.time = time
+
+# ---- long texts are sent in pieces that Telegram takes: it counts an emoji as two letters, and refuses a piece without words
+for words in ("a" * 9000, "\U0001F422" * 5000, "word " * 3000, "one line\n" * 1000, "x" * 3999 + " " * 5000 + "end", "short", "\U0001F422"):
+    parts = telegram_bot.pieces(words)
+    assert all(len(p.encode("utf-16-le")) // 2 <= 4096 and p.strip() for p in parts), words[:9]
+    assert "".join("".join(parts).split()) == "".join(words.split()), words[:9]
+assert telegram_bot.pieces("word " * 3000)[0].endswith("word")            # not cut in the middle of a word
+assert telegram_bot.pieces("") == [] == telegram_bot.pieces(" \n ")
+print("waiting buttons and long texts: ok")

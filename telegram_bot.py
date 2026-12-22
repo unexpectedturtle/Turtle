@@ -41,6 +41,7 @@ TARGET = "Turtle/TelegramBot"            # the name in Windows' Credential Manag
 OLD = 10 * 60                            # seconds: a message older than this is not carried out
 CODE_LIFE, CODE_TRIES = 10 * 60, 5
 VOICE_LIMIT = 2 * 1024 * 1024            # a minute of voice is far smaller
+ASK_LIFE = 10 * 60                       # so long a button ("Add a task") waits for your words
 LONGEST = 1500                           # letters in one message to Turtle; a minute of talking is about a thousand
 SOON, PATIENT = (2, 10, 30), (5, 15, 30, 60, 120)     # seconds between tries without a connection: an answer to you, a reminder
 NOT_FROM_HERE = "I can't do that from Telegram."
@@ -120,6 +121,23 @@ def scrub(text) -> str:
     return TOKEN.sub("<token>", str(text))
 
 
+def pieces(words: str, most=4000) -> list:
+    """The text in parts that Telegram takes: at most 4096 letters each, where an emoji counts as two, cut between words if possible."""
+    found = []
+    while words.strip():
+        end = size = 0
+        while end < len(words) and size + (2 if ord(words[end]) > 0xFFFF else 1) <= most:
+            size += 2 if ord(words[end]) > 0xFFFF else 1
+            end += 1
+        if end < len(words):
+            space = max(words.rfind("\n", 0, end), words.rfind(" ", 0, end))
+            end = space if space > end // 2 else end
+        if words[:end].strip():
+            found.append(words[:end].rstrip())
+        words = words[end:].lstrip()
+    return found
+
+
 def battery_alert(already_told: bool, percent, plugged):
     """(message or None, already_told): one warning when the battery runs low, then silence until it has been charged."""
     if percent is None or plugged or percent > 30:
@@ -157,7 +175,7 @@ class Bot:
         self.turtle = brain.Brain(reminders)
         self.turtle.remote = True            # its own brain: nothing is shared with what you say at the laptop
         self._stop = None
-        self.asking = None                   # the button that is waiting for your words
+        self.asking, self.asked_at = None, 0.0     # the button that is waiting for your words, and since when
         self.strangers, self.told_offline = set(), 0.0
         self.code = None                     # (the code, when it was made, tries left)
         self.contact_code = None             # (code, made, tries left, name): someone you are adding as a contact
@@ -208,9 +226,9 @@ class Bot:
         return job()
 
     def send(self, token, chat, words, waits=None):
-        for start in range(0, len(words), 4000):             # Telegram takes at most 4096 letters at once
+        for piece in pieces(words):
             self._keep_trying(SOON if waits is None else waits, lambda: self.call(
-                token, "sendMessage", chat_id=chat, text=words[start:start + 4000], reply_markup=KEYBOARD))
+                token, "sendMessage", chat_id=chat, text=piece, reply_markup=KEYBOARD))
 
     def send_voice(self, token, chat, ogg: bytes):
         answer = requests.post(f"{API}/bot{token}/sendVoice", data={"chat_id": chat},
@@ -333,6 +351,8 @@ class Bot:
             return self.send(token, chat["id"], "I can only read written and voice messages.")
         write_log(f"you: {text}")
         # while a button waits for your words ("Add a task"), they are not a request for a file
+        if time.time() - self.asked_at > ASK_LIFE:           # you did something else in between
+            self.asking = None
         sent = None if self.asking and not text.startswith("/") else self.wants_file(token, chat["id"], text)
         reply = heard + (sent if sent is not None else self.answer(text))
         write_log(f"turtle: {reply}")
@@ -555,7 +575,7 @@ class Bot:
         if re.fullmatch(r"(?:please )?(?:stop|turn off|switch off)(?: the)? telegram(?: bot)?[.!]?", text, re.I):
             self.stop(for_good=True)
             return "The Telegram bot is off. Turn it on again at the laptop."
-        asked, self.asking = self.asking, None
+        asked, self.asking = self.asking if time.time() - self.asked_at <= ASK_LIFE else None, None
         own = bool(asked)                        # your own words for a button: not a command about memory
         if text.startswith("/"):
             name, _, rest = text[1:].partition(" ")
@@ -588,7 +608,7 @@ class Bot:
             else:
                 return HELP
         if text in ASK:
-            self.asking = text
+            self.asking, self.asked_at = text, time.time()
             return ASK[text][0]
         if text in MENU:
             text = MENU[text]
