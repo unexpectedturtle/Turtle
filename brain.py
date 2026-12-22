@@ -461,7 +461,7 @@ class Brain:
             except Exception as error:
                 log.warning("Claude didn't answer (%s). Using Ollama.", error)
                 # Not logged in won't fix itself in two minutes: don't slow every answer down by asking.
-                self.claude_skip_until = time.time() + (900 if "log" in str(error).lower() else 120)
+                self.claude_skip_until = time.time() + (900 if re.search(r"\blog(?:ged)? ?in\b", str(error).lower()) else 120)
         try:
             reply = parse_reply(ask_ollama(prompt, *extra))
             self.last_source = "ollama"
@@ -492,11 +492,14 @@ def ask_claude(prompt, system=SYSTEM_PROMPT) -> str:
         "--strict-mcp-config",              # don't start any MCP servers
         "--no-session-persistence",         # don't fill your Claude Code history with these
     ]
-    completed = subprocess.run(
-        command, input=prompt, capture_output=True, text=True, encoding="utf-8",
-        timeout=config.CLAUDE_TIMEOUT, cwd=config.DATA_DIR,  # neutral folder: no CLAUDE.md
-        creationflags=subprocess.CREATE_NO_WINDOW,            # no flashing console window
-    )
+    try:
+        completed = subprocess.run(
+            command, input=prompt, capture_output=True, text=True, encoding="utf-8",
+            timeout=config.CLAUDE_TIMEOUT, cwd=config.DATA_DIR,  # neutral folder: no CLAUDE.md
+            creationflags=subprocess.CREATE_NO_WINDOW,            # no flashing console window
+        )
+    except subprocess.TimeoutExpired:            # its own text repeats the whole command, prompt and all
+        raise RuntimeError(f"no answer in {config.CLAUDE_TIMEOUT} seconds") from None
     try:
         result = json.loads(completed.stdout)
     except json.JSONDecodeError:

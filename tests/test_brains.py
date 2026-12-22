@@ -3,6 +3,7 @@ import isolate  # noqa: F401  (keeps your real data safe; must come first)
 
 import datetime as dt
 import json
+import logging
 import subprocess
 import time
 import types
@@ -27,7 +28,7 @@ def claude_says(output, error=""):
         if isinstance(output, Exception):
             raise output
         return types.SimpleNamespace(stdout=output, stderr=error)
-    brain.subprocess = types.SimpleNamespace(run=run, CREATE_NO_WINDOW=0)
+    brain.subprocess = types.SimpleNamespace(run=run, CREATE_NO_WINDOW=0, TimeoutExpired=subprocess.TimeoutExpired)
 
 
 def ollama_says(content):
@@ -74,6 +75,24 @@ for output, wait in ((wrapped("Please log in", is_error=True), 900), (wrapped("O
     before = len(sent)
     one.ask("Hi again")
     assert len(sent) == before + 1                                  # doesn't wait for a broken Claude each time
+# A slow Claude: Python's own error repeats the whole command. That is no line for the log, and a "log in" in it is no login problem.
+lines = []
+catcher = logging.Handler()
+catcher.emit = lambda record: lines.append(record.getMessage())
+logging.getLogger("turtle.brain").addHandler(catcher)
+for system in (None, brain.PLAIN_PROMPT):
+    lines.clear()
+    claude_says(subprocess.TimeoutExpired([config.CLAUDE_EXE, "-p", "--system-prompt", brain.SYSTEM_PROMPT + " log in"], 45))
+    one = turtle()
+    assert one.ask("Hi", system)["say"]
+    assert 100 < one.claude_skip_until - time.time() <= 120, one.claude_skip_until - time.time()
+    assert len(lines) == 1 and len(lines[0]) < 120, lines
+for problem, wait in (("Not logged in \u00b7 Please run /login", 900), ("Invalid API key \u00b7 Please run /login", 900), ("The catalogue is closed", 120), ("a blogging error", 120)):
+    claude_says(wrapped(problem, is_error=True))
+    one = turtle()
+    one.ask("Hi")
+    assert abs(one.claude_skip_until - time.time() - wait) < 5, problem
+logging.getLogger("turtle.brain").removeHandler(catcher)
 online[0] = False
 claude_says(wrapped(good))
 one = turtle()
