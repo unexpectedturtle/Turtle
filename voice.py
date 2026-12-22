@@ -198,12 +198,12 @@ class Voice:
 
 
 def alarm_tone(rate: int = 22050):
-    """One "beep-beep-beep-beep" followed by a quiet second and a half (that gap is when it can hear you)."""
+    """One "beep-beep-beep-beep" followed by a quiet two seconds (that gap is when it can hear you)."""
     t = np.arange(int(rate * 0.18)) / rate
     beep = (np.sign(np.sin(2 * np.pi * 880 * t)) * 0.35 + np.sin(2 * np.pi * 1760 * t) * 0.55) * np.minimum(1, t * 200)
     pause = np.zeros(int(rate * 0.09))
     one = np.concatenate([beep, pause])
-    return (np.concatenate([one, one, one, one, np.zeros(int(rate * 1.5))]) * 0.9 * 32767).astype(np.int16)
+    return (np.concatenate([one, one, one, one, np.zeros(int(rate * 2.2))]) * 0.9 * 32767).astype(np.int16)
 
 
 def play_chime(kind="wake"):
