@@ -9,6 +9,7 @@ never your phone. Buttons that delete, send, buy or switch things off are refuse
 import os
 import re
 import subprocess
+import time
 
 RISKY = re.compile(r"delete|remove|erase|format|uninstall|reset|send|submit|post|publish|buy|purchase|pay|order|checkout|transfer|"
                    r"confirm|accept|agree|allow|approve|continue|proceed|share|donate|bid|place|unsubscribe|replace|block|grant|clear|trash|close without saving|authori[sz]e|yes|ok|shut ?down|restart|sign ?out|log ?out|discard|empty|don't save|don’t save|install|run", re.I)
@@ -64,6 +65,10 @@ def run(action) -> str:
     if not like and (not target or risky(target)):
         return "I won't press that by voice. Please click it yourself."
     handle = spotify_window() if like else screen.window_in_front()[0]     # "like" is only ever done in Spotify
+    if like and not handle and action.get("open"):
+        handle = open_spotify()
+        if not handle:
+            return "I opened Spotify, but its window didn't appear. Say \"like this song\" once it has."
     if like and not handle:
         return "Spotify isn't open. Say \"open Spotify\" first."
     if not handle:
@@ -84,6 +89,19 @@ def run(action) -> str:
     return f"I can't find a button called {target} in this window."
 
 
+def open_spotify(seconds=20):
+    """Start Spotify and wait for its window; the handle, or None."""
+    import apps
+    apps.open_app("spotify")
+    for _ in range(seconds * 2):
+        time.sleep(0.5)
+        handle = spotify_window()
+        if handle:
+            time.sleep(3)                    # the window is there before its buttons are
+            return handle
+    return None
+
+
 def spotify_window():
     """The handle of Spotify's window, or None."""
     import pc
@@ -96,8 +114,9 @@ def spotify_window():
 def parse(t: str):
     t = re.sub(r"^(?:please |(?:can|could) you )+", "", t.strip(" .!?"))
     t = re.sub(r" (?:please|for me)$", "", t)
-    if re.fullmatch(r"(?:like|save) (?:this|the|that) (?:song|track)(?: (?:on|in) spotify)?", t):
-        return {"type": "click", "do": "like", "target": ""}
+    m = re.fullmatch(r"(open spotify(?: and| then)? )?(?:like|save) (?:this|the|that) (?:song|track)(?: (?:on|in) spotify)?", t, re.I)
+    if m:
+        return {"type": "click", "do": "like", "target": "", **({"open": True} if m.group(1) else {})}
     # "press conference today" is a question, not a button: say "the ...", "... button", or a single word
     m = (re.fullmatch(r"(?:click|press|tap)(?: on)?(?: the)? (.{1,40}?) (?:button|link|tab)", t)
          or re.fullmatch(r"(?:click(?: on)?|press|tap(?: on)?) the (.{1,40})", t)

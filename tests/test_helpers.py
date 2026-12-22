@@ -55,3 +55,24 @@ assert proactive.nudge(noon) is None                                           #
 proactive.switch(False)
 assert proactive.nudge(noon + dt.timedelta(days=1)) is None
 print("clicking, habits and nudges: ok")
+
+# "open Spotify and like this song" opens it only when it was closed (pretend Spotify, no real window)
+import apps
+
+opened_apps, waited = [], []
+apps.open_app = lambda name: opened_apps.append(name) or "Opening."
+clicker.time.sleep = lambda seconds: waited.append(seconds)
+windows = iter([None, None, 7])
+clicker.spotify_window = lambda: next(windows)
+pressed.clear()
+clicker.press = lambda handle, name: pressed.append((handle, name)) or f"ok {name}"
+got = tools.quick_reply("Open Spotify, and like this song.")
+assert got[1] == [{"type": "click", "do": "like", "target": "", "open": True}], got
+assert clicker.run(got[1][0]) == "Liked it." and opened_apps == ["spotify"] and pressed == [(7, "Add to Liked Songs")], (opened_apps, pressed)
+opened_apps.clear()
+clicker.spotify_window = lambda: None
+assert "didn't appear" in clicker.run(got[1][0]) and opened_apps == ["spotify"]
+opened_apps.clear()
+assert "isn't open" in clicker.run({"do": "like"}) and not opened_apps
+assert brain.from_phone(got[1][0]) is False and brain.allowed(got[1][0]) is False
+print("open and like: ok")

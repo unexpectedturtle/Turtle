@@ -21,7 +21,7 @@ next number and the date.
 - Telegram window: switches for "phone can ask for files and screenshots" and "nudge me about old tasks"
 - Mascot menu: "What did I miss?" and "Check yourself"
 - Speech recognition knows the words Turtle, Telegram, Pomodoro, snooze and alarm better
-- "Click Play", "like this song": presses a button by name in the window you are using (only at the laptop; delete, send, buy and similar buttons are refused)
+- "Click Play", "like this song": presses a button by name in the window you are using (only at the laptop; delete, send, buy and similar buttons are refused). "Open Spotify and like this song" opens Spotify first
 - "What's wrong on my screen?" now works
 - A silent pop-up, at most once a day, about a task that has been on your list for 3 days ("stop nudging me" switches it off); calendar warnings can reach your phone too
 - "What do I usually do in the morning?": counts which apps and modes you ask for, never your words
