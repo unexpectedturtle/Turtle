@@ -33,6 +33,13 @@ def open_tasks() -> list:
     return [t["text"] for t in tasks() if not t["done"]]
 
 
+def date_undated(when: float):
+    with _lock:
+        saved = tasks()
+        if any("added" not in t for t in saved):
+            store.write_json(_file(), [{"added": when, **t} for t in saved])
+
+
 def _tidy(text) -> str:
     text = " ".join(str(text).split()).strip(" .,!?")[:200]
     return text[:1].upper() + text[1:]

@@ -45,7 +45,7 @@ HOTKEY = "ctrl+alt+t"      # press this to wake Turtle without speaking
 WHISPER_MODEL = "small.en"     # for your commands: small.en (hears best, about 1.4 s) / base.en (about 0.5 s)
 WAKE_WHISPER_MODEL = "base.en" # for double-checking "Hey Turtle": must be quick
 # Words Turtle hears often. Whisper then writes "Notion" instead of "ocean".
-WHISPER_WORDS = "Notion, Claude, Spotify, widget, screenshot, to-do list, CV, firewall, Turtle, Telegram, Pomodoro, snooze, alarm."
+WHISPER_WORDS = "Notion, Claude, Spotify, widget, screenshot, to-do list, CV, firewall, Telegram, Pomodoro, snooze, alarm."
 WHISPER_DIR = MODELS_DIR / "whisper"
 VAD_AGGRESSIVENESS = 2     # 0..3. Higher = stricter about what counts as speech.
 SILENCE_TO_STOP = 0.8      # seconds of silence that mean "I'm done talking"

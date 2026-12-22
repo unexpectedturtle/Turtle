@@ -21,7 +21,7 @@ clicker.spotify_window = lambda: 1
 screen.window_in_front = lambda: (1, "Some window")
 
 assert tools.quick_reply("click the play button")[1] == [{"type": "click", "do": "press", "target": "play"}]
-for words in ("open Spotify and like this song", "like this song", "Save this track."):
+for words in ("like this song", "Save this track."):
     assert tools.quick_reply(words)[1] == [{"type": "click", "do": "like", "target": ""}], (words, tools.quick_reply(words))
 assert clicker.run({"do": "press", "target": "play"}) == "I pressed play."
 assert clicker.run({"do": "like"}) == "Liked it." and pressed[-1] == "Add to Liked Songs"

@@ -380,6 +380,7 @@ class Assistant(threading.Thread):
             for reminder in due:
                 self.ring(reminder)
             if due:
+                self.wake_event.clear()      # already listening: don't start a second conversation afterwards
                 self.bridge.state.emit("listening")
                 self.mic.clear()
             audio = record_utterance(self.mic, timeout=timeout, on_level=self.bridge.level.emit,

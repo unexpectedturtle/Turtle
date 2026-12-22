@@ -30,6 +30,7 @@ if (-not $found) {
     if ($found.Count -gt 1) { 'none'; exit }
 }
 if (-not $found) { 'none'; exit }
+if ($found.Count -gt 1) { 'many'; exit }
 $element = $found[0]
 $name = $element.Current.Name.Trim()
 if ($name.Replace([string][char]0x2019, "'") -match $env:TURTLE_RISKY) { 'risky'; exit }
@@ -47,7 +48,7 @@ def risky(words: str) -> bool:
 
 
 def press(handle, name: str) -> str:
-    """"ok <name>", "none" or "risky"."""
+    """"ok <name>", "none", "many" or "risky"."""
     done = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", SCRIPT], capture_output=True, text=True,
                           encoding="utf-8", errors="replace", timeout=30, creationflags=subprocess.CREATE_NO_WINDOW,
                           env={**os.environ, "TURTLE_WINDOW": str(int(handle)), "TURTLE_TARGET": name,
@@ -62,9 +63,9 @@ def run(action) -> str:
     like = action.get("do") == "like"
     if not like and (not target or risky(target)):
         return "I won't press that by voice. Please click it yourself."
-    handle, title = screen.window_in_front()
-    if like and "spotify" not in title.lower():
-        handle = spotify_window() or handle
+    handle = spotify_window() if like else screen.window_in_front()[0]     # "like" is only ever done in Spotify
+    if like and not handle:
+        return "Spotify isn't open. Say \"open Spotify\" first."
     if not handle:
         return "I don't see an open window."
     try:
@@ -72,6 +73,8 @@ def run(action) -> str:
             said = press(handle, name)
             if said.startswith("ok"):
                 return "Liked it." if like else f"I pressed {said[3:][:60]}."
+            if said == "many":
+                return "There are several of those buttons, so I didn't guess. Please click the one you want."
             if said == "risky":
                 return "I won't press that by voice. Please click it yourself."
     except (OSError, subprocess.SubprocessError):
@@ -93,7 +96,7 @@ def spotify_window():
 def parse(t: str):
     t = re.sub(r"^(?:please |(?:can|could) you )+", "", t.strip(" .!?"))
     t = re.sub(r" (?:please|for me)$", "", t)
-    if re.fullmatch(r"(?:open spotify and )?(?:like|save) (?:this|the|that) (?:song|track)(?: (?:on|in) spotify)?", t):
+    if re.fullmatch(r"(?:like|save) (?:this|the|that) (?:song|track)(?: (?:on|in) spotify)?", t):
         return {"type": "click", "do": "like", "target": ""}
     # "press conference today" is a question, not a button: say "the ...", "... button", or a single word
     m = (re.fullmatch(r"(?:click|press|tap)(?: on)?(?: the)? (.{1,40}?) (?:button|link|tab)", t)

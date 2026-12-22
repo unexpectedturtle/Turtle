@@ -40,3 +40,23 @@ for words in ("click play", "click the play button", "press pause", "click on th
 
 assert tools.parse_reminder("wake me up at 7 to go running")["text"] == "Wake up! Go running"
 print("review fixes: ok")
+
+for words in ("wake me up in 20 minutes", "set an alarm for 10 minutes", "wake me up in half an hour"):
+    assert tools.parse_reminder(words)["text"] == "Wake up! It's your alarm", (words, tools.parse_reminder(words))
+assert tools.parse_reminder("set a timer for 10 minutes")["text"] == "Your timer is done"
+assert tools.parse_reminder("remind me in half an hour to call mom")["text"] == "call mom"
+# what the log and the recognition test showed for voice messages
+for words in ("Send voice message to the telegram.", "Send a voice message to my television.", "Send a voice message to my delegate."):
+    assert tools.quick_reply(words)[1][0]["do"] == "call", (words, tools.quick_reply(words))
+assert tools.quick_reply("Send me the voice message and say...")[0].startswith("What should it say")
+clicker.spotify_window = lambda: None
+assert "isn't open" in clicker.run({"do": "like"})
+clicker.spotify_window = lambda: 1
+clicker.press = lambda handle, name: "many"
+assert "didn't guess" in clicker.run({"do": "like"})
+import datetime as dt, todo, proactive, store, config
+store.write_json(config.DATA_DIR / "todo.json", [{"text": "Old", "done": False}])
+noon = dt.datetime.now().replace(hour=12)
+assert proactive.nudge(noon) is None and todo.tasks()[0]["added"]
+assert "Old has been" in proactive.nudge(noon + dt.timedelta(days=4))
+print("second round: ok")

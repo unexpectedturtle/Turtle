@@ -1,7 +1,8 @@
 """telegram_setup.py - the window where you type the bot's token (hidden) and get the link code."""
 
-from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout
+from PySide6.QtWidgets import QCheckBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout
 
+import proactive
 import telegram_bot
 
 
@@ -21,6 +22,12 @@ class TelegramSetup(QDialog):
         self.status = QLabel()
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
+        self.files = QCheckBox("My phone can ask for files and pictures of the screen")
+        self.files.clicked.connect(lambda on: telegram_bot.change(phone_files=bool(on)))
+        layout.addWidget(self.files)
+        self.nudges = QCheckBox("Nudge me about tasks that have waited 3 days")
+        self.nudges.clicked.connect(lambda on: proactive.switch(bool(on)))
+        layout.addWidget(self.nudges)
         row = QHBoxLayout()
         for label, job in (("Save and link", self.link), ("Remove the bot", self.remove), ("Close", self.close)):
             button = QPushButton(label)
@@ -33,9 +40,14 @@ class TelegramSetup(QDialog):
         self.token.setPlaceholderText("A token is saved. Leave empty to keep it." if telegram_bot.load_token()
                                       else "Token from @BotFather")
         self.status.setText("")
+        self.refresh()
         self.showNormal()
         self.raise_()
         self.activateWindow()
+
+    def refresh(self):
+        self.files.setChecked(bool(telegram_bot.settings().get("phone_files")))
+        self.nudges.setChecked(not proactive._state().get("off"))
 
     def link(self):
         bot = self.bot()
@@ -51,6 +63,7 @@ class TelegramSetup(QDialog):
             return self.status.setText("Paste the token first.")
         code = bot.new_code()
         bot.start()
+        self.refresh()                                  # a new phone starts without file permission
         self.status.setText(f"Now send this code to your bot within 10 minutes:   {code}")
 
     def remove(self):
@@ -59,4 +72,5 @@ class TelegramSetup(QDialog):
             bot.stop(for_good=True)
         telegram_bot.delete_token()
         telegram_bot.change(owner=None, enabled=False, phone_files=False, copy_all=False)
+        self.refresh()
         self.status.setText("Removed. The token is deleted from this laptop.")

@@ -408,6 +408,7 @@ def memory_reply(t: str):
 def fix_misheard(text: str) -> str:
     """Speech recognition often writes "Notion" as "motion". Put it back, but only where an app or
     widget is meant, so "the laws of motion" stays as it is."""
+    text = re.sub(r"\b(voice (?:message|note) to (?:my|the) )(?:television|delegate|telegraph|telegramme)\b", r"\1telegram", text, flags=re.IGNORECASE)
     # typed on a phone (or misheard): the words for the two settings people ask for most
     text = re.sub(r"\b(?:valume|volum|volyume|vollume|volumn|volumme)\b", "volume", text, flags=re.IGNORECASE)
     text = re.sub(r"\b(?:brightnes|britness|brightnas|brigtness|brightnees|birghtness|brighness|brightnessss?)\b", "brightness", text, flags=re.IGNORECASE)
@@ -506,6 +507,8 @@ def quick_reply(text: str, remote=False, _split=True):
     wanted = phone_files.parse(own)
     if wanted:
         return "", [{"type": "telegram", "do": wanted[0], "query": wanted[1]}]
+    if re.fullmatch(rf"{ask}send (?:me )?(?:a |the )?voice (?:message|note)(?: (?:to|on) (?:{me}|me))? and (?:say|tell me)", t.rstrip(". ")):
+        return "What should it say? Say it all at once, like: send me a voice message and say dinner is ready.", []
     job = webcheck.parse(t) or pcsec.parse(t)
     if job:
         return "", [job]
@@ -1079,8 +1082,10 @@ def parse_reminder(t: str):
     if m:
         what = m.group(1).strip()
     # "in 20 minutes" / "for 5 minutes" / "in an hour" / "in half an hour"
+    wakes = re.search(r"alarm|wake me", t)
+    name = lambda other: (f"Wake up! {what[:1].upper()}{what[1:]}" if what else "Wake up! It's your alarm") if wakes else what or other
     if "half an hour" in t:
-        return {"type": "set_reminder", "text": what or "Your reminder", "minutes": 30}
+        return {"type": "set_reminder", "text": name("Your reminder"), "minutes": 30}
     number = r"(?:\d+(?:\.\d+)?|[a-z-]+)"
     t = re.sub(rf"\b({number})[- ](minute|min|hour|hr|second|sec)s? timer\b", r"timer for \1 \2s", t)      # "a five minute timer"
     m = re.search(rf"\b(?:in|for|timer) (?:the |a |my )?({number} {UNIT}(?: (?:and )?{number} {UNIT})*)\b", t)
@@ -1090,7 +1095,7 @@ def parse_reminder(t: str):
             amount = float(amount) if amount[0].isdigit() else NUMBER_WORDS.get(amount, 0)
             minutes += amount * 60 if unit.startswith(("hour", "hr")) else amount / 60 if unit.startswith("sec") else amount
         if minutes:
-            label = what or ("Your timer is done" if "timer" in t else "Your reminder")
+            label = name("Your timer is done" if "timer" in t else "Your reminder")
             return {"type": "set_reminder", "text": label, "minutes": minutes, "timer": "timer" in t}
     # "at 9 am" / "for 7:30" / "at noon"
     m = re.search(rf"\b(?:at|for|to|on|alarm) {CLOCK}(?!\s*(?:minute|min|hour|second))", t)
@@ -1100,8 +1105,7 @@ def parse_reminder(t: str):
         if late and not re.search(r"[ap]m", clock) and re.match(r"([1-9]|1[01])(:\d\d)?$", clock):
             clock += " pm"                       # "tonight at 9" means 9 in the evening
         if _parse_clock_time(clock):
-            wakes = re.search(r"alarm|wake me", t)
-            label = (f"Wake up! {what[:1].upper()}{what[1:]}" if wakes else what) if what else "Wake up! It's your alarm" if wakes else "Your reminder"
+            label = name("Your reminder")
             found = {"type": "set_reminder", "text": label, "at": clock}
             if repeat:
                 found["repeat"] = repeat

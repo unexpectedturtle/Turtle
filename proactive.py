@@ -36,6 +36,7 @@ def nudge(now=None):
     if state.get("off") or not 9 <= now.hour < 21 or state.get("day") == now.date().isoformat():
         return None
     limit = now.timestamp() - OLD_DAYS * 86400
+    todo.date_undated(now.timestamp())         # tasks from before dates were kept start counting today
     waiting = [t for t in todo.tasks() if not t["done"] and t.get("added", time.time()) < limit]
     if not waiting:
         return None
