@@ -18,6 +18,21 @@ from audio import strength
 
 QUIET = 82       # nobody is talking below this (a voice is usually 400 to 6000)
 STANDS_OUT = 2   # a voice is at least this many times stronger than a steady sound around you, like a fan
+VOICED = 0.22    # a voice is more regular than this; typing, clicks and breath are not (see pitch)
+NOISY = 500      # a vacuum cleaner this strong hides the pitch of a voice, so then it isn't asked for
+
+_LAGS = np.arange(40, 267)               # 400 down to 60 Hz: how high or low people speak
+_OFF_VOICE = np.fft.rfftfreq(4096, 1 / config.SAMPLE_RATE)
+_OFF_VOICE = (_OFF_VOICE < 80) | (_OFF_VOICE > 4000)
+
+
+def pitch(frame) -> float:
+    """How regular a sound is at the pitch of a voice: 0 (a click, a hiss) to 1 (a pure tone). Takes 0.2 ms."""
+    sound = frame.astype(np.float32)
+    spectrum = np.abs(np.fft.rfft(sound - sound.mean(), 4096))
+    spectrum[_OFF_VOICE] = 0
+    same = np.fft.irfft(spectrum)              # how much the sound looks like itself, a little later
+    return float((same[_LAGS] / (1 - _LAGS / len(sound))).max() / same[0]) if same[0] > 0 else 0.0
 
 
 class WakeWordDetector:
@@ -36,15 +51,16 @@ class WakeWordDetector:
         )
         self.name = next(iter(self.model.models))  # "hey_turtle"
         self.hits = 0
-        self.loud = deque(maxlen=25)      # how strong the last 2 seconds were
+        self.loud = deque(maxlen=25)      # the last 2 seconds: (how strong, does it sound like a voice)
         self.around = deque(maxlen=50)    # the last 4 seconds, to notice a steady sound
 
     def process(self, frame) -> bool:
         """Feed one 80 ms frame. Returns True when "Hey Turtle" is heard."""
         score = self.model.predict(frame)[self.name]
         self.peak = max(getattr(self, "peak", 0.0), score)  # for the diagnostics in the log
-        self.loud.append(strength(frame))
-        self.around.append(self.loud[-1])
+        level = strength(frame)
+        self.loud.append((level, level >= QUIET and pitch(frame) >= VOICED))
+        self.around.append(level)
         # Require two frames in a row above the threshold: fewer accidental wake-ups.
         self.hits = self.hits + 1 if score >= self.threshold and self.someone_spoke() else 0
         if self.hits >= 2:
@@ -54,11 +70,13 @@ class WakeWordDetector:
 
     def someone_spoke(self) -> bool:
         """
-        The model can score silence, or the hum of a fan, as high as 1.0. So a score only counts if
-        something in the last 2 seconds stood out. Speech, music and an alarm have gaps; a fan doesn't.
+        The model can score silence, a fan or typing as high as 1.0. So a score only counts if something
+        in the last 2 seconds stood out (speech, music and an alarm have gaps; a fan doesn't) and had
+        the pitch of a voice (typing doesn't).
         """
-        steady = float(np.percentile(self.around, 20))
-        return max(self.loud) >= max(QUIET, STANDS_OUT * steady)
+        steady, middle = np.percentile(self.around, (20, 60))
+        hidden = steady > NOISY and middle < 1.5 * steady       # loud and even, unlike fast typing
+        return any(voice or hidden for level, voice in self.loud if level >= max(QUIET, STANDS_OUT * steady))
 
     def last_score(self) -> float:
         buffer = self.model.prediction_buffer[self.name]

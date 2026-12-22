@@ -201,9 +201,34 @@ detector = wake_word.WakeWordDetector.__new__(wake_word.WakeWordDetector)
 detector.threshold, detector.name, detector.hits = 0.9, "x", 0
 detector.loud, detector.around = collections.deque(maxlen=25), collections.deque(maxlen=50)
 detector.model = types.SimpleNamespace(predict=lambda sound: {"x": 1.0}, reset=lambda: None)     # sure of everything
+def voice_like(level):
+    """A sound with the pitch of a voice (125 Hz and its overtones)."""
+    t = np.arange(1280) / 16000
+    return (sum(np.sin(2 * np.pi * 125 * k * t) / k for k in range(1, 9)) * level).astype(np.int16)
+
+
 assert not any(detector.process(frame(5)) for _ in range(20))                                      # a quiet room
-assert [detector.process(frame(8000)) for _ in range(2)] == [False, True]                          # someone spoke
+assert not any(detector.process(np.random.default_rng(i).normal(0, 3000, 1280).astype(np.int16)) for i in range(5))       # a door slams
+assert not any(detector.process(frame(5)) for _ in range(50))
+assert [detector.process(voice_like(8000)) for _ in range(2)] == [False, True]                     # someone spoke
 assert not any(detector.process(frame(0)) for _ in range(30))                                      # now only silence
 assert not any([detector.process(frame(900)) for _ in range(150)][50:])                            # a fan that goes on and on
-assert any(detector.process(frame(2500)) for _ in range(3))                                        # someone speaks over the fan
+assert any(detector.process(voice_like(5000)) for _ in range(3))                                   # someone speaks over the fan
+
+
+def hiss(level, seed):
+    return np.random.default_rng(seed).normal(0, level, 1280).astype(np.int16)
+
+
+def shout_after(sounds) -> bool:
+    """After these sounds something loud without a clear pitch: is that taken for a call?"""
+    detector.reset(), detector.around.clear()
+    for sound in sounds:
+        detector.process(sound)
+    return any(detector.process(hiss(4000, i)) for i in range(3))
+
+
+assert shout_after([hiss(1500, i) for i in range(60)])                                 # over a vacuum cleaner a voice has no clear pitch
+assert not shout_after([hiss(200, i) for i in range(60)])                              # over a fan it does
+assert not shout_after([hiss(4000 if i % 2 else 700, i) for i in range(60)])           # loud fast typing isn't a vacuum cleaner
 print("one breath: ok")

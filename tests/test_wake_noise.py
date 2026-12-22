@@ -1,6 +1,6 @@
 """
-A steady sound (a fan, a hum, an open window) must not keep Turtle busy checking whether you called,
-and "Hey Turtle" must still be noticed over it. Uses the real wake model and computer voices.
+A fan, typing or mouse clicks must not keep Turtle busy checking whether you called, and "Hey Turtle"
+must still be noticed over them. Uses the real wake model and computer voices.
 """
 import isolate  # noqa: F401  (keeps your real data safe; must come first)
 
@@ -32,6 +32,17 @@ def steady(kind, seconds, wanted):
     return sound / np.sqrt(np.mean(sound ** 2)) * wanted
 
 
+def typing(seconds, every, loud):
+    """Two short clicks for each key, not quite regular. every: seconds between keys."""
+    sound, t = rng.normal(0, 6, int(SR * seconds)), 0.3
+    while t < seconds - 0.3:
+        for later, share in ((0, 1.0), (rng.uniform(0.05, 0.1), 0.6)):
+            n, start = int(SR * rng.uniform(0.01, 0.05)), int((t + later) * SR)
+            sound[start:start + n] += rng.standard_normal(n) * np.exp(-np.arange(n) / (n / 5)) * loud * share * rng.uniform(0.5, 1.2)
+        t += every * (0.4 + 0.6 * rng.exponential())
+    return sound
+
+
 def checks(sound) -> list:
     """The moments (in seconds) at which the detector thinks it heard its name."""
     sound = np.clip(sound, -32768, 32767).astype(np.int16)
@@ -48,13 +59,20 @@ for kind in ("white", "pink", "brown", "hum"):
         assert len(found) <= 8, (kind, wanted, found)
 print("a steady sound: checked at most when it begins")
 
+# ---- somebody types or clicks, or breathes close to the microphone
+for name, sound in (("mouse", typing(30, 2, 4000)), ("typing", typing(30, 0.14, 3000)), ("soft typing", typing(30, 0.14, 900)),
+                    ("breath", steady("pink", 30, 500) * np.clip(np.sin(np.arange(30 * SR) / SR * np.pi / 2), 0, 1) ** 2)):
+    assert len(checks(sound)) <= 2, (name, checks(sound))
+print("typing, clicks and breath: ignored")
+
 # ---- "Hey Turtle" over that sound, also in a very loud place where everybody shouts
 voices, heard, extra = tw.Voices(), {}, 0
 for speaker in range(870, 875):
     name = voices.say("Hey Turtle.", rng, speaker=speaker) * 32767
     name *= 1700 / np.percentile([strength(name[i:i + F]) for i in range(0, len(name) - F, F)], 90)
-    for kind, noise, voice in (("pink", 6, 1), ("brown", 200, 1), ("hum", 300, 1), ("pink", 400, 1), ("white", 1500, 4)):
-        sound = steady(kind, 8 + len(name) / SR + 1.5, noise)
+    for kind, noise, voice in (("pink", 6, 1), ("brown", 200, 1), ("hum", 300, 1), ("pink", 400, 1), ("white", 1500, 4), ("typing", 1200, 1)):
+        seconds = 8 + len(name) / SR + 1.5
+        sound = typing(seconds, 0.2, noise) if kind == "typing" else steady(kind, seconds, noise)
         sound[8 * SR:8 * SR + len(name)] += name * voice
         found = checks(sound)
         heard.setdefault((kind, noise), []).append(any(8 < t < 8 + len(name) / SR + 1.2 for t in found))
