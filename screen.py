@@ -129,7 +129,7 @@ def parse(t: str):
                     r"(?:explain|summari[sz]e|read) (?:my|the|this) (?:screen|window)|explain what(?:'s| is) on (?:my|the) screen", t):
         return {"type": "screen", "do": "explain"}
     if re.fullmatch(r"(?:explain|fix|read|look at|check|solve) (?:this|that|the|my) (?:error|problem|message|warning)(?: message)?|what does (?:this|that|the) (?:error|message|warning)(?: message)? (?:mean|say)|"
-                    r"(?:what(?:'s| is) (?:this|that|the) (?:error|message|warning)|help me with (?:this|that|the) (?:error|problem|message))|how do i fix (?:this|that)(?: error| problem)?", t):
+                    r"(?:what(?:'s| is) (?:this|that|the) (?:error|message|warning)|help me with (?:this|that|the) (?:error|problem|message))|how do i fix (?:this|that)(?: error| problem)?|what(?:'s| is) wrong (?:on|with) (?:my|the|this) (?:screen|window)|what(?:'s| is) wrong here", t):
         return {"type": "screen", "do": "error"}
     return None
 

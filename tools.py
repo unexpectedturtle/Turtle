@@ -436,7 +436,7 @@ def quick_reply(text: str, remote=False, _split=True):
         if all(found) and not any(len(f[1]) > 1 for f in found) and all(f[1] for f in found):
             actions = [a for f in found for a in f[1]]
             alone = {"webcheck", "pccheck", "dictate", "telegram", "lab", "routine_timer", "routine", "copied", "screen", "quiz", "translate",
-                     "file", "tutor", "news", "disk", "clear_reminders", "sleep"}      # these need your full attention, one at a time
+                     "file", "tutor", "news", "disk", "clear_reminders", "sleep", "click"}      # these need your full attention, one at a time
             if any(a["type"] in alone for a in actions):
                 return None                       # the brain decides: nothing is silently dropped
             # "Open the music. Play the music." is one wish said twice, and music takes seconds to start
@@ -451,9 +451,12 @@ def quick_reply(text: str, remote=False, _split=True):
     extra = parse_extras(text)
     if extra:
         return "", [extra]
+    import clicker
     import clip
     import files
+    import habits
     import missed
+    import proactive
     import pcsec
     import phone_files
     import screen
@@ -508,7 +511,7 @@ def quick_reply(text: str, remote=False, _split=True):
         return "", [job]
     # "explain this error", "quiz me on...", "read this", "find my CV"
     import tutor
-    job = missed.parse(t) or selfcheck.parse(t) or screen.parse(t) or study.parse(t) or clip.parse(t) or files.parse(t) or tutor.parse(t)
+    job = missed.parse(t) or selfcheck.parse(t) or habits.parse(t) or proactive.parse(t) or screen.parse(t) or study.parse(t) or clip.parse(t) or files.parse(t) or tutor.parse(t) or clicker.parse(t)
     if job:
         return "", [job]
     daily = parse_daily(t)
@@ -1243,6 +1246,16 @@ def run_actions(actions, reminders: Reminders):
                 import brain
                 hook = UI_HOOKS.get("selfcheck")
                 notes.append(selfcheck.report(hook() if hook else {"online": brain.internet_available()}))
+            elif kind == "click":
+                import clicker
+                notes.append(clicker.run(action))
+                replace = True
+            elif kind == "habits":
+                import habits
+                notes.append(habits.describe(str(action.get("part") or "")))
+            elif kind == "nudges":
+                import proactive
+                notes.append(proactive.switch(action.get("on") is True))
             elif kind == "missed":
                 import missed
                 notes.append(missed.describe())

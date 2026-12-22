@@ -116,7 +116,7 @@ PHONE_LAPTOP = ("battery", "volume", "mute", "brightness", "brightness_change", 
 def from_phone(action) -> bool:
     """The only jobs a message from your phone may do. Everything not listed here is refused."""
     kind, do = action.get("type"), action.get("do")
-    return (kind in ("answer", "set_reminder", "briefing", "weather", "web_search", "fun", "repeat", "sleep", "focus_week", "disk", "news", "tutor", "missed", "selfcheck")
+    return (kind in ("answer", "set_reminder", "briefing", "weather", "web_search", "fun", "repeat", "sleep", "focus_week", "disk", "news", "tutor", "missed", "selfcheck", "habits")
             and not action.get("routine")
             and not (kind == "tutor" and action.get("topic") == "report")        # your reports stay on the laptop
             or kind == "reminders" and do in ("list", "left")
@@ -134,7 +134,7 @@ def laptop_status() -> str:
 def allowed(action) -> bool:
     """Typing, clearing lists, security checks and timing routines only happen when you said so yourself, never on the AI's own idea."""
     kind, do = action.get("type"), action.get("do")
-    return kind not in ("dictate", "routine_timer", "webcheck", "pccheck", "telegram", "lab") and not (
+    return kind not in ("click", "nudges", "dictate", "routine_timer", "webcheck", "pccheck", "telegram", "lab") and not (
         kind == "note" and do not in ("add", "read")
         or kind == "todo" and do not in ("add", "read", "done")
         or kind == "calendar" and do not in ("add", "read")
@@ -249,6 +249,9 @@ class Brain:
                            for a in actions):
             say_now("Okay, one second.")
         notes, sleep, replace = tools.run_actions(actions, self.reminders)
+        if not self.remote:
+            import habits
+            habits.note(actions)
         final = " ".join(part for part in ([] if replace else [say]) + notes if part).strip()
         if self.quiz_on and not sleep:           # you asked for something else in the middle of the quiz
             final = f"{final} Back to the quiz. {self.quiz.ask()}".strip()

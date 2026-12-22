@@ -8,6 +8,7 @@ two different threads, so every change happens under a lock.
 import difflib
 import re
 import threading
+import time
 
 import config
 import store
@@ -23,7 +24,8 @@ def _file():
 def tasks() -> list:
     """Every task as {"text": ..., "done": True or False}, oldest first."""
     with _lock:
-        return [{"text": t["text"], "done": t.get("done") is True} for t in store.read_json(_file(), list)
+        return [{"text": t["text"], "done": t.get("done") is True,
+                 **({"added": t["added"]} if isinstance(t.get("added"), (int, float)) else {})} for t in store.read_json(_file(), list)
                 if isinstance(t, dict) and isinstance(t.get("text"), str) and t["text"].strip()]
 
 
@@ -48,7 +50,7 @@ def add(text) -> str:
             saved = [t for t in saved if not t["done"]]
         if len(saved) >= MAX_TASKS:
             return "Your list is full. Finish something first."
-        store.write_json(_file(), saved + [{"text": text, "done": False}])
+        store.write_json(_file(), saved + [{"text": text, "done": False, "added": time.time()}])
     return f"Added to your list: {text}."
 
 

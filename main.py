@@ -200,7 +200,17 @@ class Assistant(threading.Thread):
                 if time.time() >= next_look:
                     next_look = time.time() + 10
                     for starting in agenda.pop_soon():
+                        import tools
+                        if "phone" in tools.UI_HOOKS:
+                            tools.UI_HOOKS["phone"](starting, True)
                         self.announce_reminder(starting)
+                    import proactive
+                    waiting = proactive.nudge()
+                    if waiting and not self.paused:
+                        self.bridge.notify.emit("Turtle", waiting)
+                        import tools
+                        if "phone" in tools.UI_HOOKS:
+                            tools.UI_HOOKS["phone"](waiting, True)
                 warning = battery.check()
                 if warning and not self.paused:
                     log.info("Battery warning: %s", warning)

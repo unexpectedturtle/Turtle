@@ -13,6 +13,10 @@ next number and the date.
 - "What did I miss?": the alarms and reminders that went off in the last day
 - Screenshots and files to your phone: "send me a screenshot", "send my CV to my phone", `/screenshot`, `/file my CV`. Asking from the phone works only after "let my phone get my files" is said at the laptop. Programs, anything named like a password or key, and files over 49 MB are never sent
 - Voice messages to the bot: speak instead of typing (up to a minute; turned into words on the laptop)
+- "Click Play", "like this song": presses a button by name in the window you are using (only at the laptop; delete, send, buy and similar buttons are refused)
+- "What's wrong on my screen?" now works
+- A silent pop-up, at most once a day, about a task that has been on your list for 3 days ("stop nudging me" switches it off); calendar warnings can reach your phone too
+- "What do I usually do in the morning?": counts which apps and modes you ask for, never your words
 - "Check yourself" (`/check`): microphone, Telegram, internet, disk space and recent errors
 - Telegram: /louder, /quieter and /previous; more ways of asking for a voice message ("send me a voice on telegram")
 - Telegram contacts: say "add a Telegram contact called Anna"; Turtle gives a code, she sends it to the bot, and you can then say "send Anna a message saying I'm late" (or "a voice message"). She can only receive: nothing she writes is ever carried out, and /stop ends it. Up to 5 contacts, 20 messages an hour.

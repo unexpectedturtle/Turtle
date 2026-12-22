@@ -16,6 +16,7 @@ import time
 
 import config
 import diary
+import habits
 import missed
 import store
 
@@ -85,6 +86,7 @@ def forget_all() -> bool:
         FILE.with_suffix(".bad").unlink(missing_ok=True)
         wiped += 1
     missed.clear()
+    habits.clear()
     return diary.forget_all()
 
 

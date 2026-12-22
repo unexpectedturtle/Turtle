@@ -1,0 +1,97 @@
+"""
+clicker.py - "click Play", "like this song": press a button in the window you are using.
+
+Windows itself says which buttons the window has (UI Automation), so Turtle presses the button with that
+name and never clicks blindly. Only your own words at the laptop can do this: never the AI on its own,
+never your phone. Buttons that delete, send, buy or switch things off are refused.
+"""
+
+import os
+import re
+import subprocess
+
+RISKY = re.compile(r"delete|remove|erase|format|uninstall|reset|send|submit|post|publish|buy|purchase|pay|order|checkout|transfer|"
+                   r"confirm|accept|agree|allow|authori[sz]e|yes|ok|shut ?down|restart|sign ?out|log ?out|discard|empty|don't save|install|run", re.I)
+LIKE_NAMES = ("Add to Liked Songs", "Save to Your Library")
+# The name comes in through environment variables, so nothing you say ever becomes part of the command.
+SCRIPT = r"""
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$root = [Windows.Automation.AutomationElement]::FromHandle([IntPtr][long]$env:TURTLE_WINDOW)
+$wanted = $env:TURTLE_TARGET
+$kinds = 'Button', 'Hyperlink', 'MenuItem', 'TabItem', 'CheckBox', 'ListItem', 'RadioButton', 'SplitButton'
+$all = $root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
+$usable = @($all | Where-Object { $kinds -contains ($_.Current.ControlType.ProgrammaticName -replace 'ControlType.', '') -and $_.Current.IsEnabled })
+$found = @($usable | Where-Object { $_.Current.Name.Trim() -eq $wanted })
+if (-not $found) { $found = @($usable | Where-Object { $_.Current.Name.Trim().StartsWith($wanted, 'OrdinalIgnoreCase') }) }
+if (-not $found) { 'none'; exit }
+$element = $found[0]
+$name = $element.Current.Name.Trim()
+if ($name -match $env:TURTLE_RISKY) { 'risky'; exit }
+$pattern = $null
+if ($element.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) { $pattern.Invoke() }
+elseif ($element.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$pattern)) { $pattern.Toggle() }
+elseif ($element.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) { $pattern.Select() }
+else { 'none'; exit }
+"ok $name"
+"""
+
+
+def risky(words: str) -> bool:
+    return bool(re.search(rf"\b(?:{RISKY.pattern})\b", words, re.I))
+
+
+def press(handle, name: str) -> str:
+    """"ok <name>", "none" or "risky"."""
+    done = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", SCRIPT], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=30, creationflags=subprocess.CREATE_NO_WINDOW,
+                          env={**os.environ, "TURTLE_WINDOW": str(int(handle)), "TURTLE_TARGET": name,
+                               "TURTLE_RISKY": rf"\b(?:{RISKY.pattern})\b"})
+    lines = done.stdout.strip().splitlines()
+    return lines[-1] if lines else "none"
+
+
+def run(action) -> str:
+    import screen
+    target = " ".join(str(action.get("target") or "").split())[:60]
+    like = action.get("do") == "like"
+    if not like and (not target or risky(target)):
+        return "I won't press that by voice. Please click it yourself."
+    handle, title = screen.window_in_front()
+    if like and "spotify" not in title.lower():
+        handle = spotify_window() or handle
+    if not handle:
+        return "I don't see an open window."
+    try:
+        for name in LIKE_NAMES if like else (target,):
+            said = press(handle, name)
+            if said.startswith("ok"):
+                return "Liked it." if like else f"I pressed {said[3:][:60]}."
+            if said == "risky":
+                return "I won't press that by voice. Please click it yourself."
+    except (OSError, subprocess.SubprocessError):
+        return "Sorry, I couldn't reach that window."
+    if like:
+        return "I couldn't find the like button. Open Spotify with the song showing, and check it isn't already liked."
+    return f"I can't find a button called {target} in this window."
+
+
+def spotify_window():
+    """The handle of Spotify's window, or None."""
+    import pc
+    try:
+        return next((handle for handle, program, _title in pc.windows() if program == "spotify"), None)
+    except OSError:
+        return None
+
+
+def parse(t: str):
+    t = re.sub(r"^(?:please |(?:can|could) you )+", "", t.strip(" .!?"))
+    t = re.sub(r" (?:please|for me)$", "", t)
+    if re.fullmatch(r"(?:open spotify and )?(?:like|save) (?:this|the|that) (?:song|track)(?: (?:on|in) spotify)?", t):
+        return {"type": "click", "do": "like", "target": ""}
+    m = re.fullmatch(r"(?:click|press|tap)(?: on)? (?:the )?(.{1,40}?)(?: button| link| tab)?", t)
+    if m and m.group(1) not in ("it", "that", "this", "here", "there", "enter", "escape", "space") and len(m.group(1).split()) <= 5:
+        return {"type": "click", "do": "press", "target": m.group(1)}
+    return None
