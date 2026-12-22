@@ -6,6 +6,8 @@ correctly and Whisper transcribes it.
 Run:  python tests/test_listener.py
 """
 
+import isolate  # noqa: F401  (keeps your real data safe; must come first)
+
 import queue
 import sys
 import time

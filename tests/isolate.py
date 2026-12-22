@@ -8,12 +8,19 @@ import sys
 import tempfile
 from pathlib import Path
 
+if "config" in sys.modules:            # config.py decides where your data is the moment it is loaded
+    raise SystemExit("import isolate BEFORE any Turtle module, or this test would use your real data")
+
 FOLDER = tempfile.mkdtemp(prefix="turtle-test-")
 os.environ["TURTLE_DATA_DIR"] = FOLDER
 atexit.register(shutil.rmtree, FOLDER, ignore_errors=True)
 
 # No test may ever press keys on the real computer.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import config  # noqa: E402
+
+if Path(config.DATA_DIR).resolve() != Path(FOLDER).resolve():
+    raise SystemExit(f"tests would use {config.DATA_DIR}")
 import pc  # noqa: E402
 
 pc.send_text = lambda text: True
@@ -41,6 +48,7 @@ def _no_ai(*args, **kwargs):
     raise RuntimeError("tests never ask the real AI")
 
 
+real_ask_claude, real_ask_ollama = brain.ask_claude, brain.ask_ollama     # test_brains.py tests these, with a pretend wire
 brain.ask_claude = brain.ask_ollama = _no_ai
 
 # ... or press keys, change the volume or brightness, lock the screen, or open a program or a website.

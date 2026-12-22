@@ -1,27 +1,23 @@
 """How Turtle talks to Claude and to the offline AI: what is sent, broken answers, and who takes over when one fails."""
+import isolate  # noqa: F401  (keeps your real data safe; must come first)
+
 import datetime as dt
 import json
 import subprocess
-import sys
 import time
 import types
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import brain  # noqa: E402
+import requests
 
-real_claude, real_ollama = brain.ask_claude, brain.ask_ollama       # isolate switches them off; here only the wire is pretend
-import isolate  # noqa: F401,E402  (keeps your real data safe)
+import brain
+import briefing
+import clip
+import config
+import screen
+import tools
+import webcheck
 
-import briefing  # noqa: E402
-import clip  # noqa: E402
-import config  # noqa: E402
-import requests  # noqa: E402
-import screen  # noqa: E402
-import tools  # noqa: E402
-import webcheck  # noqa: E402
-
-brain.ask_claude, brain.ask_ollama = real_claude, real_ollama
+brain.ask_claude, brain.ask_ollama = isolate.real_ask_claude, isolate.real_ask_ollama       # only the wire is pretend here
 sent = []
 
 

@@ -52,6 +52,11 @@ class Replay:
     def read(self, timeout=1.0):
         return self.frames.popleft() if self.frames else self.mic.read(timeout=timeout)
 
+    def more_to_come(self) -> bool:
+        """Is there talking in the sound that hasn't been given back yet?"""
+        vad = webrtcvad.Vad(config.VAD_AGGRESSIVENESS)
+        return sum(is_talking(frame, vad) for frame in self.frames) >= KEPT_TALKING
+
 
 def one_breath(mic, before):
     """
@@ -65,12 +70,32 @@ def one_breath(mic, before):
         if frame is None:
             break
         after.append(frame)
+    for _ in range(6):                        # a word has only just begun: listen half a second longer
+        if sum(is_talking(frame, vad) for frame in after) >= KEPT_TALKING or not any(is_talking(f, vad) for f in after[-3:]):
+            break
+        frame = mic.read(timeout=0.2)
+        if frame is None:
+            break
+        after.append(frame)
     before = list(before)[-20:]               # 1.6 s: enough for the name
     voice = float(np.percentile([strength(frame) for frame in before], 90)) if before else 0.0
     # Much quieter than your "Hey Turtle" is music or a TV, not you.
     if sum(is_talking(frame, vad) and strength(frame) >= ONLY_MUSIC * voice for frame in after) < KEPT_TALKING:
         return None
-    return before + after
+    return just_the_name(before, vad) + after
+
+
+def just_the_name(before, vad) -> list:
+    """Leaves out what you said before "Hey Turtle" to someone else, if there was a pause (0.4 s) in between."""
+    quiet, spoke = 0, False
+    for index in range(len(before) - 1, -1, -1):
+        if is_talking(before[index], vad):
+            quiet, spoke = 0, True
+        elif spoke:
+            quiet += 1
+            if quiet >= 5:
+                return before[index + 2:]
+    return before
 
 
 def record_utterance(mic, timeout=config.NO_SPEECH_TIMEOUT, on_level=None, should_stop=None):

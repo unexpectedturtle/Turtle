@@ -92,6 +92,7 @@ class Assistant(threading.Thread):
         self.teach_event = threading.Event()  # set by "Teach Turtle my voice" in the tray
         self.commands = queue.Queue()         # sentences picked from the mascot's menu
         self.paused = False
+        self.wake_sound = ()                  # the "Hey Turtle" that stopped an alarm: "Hey Turtle, snooze" goes on after it
         self.claude_ready = False             # is Claude Code logged in?
         self.running = True
         self.voice = self.mic = self.detector = self.transcriber = self.brain = self.reminders = None
@@ -226,7 +227,8 @@ class Assistant(threading.Thread):
                     self.run_command(self.commands.get_nowait())
                 elif self.wake_event.is_set():
                     self.wake_event.clear()
-                    self.conversation()
+                    before, self.wake_sound = self.wake_sound, ()
+                    self.conversation(before)
                 elif frame is not None and not self.paused and self.detector and self.detector.process(frame):
                     if self.really_said_hey_turtle(list(recent)):
                         log.info("Wake word heard")
@@ -379,17 +381,25 @@ class Assistant(threading.Thread):
         follow_ups = 0
         ignored = 0
         cut_in = False          # you just stopped Turtle with a checked "Hey Turtle"
+        ears = Replay(self.mic, begun or ())
         while self.running:
             # A timer or alarm that comes due mid-conversation is announced right away.
             due = self.reminders.pop_due()
+            if due:
+                begun = None                 # half a sentence from before the alarm is no command
+                ears.frames.clear()
             self.ring_all(due)
             if self.wake_event.is_set():     # you answered an alarm or pressed the hotkey: what you say next is for Turtle
                 follow_ups, timeout = 0, config.NO_SPEECH_TIMEOUT
                 self.wake_event.clear()      # already listening: don't start a second conversation afterwards
+                before, self.wake_sound = self.wake_sound, ()
+                if before and (begun := one_breath(self.mic, before)):          # "Hey Turtle, snooze"
+                    ears = Replay(self.mic, begun)
             if due:
                 self.bridge.state.emit("listening")
-                self.mic.clear()
-            audio = record_utterance(Replay(self.mic, begun) if begun else self.mic, timeout=timeout,
+                if not begun:
+                    self.mic.clear()
+            audio = record_utterance(ears, timeout=timeout,
                                      on_level=self.bridge.level.emit,
                                      should_stop=lambda: not self.running or self.reminders.any_due())
             if audio is None:
@@ -403,9 +413,12 @@ class Assistant(threading.Thread):
             # No "Hey Turtle." hint for follow-ups: the hint must not make Whisper "hear" the name.
             raw = self.transcriber.transcribe(audio, prompt=None if follow_ups else f"Hey {config.NAME}.")
             text = after_the_name(raw) if begun else strip_wake_words(raw)
-            if begun and not text:
+            if begun and not text and not ears.more_to_come():
+                ears.frames.clear()
                 play_chime("wake")               # only the name after all: the beep says "go on"
             begun = None
+            if text:
+                ears.frames.clear()              # (a pause after the name: the rest is still to come)
             log.info("Heard (%.1fs): %r", time.time() - started, raw)
             if (not raw.strip() or FILLERS.fullmatch(raw)) and ignored < 2:      # only a noise: keep listening
                 ignored += 1
@@ -478,7 +491,7 @@ class Assistant(threading.Thread):
             return False
         self.bridge.caption.emit(None, text)
         self.bridge.state.emit("speaking")
-        self.interrupted = False
+        self.interrupted, self.wake_sound = False, ()
         heard = []                     # the sound while speaking, to double-check a "Hey Turtle"
         # Not while the sentence itself says "Turtle", or it would stop itself.
         listen = bool(config.INTERRUPT_BY_VOICE and config.VERIFY_WAKE_WORD and self.detector and self.mic
@@ -496,6 +509,8 @@ class Assistant(threading.Thread):
             if self.really_said_hey_turtle(sound, hint=False):          # strict: an alarm may be ringing
                 log.info("Interrupted by 'Hey Turtle'")
                 self.interrupted = True
+                if ringing:
+                    self.wake_sound = sound
                 self.voice.stop()
             else:
                 self.waker_voice = waker

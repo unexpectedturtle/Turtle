@@ -6,6 +6,8 @@ the detector 80 ms at a time, and counts hits and false alarms.
 Run:  python tests/test_wake_stream.py
 """
 
+import isolate  # noqa: F401  (keeps your real data safe; must come first)
+
 import sys
 from pathlib import Path
 

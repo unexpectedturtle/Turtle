@@ -15,7 +15,7 @@ next number and the date.
 - "Stop the alarm" right after it rang only quiets it; tomorrow's daily alarm stays
 - After answering an alarm in the middle of a conversation, you can say "snooze" without saying "Turtle" again
 - Notes, alarm history and habits saved by the laptop and the phone at once are no longer lost
-- "Hey Turtle, what time is it?" said in one breath works: the words after the name are no longer lost, and Turtle skips the greeting
+- "Hey Turtle, what time is it?" said in one breath works: the words after the name are no longer lost, and Turtle skips the greeting. "Hey Turtle, snooze" to a ringing alarm too
 - Silence right after talking no longer sets off false wake-up checks, during which a real "Hey Turtle" could be missed
 - Two reminders due together: if one fails, the other is still announced
 - Without speakers (headphones just disconnected) Turtle keeps going and shows its answer in the window
