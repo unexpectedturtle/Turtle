@@ -47,7 +47,7 @@ Actions you can use:
 - {"type": "open_website", "url": "<full https URL>"}   Opens in Chrome.
 - {"type": "play_music", "query": "<song, artist, playlist or genre; empty = carry on with their music>", "app": "spotify" or "youtube"}   Really plays it. Use spotify unless they ask for YouTube or a video.
 - {"type": "media", "key": "play_pause_off" | "next" | "previous" | "volume_up" | "volume_down" | "mute"}   Pause, skip, volume.
-- {"type": "laptop", "do": "volume" | "brightness" | "brightness_change" | "mode" | "keyboard" | "mute", "value": <number, or "silent"/"performance"/"turbo" for mode, 0-3 for keyboard light>}   Controls the laptop. Volume and brightness are percentages from 0 to 100. If they only say too bright, too dark, brighter or dimmer, use "brightness_change" with -20 or 20.
+- {"type": "laptop", "do": "volume" | "brightness" | "brightness_change" | "mode" | "keyboard" | "mute" | "unmute", "value": <number, or "silent"/"performance"/"turbo" for mode, 0-3 for keyboard light>}   Controls the laptop. Volume and brightness are percentages from 0 to 100. If they only say too bright, too dark, brighter or dimmer, use "brightness_change" with -20 or 20.
 - {"type": "dashboard", "show": true or false}   Shows (or closes) the big screen with the laptop's CPU, graphics card, memory, disk, battery and network usage.
 - {"type": "widget", "kind": "claude" | "notion" | "clock" | "system" | "music" | "todo" | "all", "show": true or false}   Creates (or closes) a desktop widget.
 - {"type": "google_search", "query": "<terms>"}   Opens a Google search in Chrome (when they want to SEE results).
@@ -122,7 +122,7 @@ def tidy(reply) -> dict:
 
 
 # Laptop settings you may change from your phone: sound, screen, keyboard light, mode, lock. Never typing, opening apps or files.
-PHONE_LAPTOP = ("battery", "volume", "mute", "unmute", "brightness", "brightness_change", "mode", "keyboard", "keyboard_effect",
+PHONE_LAPTOP = ("battery", "volume", "volume_change", "mute", "unmute", "brightness", "brightness_change", "mode", "keyboard", "keyboard_effect",
                 "keyboard_colour", "lock", "screenshot")
 
 

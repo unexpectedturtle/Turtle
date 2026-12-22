@@ -116,3 +116,16 @@ for words, do in (("Mute", "mute"), ("Mute my laptop", "mute"), ("Turn the sound
 for words, key in (("Turn the volume down a bit", "volume_down"), ("Turn it up a little", "volume_up"), ("A bit louder", "volume_up"), ("A little quieter please", "volume_down")):
     assert does(words) == [{"type": "media", "key": key}], (words, does(words))
 print("more hearing: ok")
+
+# ------------------------------------------------------------------ louder by so much, and numbers as words
+for words, wanted in (("Turn up the volume by 20", ("volume_change", 20)), ("Volume up 10", ("volume_change", 10)), ("Lower the volume by ten percent", ("volume_change", -10)), ("Turn the volume down by 15", ("volume_change", -15)),
+                      ("Turn the volume up to 80", ("volume", 80)), ("Lower the volume to 20", ("volume", 20)), ("Volume five", ("volume", 5)), ("Volume twenty five", ("volume", 25)), ("Volume one hundred", ("volume", 100)),
+                      ("Set the volume to seventy-five percent", ("volume", 75)), ("Volume 40", ("volume", 40)), ("Brightness twenty five", ("brightness", 25)), ("Brightness forty", ("brightness", 40))):
+    got = does(words)
+    assert got and (got[0]["do"], got[0]["value"]) == wanted and brain.from_phone(got[0]), (words, got)
+for words in ("Text mom", "Message Bob", "Text Anna"):
+    assert not does(words), (words, does(words))
+assert does("Text Anna I'm late")[0]["name"] == "anna" and does("Text Anna I'm late")[0]["say"] == "I'm late"
+for words in ("Remove everything from my list", "Delete everything on my to-do list", "Remove all tasks from my to-do list"):
+    assert does(words) == [{"type": "todo", "do": "clear"}], (words, does(words))
+print("numbers and lists: ok")

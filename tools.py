@@ -911,7 +911,7 @@ def quick_reply(text: str, remote=False, _split=True):
     sep = r"(?:(?:saying|that says|and say|to say|that|:)\s*)"
     send = (re.fullmatch(rf"(?:please )?send {name} an? (?P<voice>voice )?(?:message|note),? ?{sep}(?P<say>.{{1,500}})", own, re.I | re.S)
             or re.fullmatch(rf"(?:please )?send an? (?P<voice>voice )?(?:message|note) to {name},? ?{sep}(?P<say>.{{1,500}})", own, re.I | re.S)
-            or re.fullmatch(rf"(?:please )?(?:text|message) {name},? ?{sep}?(?P<voice>)(?P<say>.{{1,500}})", own, re.I | re.S))
+            or re.fullmatch(rf"(?:please )?(?:text|message) {name}(?:, ?| )(?P<voice>){sep}?(?P<say>.{{1,500}})", own, re.I | re.S))
     if send:
         return "", [{"type": "telegram", "do": "contact_send", "name": send["name"].lower(), "say": send["say"].strip(),
                      "voice": bool(send["voice"])}]
@@ -1017,6 +1017,17 @@ WORD_NUMBERS = {"zero": 0, "ten": 10, "twenty": 20, "thirty": 30, "forty": 40, "
                 "maximum": 100, "full": 100, "half": 50, "minimum": 5}
 
 
+_ONES = {name: n for n, name in enumerate("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(), 1)}
+_TENS = {name: n * 10 for n, name in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+
+
+def _level_in_digits(t: str) -> str:
+    """"volume twenty five" -> "volume 25"."""
+    t = re.sub(r"\b(?:a|one) hundred\b", "100", t)
+    t = re.sub(rf"\b({'|'.join(_TENS)})(?:[ -]({'|'.join(list(_ONES)[:9])}))?\b", lambda m: str(_TENS[m[1]] + _ONES.get(m[2], 0)), t)
+    return re.sub(rf"\b({'|'.join(_ONES)})\b", lambda m: str(_ONES[m[1]]), t)
+
+
 def parse_laptop(t: str):
     """
     Laptop controls, understood exactly:
@@ -1025,6 +1036,8 @@ def parse_laptop(t: str):
     """
     t = re.sub(r"\b(please|for me|on my laptop|of my laptop|my laptop's|the laptop's)\b", "", t)
     t = re.sub(r"\s+", " ", t).strip()
+    if re.search(r"\b(?:volume|sound|brightness)\b", t):
+        t = _level_in_digits(t)
     number = re.search(r"\b(\d{1,3})\s*(?:%|percent)?|\b(a hundred|zero|ten|twenty|thirty|forty|fifty|sixty|"
                        r"seventy|eighty|ninety|hundred|max(?:imum)?|full|half|minimum)\b", t)
     value = None
@@ -1109,6 +1122,10 @@ def parse_laptop(t: str):
         if re.search(r"\b(down|dimmer|dim|darker|less|decrease|lower)\b", t):
             return {"type": "laptop", "do": "brightness_change", "value": -20}
     # --- volume (sound)
+    step = re.fullmatch(r"(?:(?:can|could) you )?(?:(?P<verb>turn|raise|increase|lower|decrease|reduce) )?(?:(?P<way>up|down) )?(?:the |my |laptop )*(?:volume|sound)(?: (?P<way2>up|down))?(?P<by> by)? (?P<n>\d{1,3}) ?(?:%|percent)?", t)
+    if step and (step["by"] or not step["verb"]) and (step["way"] or step["way2"] or step["verb"] not in (None, "turn")):      # "up by 20", not "up to 20"
+        less = "down" in (step["way"], step["way2"]) or step["verb"] in ("lower", "decrease", "reduce")
+        return {"type": "laptop", "do": "volume_change", "value": -int(step["n"]) if less else int(step["n"])}
     if value is not None and re.fullmatch(
             r"(?:(?:can|could) you |i want |now |and |okay |ok )?"
             r"(?:(?:set|put|turn|change|make|raise|lower|increase|decrease|reduce) )?(?:up |down )?"
@@ -2117,6 +2134,8 @@ def run_actions(actions, reminders: Reminders):
                     notes.append(laptop.change_brightness(int(value)))
                 elif do == "volume":
                     notes.append(laptop.set_volume(int(value)))
+                elif do == "volume_change":
+                    notes.append(laptop.change_volume(max(-100, min(100, int(value)))))
                 elif do in ("mute", "unmute"):
                     notes.append(laptop.mute(do == "mute"))
                 else:                                    # the AI made something up, like "turn off"

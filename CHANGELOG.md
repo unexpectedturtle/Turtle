@@ -22,6 +22,8 @@ next number and the date.
 - "Turn off the screen", "turn off the light" and "turn off turbo mode" no longer send Turtle to sleep. The last one switches to balanced mode
 - "Mute" never turns the sound on, and "unmute" never turns it off: Turtle looks first. "Turn the sound off" and "turn the volume down
   a bit" work too
+- "Turn up the volume by 20" makes it 20 louder (it set the volume to 20), and "volume twenty five" works
+- "Text mom" without a message no longer becomes the message "m" to "mo", and "remove everything from my list" clears the list
 - Short commands in noise are understood more often: "triple mode", "rightness maximum", "it was me on biology" (quiz me on biology)
 - In Telegram, a button that waits for your words ("Add a task") stops waiting after ten minutes, so a later message is not added to
   the list by mistake. Long answers with many emojis arrive, and long answers are no longer cut in the middle of a word

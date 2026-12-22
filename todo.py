@@ -163,7 +163,7 @@ def parse(raw: str):
         return {"type": "todo", "do": "read"}
     if re.fullmatch(rf"(?:show|open)(?: me)? {LIST}", low):
         return {"type": "todo", "do": "show"}
-    if re.fullmatch(rf"(?:clear|delete|empty|remove)(?: all)?(?: of)? {LIST}", low):
+    if re.fullmatch(rf"(?:clear|delete|empty|remove)(?: all)?(?: of)? {LIST}|(?:clear|delete|remove|take) (?:everything|all(?: (?:the |my )?(?:tasks|things|items))?) (?:from|on|off|in) {LIST}", low):
         return {"type": "todo", "do": "clear"}
     if re.fullmatch(rf"(?:clear|delete|remove)(?: all)?(?: the| my)? (?:finished|done|completed) (?:tasks|things|ones|to[- ]?dos)(?: from {LIST})?", low):
         return {"type": "todo", "do": "clear_finished"}
