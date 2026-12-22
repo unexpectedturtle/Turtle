@@ -47,8 +47,15 @@ same words as your question, the best few are sent along too (see *Long-term mem
 2. **Ollama** (a small AI that lives on your laptop) if there's no internet or Claude
    doesn't answer.
 
-**What leaves your laptop?** Never the sound of your voice, and never a picture of your
-screen. But these do, as text:
+**What leaves your laptop?** Never the sound of your voice. A picture of your screen leaves it
+only when you ask for something that needs one:
+
+- **To Claude**: *"what is this?"* and *"what's on my screen?"* send a picture of one window
+  (for *"what is this?"* the one under your mouse), and its title. The picture is not saved. It is not taken when the title
+  says that it is a password manager. *"Read my screen"* and *"explain this error"* send only the words.
+- **To your own phone**: a screenshot, when you ask for it.
+
+These leave it as text:
 
 - **To Claude**, when you're logged in and a question needs the AI: your question, the
   recent conversation (with Turtle's answers, so also a to-do list or calendar it just read

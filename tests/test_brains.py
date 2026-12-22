@@ -167,7 +167,7 @@ brain.warm_up_ollama()                                              # must not r
 trap = '{"say": "Summary.", "actions": [{"type": "open_app", "name": "notion"}]}'
 claude_says(wrapped(trap)), isolate.opened.clear()
 clip.copied_text = lambda: ("A long page about owls.", "")
-screen.read_front = lambda: ("Notes", "Some words", "")
+screen.read_front = lambda point=False: ("Notes", "Some words", "")
 for words, action in (("summarise this", {"type": "copied", "do": "summarise"}), ("translate this", {"type": "copied", "do": "translate", "to": "Spanish"}),
                       ("what's on my screen", {"type": "screen", "do": "explain"})):
     one, said = turtle(), []

@@ -28,7 +28,7 @@ something, and we'll agree on a private way to share it.
 ## The rules of the project
 
 - **Free:** no paid services and no API keys.
-- **Private:** sound and screen pictures never leave the laptop.
+- **Private:** sound never leaves the laptop, and a picture of the screen only when the user asks for it ("what is this?", "send me a screenshot").
 - **Safe:** the AI can only do jobs from the fixed list in `tools.py`. It never gets a command line.
 - **Simple:** plain Python with short explanations. A beginner should be able to read it.
 - Never commit `data/`, `models/`, passwords or keys.

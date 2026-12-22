@@ -810,6 +810,11 @@ def quick_reply(text: str, remote=False, _split=True):
     Returns (spoken_reply, actions) or None if the brain should handle it.
     """
     text = text.replace("\u2019", "'")                    # phones write don\u2019t with a curly apostrophe
+    if not remote:                                        # "What is this? Tell me about it." is one question
+        import screen
+        look = screen.parse_look(re.sub(rf"^\W*(?:hey )?{CALLED}\b", "", text, flags=re.I))
+        if look:
+            return "", [look]
     several = _several(text, remote) if _split else False
     if several is not False:
         return several

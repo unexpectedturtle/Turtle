@@ -52,7 +52,7 @@ After answering, Turtle listens for 5 more seconds so you can ask a follow-up.
 - **Tool calling via JSON** works the same for both brains, so switching between them is seamless.
 - **Memory**: the last 12 exchanges of the current chat (a new one starts after 20 quiet minutes), plus every older talk in SQLite (`diary.py`), found by words or by day.
 - **Wake word**: no pre-made "Hey Turtle" exists, so we train one from synthetic Piper speech (the same approach openWakeWord's own training uses), and add the user's recordings for accuracy.
-- **Privacy**: audio never leaves the laptop. Only the text of your question goes to Claude.
+- **Privacy**: audio never leaves the laptop. Only the text of your question goes to Claude, and a picture of one window when you ask what is on it.
 - **Background**: `pythonw.exe` with logs in `data/turtle.log`; a lock file allows only one Turtle at a time.
 
 ## Stages

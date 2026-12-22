@@ -8,6 +8,11 @@ next number and the date.
 ## Unreleased (will be 0.5.0)
 
 **Added**
+- "What is this?" names what your mouse points at in any picture or window, such as the wheel of a car or a gadget, and tells you
+  about it. "What's on my screen?" now describes the pictures too, not only the words. For this, a picture of that one window goes to
+  Claude, only when you ask. "Read my screen" still sends only the words
+- In Telegram, a button that waits for your words ("Add a task") stops waiting after ten minutes, so a later message is not added to
+  the list by mistake. Long answers with many emojis arrive, and long answers are no longer cut in the middle of a word
 - Real alarms: an alarm rings like a clock until you say "Hey Turtle" or press the hotkey (up to 10 minutes), then "snooze" or "snooze 5 minutes" sets it again
 - An alarm nobody answers is also sent to your phone
 - Forwarded Telegram messages are not carried out (they are someone else's words)

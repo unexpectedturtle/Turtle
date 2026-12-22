@@ -17,6 +17,7 @@ the results, so it can answer questions about today's news, weather, and so on.
 Test it on its own (type instead of talk):   python brain.py
 """
 
+import base64
 import json
 import logging
 import os
@@ -58,7 +59,7 @@ Actions you can use:
 - {"type": "calendar", "do": "add" | "read", "text": "<event>", "date": "<YYYY-MM-DD>", "at": "<HH:MM>"}   The user's calendar, for meetings, exams and plans on a date.
 - {"type": "file", "do": "find" | "open", "query": "<words from the file's name>"}   Finds or opens one of the user's own files (documents, pictures...).
 - {"type": "copied", "do": "read" | "summarise" | "explain"}   Reads aloud, summarises or explains the text the user copied.
-- {"type": "screen", "do": "explain" | "error"}   Looks at the window on the user's screen and explains it (or the error in it).
+- {"type": "screen", "do": "describe" | "point" | "explain" | "error"}   Looks at the user's screen: "describe" sees the window with its pictures, "point" what the mouse is on ("what is this?"), "explain" and "error" only read the words.
 - {"type": "quiz", "topic": "<topic>"}   Starts a spoken quiz.
 - {"type": "focus", "minutes": 25}   Starts a focus timer.
 - {"type": "pomodoro", "minutes": 25}   Starts the Pomodoro method: focus and break rounds.
@@ -417,16 +418,44 @@ class Brain:
     def _screen(self, text, action, say_now):
         """Explain the window in front. Like copied text: it only ever talks."""
         import screen
-        if say_now:
+        do, only_words = action.get("do"), ""
+        if do in ("describe", "point"):
+            if self.last_source != "instant" and not screen.asks_to_look(text):
+                self._remember(text, 'If you want me to look at your screen, say: "what is this?"')       # never on the AI's own idea
+                return self.last_said
+            if say_now:
+                say_now("Let me look.")
+            title, found, marked, problem = screen.see(do == "point")
+            answer = "" if problem else self._ask_with(found, screen.look_question(title, marked, text))
+            if answer:
+                self.private = True
+            if answer or problem:
+                self._remember(text, answer or problem)
+                return self.last_said
+            only_words = "I can only read the words right now. "
+        elif say_now:
             say_now("Let me look.")
-        title, content, problem = screen.read_front()
+        title, content, problem = screen.read_front(do == "point")
         if problem:
             self._remember(text, problem)
             return problem
         self.private = True
         final = self.ask(screen.question(title, content, str(action.get("do")), text), PLAIN_PROMPT).get("say", "").strip()
-        self._remember(text, final or "Sorry, I couldn't make sense of that.")
+        self._remember(text, only_words + final if final else "Sorry, I couldn't make sense of that.")
         return self.last_said
+
+    def _ask_with(self, pictures, question) -> str:
+        """Claude's answer to a question about pictures, or "" when Claude can't be reached. The offline AI can't see."""
+        if time.time() < self.claude_skip_until or not internet_available():
+            return ""
+        try:
+            answer = parse_reply(online.within(config.CLAUDE_TIMEOUT + SPARE_SECONDS, ask_claude, question, PLAIN_PROMPT, pictures))["say"].strip()
+            self.last_source = "claude"
+            return answer
+        except Exception as error:
+            log.warning("Claude couldn't look at the picture (%s).", error)
+            self._claude_failed(error)
+            return ""
 
     def _copied(self, text, action, say_now):
         """Read, summarise, explain or translate the text you copied. It only ever talks: no actions."""
@@ -502,6 +531,10 @@ class Brain:
         return "\n".join(lines)
 
     # -------------------------------------------------------------- choosing a brain
+    def _claude_failed(self, error):
+        """Use the offline AI for a while. Not logged in won't fix itself in two minutes: don't slow every answer down by asking."""
+        self.claude_skip_until = time.time() + (900 if re.search(r"\blog(?:ged)? ?in\b", str(error).lower()) else 120)
+
     def ask(self, prompt, system=None) -> dict:
         """Ask Claude if possible, otherwise Ollama. Always returns a dict with 'say'."""
         extra = (system,) if system else ()
@@ -512,8 +545,7 @@ class Brain:
                 return reply
             except Exception as error:
                 log.warning("Claude didn't answer (%s). Using Ollama.", error)
-                # Not logged in won't fix itself in two minutes: don't slow every answer down by asking.
-                self.claude_skip_until = time.time() + (900 if re.search(r"\blog(?:ged)? ?in\b", str(error).lower()) else 120)
+                self._claude_failed(error)
         try:
             reply = parse_reply(ask_ollama(prompt, *extra))
             self.last_source = "ollama"
@@ -537,8 +569,8 @@ def internet_available(timeout=1.5) -> bool:
         return False
 
 
-def ask_claude(prompt, system=SYSTEM_PROMPT) -> str:
-    """Run `claude -p` (Claude Code's headless mode) and return its answer text."""
+def ask_claude(prompt, system=SYSTEM_PROMPT, pictures=()) -> str:
+    """Run `claude -p` (Claude Code's headless mode) and return its answer text. pictures: .jpg files, as bytes."""
     command = [
         config.CLAUDE_EXE, "-p",
         "--model", config.CLAUDE_MODEL,
@@ -548,6 +580,11 @@ def ask_claude(prompt, system=SYSTEM_PROMPT) -> str:
         "--strict-mcp-config",              # don't start any MCP servers
         "--no-session-persistence",         # don't fill your Claude Code history with these
     ]
+    if pictures:                            # they go in with the question, so no file is ever written
+        command[command.index("json")] = "stream-json"
+        command += ["--input-format", "stream-json", "--verbose"]
+        parts = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": base64.b64encode(p).decode()}} for p in pictures]
+        prompt = json.dumps({"type": "user", "message": {"role": "user", "content": [*parts, {"type": "text", "text": prompt}]}}) + "\n"
     # Safe mode skips the user's plugins and memory notes, which saves about 1,900 tokens per question.
     # It is switched on through the environment, not the --safe-mode flag: an older Claude Code
     # would reject an unknown flag, and Turtle would quietly fall back to the offline AI.
@@ -562,7 +599,13 @@ def ask_claude(prompt, system=SYSTEM_PROMPT) -> str:
     except subprocess.TimeoutExpired:            # its own text repeats the whole command, prompt and all
         raise RuntimeError(f"no answer in {config.CLAUDE_TIMEOUT} seconds") from None
     try:
-        result = json.loads(completed.stdout)
+        if pictures:                        # one line for each step; the answer is in the line called "result"
+            lines = [json.loads(line) for line in completed.stdout.splitlines() if line.strip()]
+            result = next((line for line in reversed(lines) if isinstance(line, dict) and line.get("type") == "result"), None)
+            if result is None:
+                raise RuntimeError("no answer about the picture")
+        else:
+            result = json.loads(completed.stdout)
     except json.JSONDecodeError:
         raise RuntimeError(f"unexpected output: {(completed.stdout or completed.stderr)[:200]}")
     if result.get("is_error"):

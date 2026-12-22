@@ -40,7 +40,7 @@ clip.copied_text = lambda: ("", "Copy some text first.")
 # ... or read your screen.
 import screen  # noqa: E402
 
-screen.read_front = lambda: ("", "", "I don't see an open window.")
+screen.read_front = lambda point=False: ("", "", "I don't see an open window.")
 
 # ... or ask the real AI.
 import brain  # noqa: E402
@@ -107,3 +107,6 @@ apps._cache.update(time=_time.time() + 10 ** 9, apps={
         "notion", "discord", "spotify", "calculator", "visual studio code", "notepad", "command prompt", "windows powershell",
         "terminal", "registry editor", "control panel", "google chrome", "microsoft edge", "word", "excel", "powerpoint",
         "settings", "file explorer", "steam", "whatsapp", "telegram desktop", "task scheduler", "services"))})
+
+# ... or take a picture of your windows, or look where your mouse is.
+real_see, screen.see = screen.see, lambda point: ("", [], False, "I don't see an open window.")
