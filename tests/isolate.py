@@ -72,6 +72,31 @@ media.subprocess = types.SimpleNamespace(          # Chrome is never started; "t
     Popen=lambda command, *args, **kwargs: opened.append(("browser", command[-1])),
     CREATE_NO_WINDOW=0, run=lambda *args, **kwargs: types.SimpleNamespace(stdout=""))
 
+# ... or change the power mode or the keyboard light, close or press something in your windows, start with Windows, or make a sound.
+import aura  # noqa: E402
+import clicker  # noqa: E402
+import sounddevice  # noqa: E402
+import startup  # noqa: E402
+
+
+class _Quiet:
+    """Speakers that nobody hears."""
+    def __init__(self, *args, **kwargs): pass
+    def __enter__(self): return self
+    def __exit__(self, *args): pass
+    def write(self, block): pass
+
+
+laptop.set_power_overlay = lambda name: touched.append(("power", name)) or True
+laptop.get_power_overlay = lambda: "balanced"
+aura.interfaces = lambda: []
+pc.windows = lambda: []
+clicker.press = lambda handle, name: touched.append(("click", name)) or "none"
+startup.enable = startup.disable = lambda: touched.append("start with Windows")
+for _name in ("PostMessageW", "SetForegroundWindow"):
+    setattr(_user32, _name, lambda *args, _name=_name: touched.append(_name) or 1)
+sounddevice.play, sounddevice.OutputStream = lambda *args, **kwargs: None, _Quiet
+
 # A fixed Start menu, so tests give the same answers on any computer (and on GitHub's empty one).
 import apps  # noqa: E402
 import time as _time  # noqa: E402
