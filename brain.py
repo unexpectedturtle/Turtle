@@ -314,7 +314,7 @@ class Brain:
         if time.time() - asked > 90:
             return None
         if re.fullmatch(r"(?:(?:yes|yeah|yep|sure)(?: please)? ?)?(?:(?:it is|it's|that's|this is)(?: (?:mine|my (?:own )?(?:web ?site|site|home|network)))?|"
-                        r"i (?:do|have)(?: (?:the |their )?permission)?|go ahead|i own it)|yes|yeah|yep|yes please|sure", words):
+                        r"i (?:do have|do|have)(?: (?:the |their )?permission)?|go ahead|i own it)|yes|yeah|yep|yes please|sure", words):
             return self._report(text, job(text, say_now))
         if re.fullmatch(r"(?:no|nope|nah|cancel|stop|don't|do not)(?: .{0,40})?", words):
             return self._report(text, "Okay, I won't check it.")
@@ -500,7 +500,9 @@ def ask_claude(prompt, system=SYSTEM_PROMPT) -> str:
         raise RuntimeError(f"unexpected output: {(completed.stdout or completed.stderr)[:200]}")
     if result.get("is_error"):
         raise RuntimeError(result.get("result") or result.get("api_error") or "unknown error")
-    return result.get("result", "")
+    if not str(result.get("result") or "").strip():
+        raise RuntimeError("an empty answer")             # or Turtle would say nothing at all
+    return result["result"]
 
 
 def ask_ollama(prompt, system=SYSTEM_PROMPT) -> str:
@@ -521,7 +523,10 @@ def ask_ollama(prompt, system=SYSTEM_PROMPT) -> str:
         timeout=config.OLLAMA_TIMEOUT,
     )
     response.raise_for_status()
-    return response.json()["message"]["content"]
+    answer = response.json()["message"]["content"]
+    if not answer.strip():
+        raise RuntimeError("an empty answer")
+    return answer
 
 
 def warm_up_ollama():

@@ -21,6 +21,8 @@ next number and the date.
 - Without speakers (headphones just disconnected) Turtle keeps going and shows its answer in the window
 - Pressing the hotkey while Turtle already listens no longer starts a second conversation afterwards
 - "Brighter" is only said when the brightness changed; without Spotify installed, a song plays on YouTube
+- An empty answer from Claude: the offline AI answers instead of silence
+- The briefing no longer says "Good afternoon" in the middle of the night
 - An alarm more than half an hour late (the laptop was off) is reported, not rung
 - "What did I miss?": the alarms and reminders that went off in the last day
 - Screenshots and files to your phone: "send me a screenshot", "send my CV to my phone", `/screenshot`, `/file my CV`. Asking from the phone works only after "let my phone get my files" is said at the laptop. Programs, anything named like a password or key, and files over 49 MB are never sent

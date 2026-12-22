@@ -43,7 +43,7 @@ def weather() -> str:
 
 def text(reminders) -> str:
     now = dt.datetime.now()
-    part = "Good morning" if 5 <= now.hour < 12 else "Good afternoon" if now.hour < 18 else "Good evening"
+    part = "Good morning" if 5 <= now.hour < 12 else "Good afternoon" if 12 <= now.hour < 18 else "Good evening"
     name = memory.name()
     tasks = len(todo.open_tasks())
     today = [r for r in reminders.items if dt.datetime.fromtimestamp(r["due"]).date() == now.date()]
