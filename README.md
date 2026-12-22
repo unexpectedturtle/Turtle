@@ -291,6 +291,7 @@ tools.py            time, DuckDuckGo search, open apps/websites, reminders, inst
 media.py            music (Spotify / YouTube), media keys, Chrome, Google and YouTube searches
 voice.py            text-to-speech, streamed, with loudness for the orb
 natural_voice.py    the natural voices (Kokoro)
+spoken.py           how written things are said: "3.5 km", "$5.50", "5–10 minutes", "Dr. Smith"
 ui.py               the animated window and the tray icon
 assets/             the pictures used in the window
 startup.py          start-with-Windows on/off (per-user registry Run key)

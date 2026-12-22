@@ -10,6 +10,8 @@ import ctypes
 import re
 import time
 
+from spoken import lists
+
 LONGEST_READ = 3000        # about three minutes of talking
 LONGEST_THINK = 6000       # what the offline AI can take in one go
 LONGEST_TRANSLATE = 2000
@@ -50,8 +52,9 @@ def copied_text():
 
 def for_reading(text: str) -> str:
     """Make copied text pleasant to listen to, and not endless."""
-    text = re.sub(r"(?:https?://|www\.)\S+", "a link", text)
-    text = re.sub(r"[*_`#|<>{}\[\]\\~^=]+", " ", text)
+    text = re.sub(r"\[([^\[\]]{1,300})\]\([^()\s]*\)", r"\1", text)      # [words](link)
+    text = lists(re.sub(r"(?:https?://|www\.)\S+", "a link", text))
+    text = re.sub(r"[*`|{}\[\]\\]+|[_=~^<>#-]{2,}|</?[a-z]+>", " ", text)
     text = re.sub("[\U00010000-\U0010ffff\u2190-\u21ff\u2500-\u27bf\ufe0f]+", " ", text)         # emojis, arrows, lines
     text = re.sub(r"(?<![.!?:;,])\s*\n\s*\n\s*", ". ", text)            # a heading has no full stop
     text = re.sub(r"\s+([.,!?;:])", r"\1", re.sub(r"\s+", " ", text)).strip(" .") + "."
@@ -83,7 +86,8 @@ def _shorter(sentence: str, longest=480):
 def pieces(text: str, size=260) -> list:
     """Split a long text at the ends of sentences, so it can be stopped and shown bit by bit. No piece is over 480 letters."""
     parts = [""]
-    for sentence in (part for whole in re.split(r"(?<=[.!?]) +", text) for part in _shorter(whole)):
+    ends = r"(?<=[.!?])(?<!\b\d\.)(?<!\b\d\d\.)(?<!\b[DM]r\.)(?<!\bMrs\.)(?<!\bSt\.) +"          # not after "2." or "Dr."
+    for sentence in (part for whole in re.split(ends, text) for part in _shorter(whole)):
         if parts[-1] and len(parts[-1]) + len(sentence) > size:
             parts.append("")
         parts[-1] = (parts[-1] + " " + sentence).strip()

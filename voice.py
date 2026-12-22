@@ -10,7 +10,6 @@ Test it on its own:   python voice.py "Hello, I am Turtle."
 
 import logging
 import queue
-import re
 import sys
 import threading
 
@@ -18,17 +17,10 @@ import numpy as np
 import sounddevice as sd
 
 import config
+from spoken import clean_for_speech
 
 log = logging.getLogger("turtle")
 BLOCK = 1024  # samples played at a time (~46 ms): small enough for a smooth orb
-
-
-# Written things that sound odd when read out, and how to say them.
-SPOKEN = [(r"\b(\d{1,2}):00 ?([AaPp])\.?[Mm](?![a-zA-Z])", r"\1 \2M"), (r"\u00b0 ?[CF]\b|\u00b0", " degrees"),
-          (r" & ", " and "), (r"\be\.g\.", "for example"), (r"\bi\.e\.", "that is"), (r"\betc\.", "and so on."),
-          (r"\bvs\.?(?= )", "versus"), (r"(?<=\d) ?GB\b", " gigabytes"), (r"(?<=\d) ?MB\b", " megabytes"),
-          (r"(?<=\d) ?km/h\b", " kilometres an hour"), (r"(?<=\d) ?GHz\b", " gigahertz"),
-          (r"(?<![\d-])(\d{1,4})-(\d{1,4})(?![\d-])", r"\1 to \2")]      # "3-5", but not a date
 
 
 def soften(audio, rate):
@@ -41,16 +33,6 @@ def soften(audio, rate):
     faded[:length] *= ramp
     faded[-length:] *= ramp[::-1]
     return faded.astype(np.int16)
-
-
-def clean_for_speech(text: str) -> str:
-    """Remove things that sound silly when read aloud (markdown, links, emojis)."""
-    text = re.sub(r"https?://\S+", "", text)
-    for written, spoken in SPOKEN:
-        text = re.sub(written, spoken, text)
-    text = re.sub(r"[*_`#>|~\[\]]", "", text)
-    text = re.sub(r"[^\x00-ɏ‘-”.,!?;:'\"()%&$-]", "", text)  # emojis & symbols
-    return re.sub(r"\s+", " ", text).strip().lstrip(" .,;:!?-")
 
 
 def installed_voices() -> list:

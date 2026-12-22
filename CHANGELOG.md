@@ -67,6 +67,9 @@ next number and the date.
   (before, one that came due then was lost without a word), and Turtle says so when a new reminder can't be saved
 - If something goes wrong while Turtle works on an answer, it says so. Before, there was only silence
 - A small AI that sends an empty field no longer leaves a note or a fact called "None"
+- Turtle reads written things the way you would say them. Before, "5–10 minutes" was spoken as "510 minutes", "-3 degrees" could
+  lose its minus, "$5.50" was "dollar five point five zero", "€50" was only "50", "3.5 km" was "three point five kay em", and
+  "World War II" was "World War roman two". Dates, years, fractions, lists and short forms such as "Dr." are better too
 - A reminder, alarm or message for your phone is tried again for about four minutes when the connection fails, for example
   right after the laptop wakes up (before, it was lost). Answers to your phone are tried again too. If "send me a message"
   or "call my phone" never gets through, the laptop tells you

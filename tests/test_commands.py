@@ -428,7 +428,7 @@ thinker.ask = lambda prompt: {"say": "ok", "actions": [{"type": "note", "do": "d
 extras.add_note("keep me")
 thinker.handle("tell me about the history of notes in music")
 assert "Keep me" in extras.notes()
-assert voice.clean_for_speech("on 2026-12-18") == "on 2026-12-18" and voice.clean_for_speech("3-5") == "3 to 5"
+assert voice.clean_for_speech("on 2026-12-18") == "on 18 December 2026" and voice.clean_for_speech("3-5") == "3 to 5"
 
 
 if "speaker_voice" in globals():                  # needs a downloaded voice (not on GitHub's fresh computer)
