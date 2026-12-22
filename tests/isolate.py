@@ -68,9 +68,8 @@ import media  # noqa: E402
 
 laptop._powershell = lambda command: ""
 laptop._asus = lambda *args, **kwargs: 0
-media.subprocess = types.SimpleNamespace(          # Chrome is never started; "tasklist" still works
-    Popen=lambda command, *args, **kwargs: opened.append(("browser", command[-1])),
-    CREATE_NO_WINDOW=0, run=lambda *args, **kwargs: types.SimpleNamespace(stdout=""))
+media.subprocess = types.SimpleNamespace(          # Chrome is never started
+    Popen=lambda command, *args, **kwargs: opened.append(("browser", command[-1])), CREATE_NO_WINDOW=0)
 
 # ... or change the power mode or the keyboard light, close or press something in your windows, start with Windows, or make a sound.
 import aura  # noqa: E402
@@ -90,7 +89,7 @@ class _Quiet:
 laptop.set_power_overlay = lambda name: touched.append(("power", name)) or True
 laptop.get_power_overlay = lambda: "balanced"
 aura.interfaces = lambda: []
-pc.windows = lambda: []
+real_windows, pc.windows = pc.windows, lambda hidden=False: []          # what is open on your screen makes no difference to a test
 clicker.press = lambda handle, name: touched.append(("click", name)) or "none"
 startup.enable = startup.disable = lambda: touched.append("start with Windows")
 for _name in ("PostMessageW", "SetForegroundWindow"):

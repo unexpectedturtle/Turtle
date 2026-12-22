@@ -26,6 +26,7 @@ import requests
 
 import config
 import online
+import pc
 
 # --------------------------------------------------------------------------- the browser
 CHROME_PATHS = [
@@ -125,15 +126,9 @@ def media_key(name: str, times: int = 1):
 def spotify_title():
     """Spotify's window title: 'Spotify Free'/'Spotify Premium' when paused, 'Artist - Song' when playing.
     Returns None if Spotify isn't running."""
-    try:
-        out = subprocess.run(["tasklist", "/v", "/fo", "csv", "/nh", "/fi", "imagename eq Spotify.exe"],
-                             capture_output=True, text=True, timeout=5,
-                             creationflags=subprocess.CREATE_NO_WINDOW).stdout
-    except Exception:
-        return None
-    titles = [row.split('","')[-1].strip('"\r') for row in out.splitlines() if row.startswith('"Spotify')]
-    titles = [t for t in titles if t and t != "N/A"]
-    return titles[0] if titles else None
+    titles = [title for _, program, title in pc.windows(hidden=True) if program == "spotify"
+              and not title.startswith(("GDI+ ", "Default IME", "MSCTFIME"))]             # Windows' own little helpers
+    return next((title for title in titles if " - " in title), titles[0] if titles else None)
 
 
 def spotify_playing() -> bool:
@@ -259,7 +254,6 @@ def play_music(query: str = "", app: str = "spotify") -> str:
 
 def _press_enter_in_spotify():
     """Bring Spotify to the front and press Enter (plays the highlighted song)."""
-    import pc
     user32 = ctypes.windll.user32
     found = [handle for handle, program, _ in pc.windows() if program == "spotify"]
     if found:

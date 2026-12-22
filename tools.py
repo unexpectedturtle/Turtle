@@ -1470,15 +1470,15 @@ def _which_day(t: str):
     m = said(rf"(?:every|each) (?:week on )?({names})|(?:on )?({names})s|every week(?: on ({names}))?")
     if m:
         return "weekly", m[1] or m[2] or m[3], rest(m)
+    day, m = agenda.date_in(t)                      # before the names of the days: "on monday the 28th", "friday, december 25"
+    if day and not belongs_to_the_text(m):
+        return None, day.isoformat(), rest(m)
     m = said(r"(?:(?:on )?the )?day after tomorrow|tomorrow")
     if m:
         return None, "day after tomorrow" if "after" in m[0] else "tomorrow", rest(m)
     m = said(rf"(?:(next) |on |this |coming )?({names})")
     if m:
         return None, ("next " if m[1] else "") + m[2], rest(m)
-    day, m = agenda.date_in(t)
-    if day and not belongs_to_the_text(m):
-        return None, day.isoformat(), rest(m)
     m = said(rf"in ({_NUMBER}) (day|week)s?")
     if m:
         number = float(m[1]) if m[1][0].isdigit() else NUMBER_WORDS[m[1]]

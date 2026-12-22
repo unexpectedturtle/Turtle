@@ -4,6 +4,7 @@ import os
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 import isolate  # noqa: E402  (keeps your real data safe; must come first)
 
+import logging
 import sys
 import threading
 import time
@@ -168,8 +169,16 @@ real_exec = QApplication.exec
 QApplication.exec = lambda *args: (QTimer.singleShot(300, check), real_exec())[1]
 memory.name = lambda: ""
 sys.argv = ["main.py"]
+lines = []
+listening = logging.Handler()
+listening.emit = lambda record: lines.append(record.getMessage())
+logging.getLogger("turtle").addHandler(listening)
+logging.getLogger("turtle").setLevel(logging.INFO)
 code = main.run_gui()
 assert made.get("finished") and not problems and code == 0, (code, problems)
+# the log says on which day it started and that it was closed: without that, a crash and a normal exit look the same
+assert time.strftime("%d %B %Y") in lines[0] and "starts" in lines[0], lines[0]
+assert "You closed Turtle in the tray menu." in lines and lines[-1] == "Turtle is closed.", lines
 
 # a second Turtle, started while one is running, stops by itself
 import PySide6.QtCore as core  # noqa: E402

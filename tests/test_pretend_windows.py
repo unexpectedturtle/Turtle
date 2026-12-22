@@ -1,6 +1,7 @@
 """Volume, music, keyboard light, apps, voice ID and screen reading, with a pretend Windows (nothing really changes)."""
 import isolate  # noqa: F401  (keeps your real data safe; must come first)
 
+import ctypes
 import json
 import os
 import subprocess
@@ -102,6 +103,12 @@ def start_menu(output):
 assert start_menu(json.dumps([{"Name": "Notion", "AppID": "N!1"}, {"Name": "Evil", "AppID": "https://evil.example"}, {"Name": None, "AppID": None}])) \
     == {"notion": "N!1"}
 assert start_menu(json.dumps({"Name": "Only One", "AppID": "O!1"})) == {"only one": "O!1"}
+# PowerShell itself, with a pretend Start menu: one name with a special letter used to leave Turtle without any app at all
+pretend = "@([pscustomobject]@{Name='Notion';AppID='N!1'},[pscustomobject]@{Name=('M'+[char]0xFC+'zik '+[char]0x416);AppID='M!1'})"
+apps.subprocess = types.SimpleNamespace(run=lambda command, **k: subprocess.run([*command[:-1], command[-1].replace("Get-StartApps", pretend)], **k),
+                                        CREATE_NO_WINDOW=subprocess.CREATE_NO_WINDOW)
+apps._cache.update(apps={}, time=0)
+assert apps.installed_apps() == {"notion": "N!1", "m\u00fczik \u0436": "M!1"}
 for damaged in ("", "not json", "[1, 2]", "null"):
     assert start_menu(damaged) == {}, damaged
     assert apps.open_app("notion").startswith("Sorry")
@@ -113,11 +120,22 @@ assert not isolate.opened
 assert apps.open_app("my notion app") == "Opening Notion." and isolate.opened == [("startfile", "shell:AppsFolder\\Notion")]
 
 # ------------------------------------------------------------------ Spotify and YouTube
-rows = '"Spotify.exe","1","Console","1","9 K","Running","me","0:00:01","N/A"\r\n"Spotify.exe","2","Console","1","9 K","Running","me","0:00:01","{}"\r\n'
-for title, playing in (("Spotify Premium", False), ("Queen - Bohemian Rhapsody", True)):
-    media.subprocess = types.SimpleNamespace(run=lambda *a, **k: types.SimpleNamespace(stdout=rows.format(title)), CREATE_NO_WINDOW=0,
-                                             Popen=lambda command, **k: isolate.opened.append(("browser", command[-1])))
+# a real window that is never shown: its title arrives with all its letters (one "\u00fc" used to break "play", "pause" and "next song")
+song = "M\u00fcsl\u00fcm G\u00fcrses - \u041f\u0435\u0441\u043d\u044f \u015e\u0259n"
+user = ctypes.WinDLL("user32")
+user.CreateWindowExW.restype = ctypes.c_void_p
+user.CreateWindowExW.argtypes = [ctypes.c_ulong, ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_ulong, *[ctypes.c_int] * 4, *[ctypes.c_void_p] * 4]
+window = user.CreateWindowExW(0, "STATIC", song, 0, 0, 0, 10, 10, None, None, None, None)
+mine = [title for handle, program, title in isolate.real_windows(hidden=True) if handle == window and program.startswith("python")]
+assert mine == [song] and window not in [handle for handle, _, _ in isolate.real_windows()], mine
+user.DestroyWindow(ctypes.c_void_p(window))
+
+helpers = [(1, "spotify", "GDI+ Window (Spotify.exe)"), (2, "spotify", "Default IME"), (3, "spotify", "MSCTFIME UI"), (4, "chrome", "Queen - Live - YouTube")]
+for title, playing in (("Spotify Premium", False), ("Advertisement", False), ("Queen - Bohemian Rhapsody", True), (song, True)):
+    media.pc.windows = lambda hidden=False: [*helpers, (5, "spotify", title)] if hidden else []          # closed to the tray: hidden, but still playing
     assert media.spotify_title() == title and media.spotify_playing() is playing
+media.pc.windows = lambda hidden=False: helpers
+assert media.spotify_title() is None and media.spotify_playing() is False                                 # it isn't running
 media.find_spotify_track = lambda query: ("a" * 22, "Bohemian Rhapsody")
 media._press_enter_in_spotify = lambda: titles.pop(0) if len(titles) > 1 else None
 titles = ["Spotify Premium", "Queen - Bohemian Rhapsody"]

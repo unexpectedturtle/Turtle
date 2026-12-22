@@ -14,6 +14,7 @@ import os
 import re
 import subprocess
 import time
+import unicodedata
 import uuid
 from pathlib import Path
 
@@ -25,9 +26,10 @@ SAFE = {".pdf", ".docx", ".doc", ".odt", ".rtf", ".txt", ".md", ".xlsx", ".xls",
         ".flac", ".ogg", ".mp4", ".mkv", ".mov", ".avi", ".webm"}
 KINDS = {"pdf": {".pdf"}, "photo": {".jpg", ".jpeg", ".png", ".heic", ".webp"}, "video": {".mp4", ".mkv", ".mov", ".avi", ".webm"},
          "spreadsheet": {".xlsx", ".xls", ".csv", ".ods"}, "presentation": {".pptx", ".ppt", ".odp"},
-         "song": {".mp3", ".wav", ".m4a", ".flac", ".ogg"}}
+         "song": {".mp3", ".wav", ".m4a", ".flac", ".ogg"}, "word": {".docx", ".doc", ".odt", ".rtf"}, "text": {".txt", ".md"}}
 KINDS.update(picture=KINDS["photo"], image=KINDS["photo"], excel=KINDS["spreadsheet"], powerpoint=KINDS["presentation"])
-SAME = {"cv": {"cv", "resume", "résumé"}, "resume": {"cv", "resume", "résumé"}}
+SAME = {"cv": {"cv", "resume"}, "resume": {"cv", "resume"}}
+SMALL = {"the", "a", "an", "my", "of", "from", "in", "on", "for", "about", "with", "and", "called", "named"}
 SKIP = {"node_modules", "appdata", "__pycache__", "venv", "site-packages", "$recycle.bin"}
 UNFINISHED = {".crdownload", ".part", ".tmp", ".download", ".partial"}
 DEEPEST = 6
@@ -84,17 +86,25 @@ def _walk(seconds=SECONDS):
 
 def _words(text) -> list:
     text = re.sub(r"([a-z])([A-Z])", r"\1 \2", text)                    # "MyInvoice" -> "My Invoice"
-    return re.findall(r"[^\W_]+", text.lower())
+    text = unicodedata.normalize("NFKD", text.lower().replace("ı", "i").replace("ə", "a"))
+    return re.findall(r"[^\W_]+", "".join(c for c in text if not unicodedata.combining(c)))        # "Müslüm" is found as "muslum" too
 
 
 def search(query: str) -> list:
     """The best matches, best first."""
     said = _words(query)
-    kind, folder_wanted = None, False
-    if len(said) > 1 and said[-1].rstrip("s") in KINDS:
-        kind = KINDS[said.pop().rstrip("s")]
-    elif said and said[-1] in ("folder", "file", "document", "files"):
-        folder_wanted = said.pop() == "folder"
+    said = [word for word in said if word not in SMALL] or said          # "the invoice from march"
+    kind, folder_wanted, extra = None, False, []
+    while len(said) > 1 or said and said[0] in ("folder", "file", "document", "files"):          # "... pdf file", "... word document"
+        last = said[-1].rstrip("s")
+        if last not in KINDS and last not in ("folder", "file", "document"):
+            break
+        folder_wanted = folder_wanted or last == "folder"
+        if last in KINDS and not folder_wanted:
+            kind = kind or KINDS[last]
+        elif last in KINDS:                                               # "the holiday photos folder" may be called just Holiday
+            extra.append(said[-1])
+        said.pop()
     if not said:
         return []
     scored = []
@@ -103,11 +113,14 @@ def search(query: str) -> list:
             continue
         name = _words(path.name if is_folder else path.stem)
         joined = "".join(name)
-        points = 0
+        ending = set() if is_folder else {path.suffix.lower().lstrip(".")}
+        points = sum(word in name for word in extra)
         for word in said:
             wanted = SAME.get(word, {word})
-            if wanted & set(name):
+            if word in name or word in ending:
                 points += 3
+            elif wanted & set(name):
+                points += 2.8
             elif any(len(w) >= 4 and (w in joined or any(n.startswith(w[:-1]) for n in name)) for w in wanted):
                 points += 2
             else:
@@ -211,10 +224,14 @@ def parse(t: str):
         query = m.group(2) or m.group(3)
         if not re.match(r"(?:new|screen ?shots?)\b", query):
             return {"type": "file", "do": "open" if m.group(1) in ("open", "show") else "find", "query": query}
-    m = re.fullmatch(r"(?:find|search for|look for|search) my (?:files for )?(.+)|search (?:in )?my files for (.+)", t)
+    m = re.fullmatch(r"(open|show|find|locate|search for|look for|where(?:'s| is))(?: me)? (?:(?:the|my) )?(?:file )?(\S.*\.[a-z]{1,4}\d?)", t)
+    if m and Path(m.group(2)).suffix in SAFE:                                                              # "open notes.txt"
+        return {"type": "file", "do": "open" if m.group(1) in ("open", "show") else "find", "query": m.group(2)}
+    m = re.fullmatch(r"(?:find|search for|look for|search) my (?:(?:files|computer|laptop|pc|documents|folders) for )?(.+)|"
+                     r"search (?:in |on )?my (?:files|computer|laptop|pc|documents|folders) for (.+)", t)
     if m:
         query = m.group(1) or m.group(2)
-        if not re.search(rf"\b{NOT_FILES}$", query):
+        if not re.search(rf"\b(?:{NOT_FILES}|virus(?:es)?|malware|viruses and malware)$", query):
             return {"type": "file", "do": "find", "query": query}
     m = re.fullmatch(r"(open|where(?:'s| is)) my (cv|resume|résumé)", t)
     if m:

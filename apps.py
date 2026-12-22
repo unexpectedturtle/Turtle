@@ -60,8 +60,9 @@ def installed_apps(max_age=600) -> dict:
         try:
             out = subprocess.run(
                 ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                 "[Console]::OutputEncoding = [Text.Encoding]::UTF8; "              # or one app called "Müzik" would spoil the whole list
                  "Get-StartApps | Select-Object Name, AppID | ConvertTo-Json -Compress"],
-                capture_output=True, text=True, encoding="utf-8", timeout=20,
+                capture_output=True, text=True, encoding="utf-8-sig", errors="replace", timeout=20,
                 creationflags=subprocess.CREATE_NO_WINDOW).stdout
             rows = json.loads(out) if out.strip() else []
             if isinstance(rows, dict):

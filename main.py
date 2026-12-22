@@ -665,6 +665,7 @@ def run_gui():
     if not lock.tryLock(100):
         log.info("Turtle is already running.")
         return 0
+    log.info("Turtle starts. It is %s.", time.strftime("%A, %d %B %Y"))        # the other lines only have the time
 
     # Start with Windows: on unless you switched it off in the tray menu.
     # (Re-registering every start also fixes the entry if you move the Turtle folder.)
@@ -921,6 +922,7 @@ def run_gui():
     tray.log_requested.connect(lambda: os.startfile(config.LOG_FILE))
 
     def quit_turtle():
+        log.info("You closed Turtle in the tray menu.")
         assistant.stop()
         tray.hide()
         for window in app.topLevelWidgets():
@@ -938,6 +940,7 @@ def run_gui():
     code = app.exec()
     assistant.stop()               # also when Windows itself closes the program
     assistant.wait_until_quiet()
+    log.info("Turtle is closed.")  # no such line in the log: it was ended from outside, or it crashed
     return code
 
 

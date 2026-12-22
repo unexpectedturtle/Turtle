@@ -146,6 +146,19 @@ for other, kind in (("open notion", None), ("open that screenshot", "laptop"), (
 for remark in ("find out who won the game", "find my phone", "find me a restaurant", "where is my wallet", "open the door"):
     assert action(remark).get("type") != "file", (remark, action(remark))
 assert "couldn't" in files.run({"do": "find", "query": "\u202e\x00***"}) and not opened()
+for name in ("notes.txt", "Taxes 2025.pdf", "Taxes 2025.xlsx", "Cover letter.docx", "Cover letter.png", "MyReceipt_June.pdf", "M\u00fcsl\u00fcm bilet.pdf", "Holiday/sea.jpg",
+             "holiday at home.jpg", "budget-2026.xlsx", "The office of the future.pdf"):
+    (documents / name).parent.mkdir(exist_ok=True), (documents / name).write_text("x")
+for query, wanted in (("notes.txt", "notes.txt"), ("taxes pdf file", "Taxes 2025.pdf"), ("taxes spreadsheet file", "Taxes 2025.xlsx"), ("cover letter word document", "Cover letter.docx"),
+                      ("cover letter picture", "Cover letter.png"), ("receipt from june", "MyReceipt_June.pdf"), ("the receipt of june", "MyReceipt_June.pdf"), ("muslum bilet", "M\u00fcsl\u00fcm bilet.pdf"),
+                      ("M\u00fcsl\u00fcm bilet pdf", "M\u00fcsl\u00fcm bilet.pdf"), ("holiday photos folder", "Holiday"), ("holiday folder", "Holiday"), ("holiday photo", "holiday.jpg"), ("holiday at home photo", "holiday at home.jpg"),
+                      ("budget 2026", "budget-2026.xlsx"), ("office of the future", "The office of the future.pdf"), ("the", None), ("pdf", None)):
+    found = files.search(query)
+    assert (found[0].name if found else None) == wanted or wanted is None, (query, [f.name for f in found])
+for words, query in (("search my computer for budget", "budget"), ("search my files for budget", "budget"), ("search my laptop for the budget", "the budget"), ("find notes.txt", "notes.txt"),
+                     ("open my notes.txt", "notes.txt"), ("find the taxes pdf file", "taxes pdf file")):
+    assert (files.parse(words) or {}).get("query") == query, (words, files.parse(words))
+assert files.parse("search my computer for viruses") is None and files.parse("open notes") is None                # for the security check and the notes
 files.SECONDS = 0.0
 isolate.opened.clear()
 

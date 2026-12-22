@@ -71,28 +71,33 @@ def _describe(event, with_day=False) -> str:
 EVENT = (r"(?:meeting|appointment|event|exam|test|class|lesson|lecture|seminar|call|interview|party|dinner|lunch|breakfast|dentist|doctor|"
          r"birthday|flight|train|match|game|concert|gym|training|workout|deadline|presentation|date|trip|holiday|wedding|shift|haircut)")
 _DAY = rf"(?:(?:on |this |next )?(?:{'|'.join(DAYS)})|day after tomorrow|the day after tomorrow|tomorrow|today|tonight)"
+_YEAR = r"(?:,? (20\d\d)\b)?"
+_WEEKDAY = rf"(?:on )?(?:(?:this |next )?(?:{'|'.join(DAYS)}),? )?"             # "on Friday, December 25": the date decides
 # not the "7 may" in "at 7 may" or "7 maybe 8"
-_DATE = rf"(?:on )?(?:the )?(?<!at )(?<!\d)(\d{{1,2}})(?:st|nd|rd|th)?(?: of)? ({'|'.join(MONTHS)})\b|(?:on )?({'|'.join(MONTHS)}) (?:the )?(\d{{1,2}})(?:st|nd|rd|th)?\b|on the (\d{{1,2}})(?:st|nd|rd|th)"
+_DATE = (rf"{_WEEKDAY}(?:on )?(?:the )?(?<!at )(?<!\d)(\d{{1,2}})(?:st|nd|rd|th)?(?: of)? ({'|'.join(MONTHS)})\b{_YEAR}|{_WEEKDAY}({'|'.join(MONTHS)}) (?:the )?(\d{{1,2}})(?:st|nd|rd|th)?\b{_YEAR}|"
+         rf"(?:(?:on )?(?:{'|'.join(DAYS)}),? |on )the (\d{{1,2}})(?:st|nd|rd|th)|(?:on )?\b(\d{{1,2}})[./](\d{{1,2}})[./](20\d\d)\b|(?:on )?\b(20\d\d)-(\d\d)-(\d\d)\b")
+_UNTIL = (r"\b(?:from|between|at) (\d{1,2}(?::[0-5]\d)?) ?([ap]\.?m\b\.?)? ?(?:to|until|till|and|-|–) ?"
+          r"(\d{1,2}(?::[0-5]\d)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b(?! (?:days?|weeks?|people|minutes?|hours?)\b) ?([ap]\.?m\b\.?)?(?: o'?clock)?(?![\w:])")
 _TIME = r"\b(?:at|from|around|by) (\d{1,2}(?::[0-5]\d)?) ?(am|pm|a\.?m\.?|p\.?m\.?|o'?clock)?(?![\w:])|\b(\d{1,2}(?::[0-5]\d)?) ?(am|pm|a\.m\.|p\.m\.)(?!\w)|\b(?:at )?(noon|midnight)\b"
 
 
 def date_in(low: str):
-    """The date in a sentence ("on december 25", "3 may", "on the 5th") and where it stands: (date or None, match)."""
+    """The date in a sentence ("on december 25", "3 may 2027", "on the 5th", "5.1.2027") and where it stands: (date or None, match)."""
     m, today, day = re.search(_DATE, low), dt.date.today(), None
     if not m:
         return None, None
-    number = int(m.group(1) or m.group(4) or m.group(5))
-    month = m.group(2) or m.group(3)
+    number, month = m.group(1) or m.group(5), m.group(2) or m.group(4)
     try:
         if month:
-            day = dt.date(today.year, MONTHS.index(month) + 1, number)
-            if day < today:
+            year = m.group(3) or m.group(6)
+            day = dt.date(int(year or today.year), MONTHS.index(month) + 1, int(number))
+            if day < today and not year:
                 day = day.replace(year=today.year + 1)
-        else:
+        elif m.group(7):
             year, number_of_month = today.year, today.month
             for _ in range(12):                 # "on the 31st": the next month that has one
                 try:
-                    day = dt.date(year, number_of_month, number)
+                    day = dt.date(year, number_of_month, int(m.group(7)))
                     if day >= today:
                         break
                 except ValueError:
@@ -100,9 +105,32 @@ def date_in(low: str):
                 number_of_month += 1
                 if number_of_month > 12:
                     year, number_of_month = year + 1, 1
+        elif m.group(8):
+            first, second, year = (int(m.group(n)) for n in (8, 9, 10))
+            day = dt.date(year, second, first) if second <= 12 else dt.date(year, first, second)       # the day comes first, unless it can't
+        else:
+            day = dt.date(*(int(m.group(n)) for n in (11, 12, 13)))
     except ValueError:
         day = None
     return day, m
+
+
+def ahead_in(low: str):
+    """"in 3 days", "in two weeks", "in an hour": (date or None, "15:00" or "", match)."""
+    from tools import NUMBER_WORDS
+    m = re.search(rf"\bin (\d{{1,3}}|{'|'.join(sorted(NUMBER_WORDS, key=len, reverse=True))}) (minute|hour|day|week|month)s?\b(?:'s? time\b)?", low)
+    if not m:
+        return None, "", None
+    many, unit, now = NUMBER_WORDS.get(m.group(1)) or int(m.group(1)), m.group(2), dt.datetime.now()
+    if unit in ("minute", "hour"):
+        then = now + dt.timedelta(minutes=many * (60 if unit == "hour" else 1))
+        return then.date(), f"{then:%H:%M}", m
+    if unit == "month":
+        years, month = divmod(now.month - 1 + many, 12)
+        first = dt.date(now.year + years, month + 1, 1)
+        last = (first + dt.timedelta(days=31)).replace(day=1) - dt.timedelta(days=1)
+        return first.replace(day=min(now.day, last.day)), "", m
+    return now.date() + dt.timedelta(days=many * (7 if unit == "week" else 1)), "", m
 
 
 def when_in(text: str):
@@ -124,6 +152,16 @@ def when_in(text: str):
     day, m = date_in(low)
     if day:
         cut(m)
+    else:
+        day, hour, m = ahead_in(low)
+        if m:
+            cut(m)
+    m = re.search(_UNTIL, low)                          # "from 3 to 5 pm": only the start is kept
+    if m:
+        half = m.group(2) or ""
+        if not half and m.group(4) and int(m.group(1).split(":")[0]) % 12 < int(HOURS.get(m.group(3)) or m.group(3).split(":")[0]) % 12:
+            half = m.group(4)                           # "from 11 to 1 pm" starts in the morning
+        low, low_text = (s[:m.start()] + f"at {m.group(1)} {half}" + s[m.end():] for s in (low, low_text))
     evening = re.search(r"\b(tonight|evening|night|afternoon)\b", low)
     morning = re.search(r"\bmorning\b", low)
     if day is None:
@@ -140,7 +178,7 @@ def when_in(text: str):
                 ahead = (DAYS.index(word.split()[-1]) - today.weekday()) % 7
                 day = today + dt.timedelta(days=ahead or 7)
             cut(m)
-    m = re.search(_TIME, low)
+    m = None if hour else re.search(_TIME, low)
     if m:
         if m.group(5):
             hour = "12:00" if m.group(5) == "noon" else "00:00"
@@ -312,6 +350,8 @@ def run(action, reminders=None) -> str:
         hour = hour if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", hour) else ""
         if not text.strip():
             return "What should I put in your calendar?"
+        if re.search(r"\b(?:every|each)\b", text, re.IGNORECASE):
+            return "The calendar can't repeat things, but I can remind you. Say, for example: remind me every Monday at 6 pm to go to the gym."
         if day is None:
             if not hour:
                 return f"Which day is {text}? Say it again with the day."

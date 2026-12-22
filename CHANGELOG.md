@@ -70,6 +70,15 @@ next number and the date.
 - Turtle reads written things the way you would say them. Before, "5–10 minutes" was spoken as "510 minutes", "-3 degrees" could
   lose its minus, "$5.50" was "dollar five point five zero", "€50" was only "50", "3.5 km" was "three point five kay em", and
   "World War II" was "World War roman two". Dates, years, fractions, lists and short forms such as "Dr." are better too
+- "Pause" and "play" also work while Spotify plays a song with a letter such as "ü" or "É" in its title. Looking
+  at the song now takes 0.03 instead of 0.4 seconds
+- Apps with special letters in their name can be opened. One app called "Müzik" would have kept Turtle from opening any app at all
+- The log says on which day Turtle was started, and whether you closed it
+- The calendar understands "in 3 days", "in two weeks", "from 3 to 5 pm", "Monday the 28th", "December 25 2027" and "05.01.2027".
+  Before, "a lesson in 3 days at 5" was booked for the next day. It says that it can't repeat things ("every Monday"), instead of
+  quietly booking only the first one. Reminders understand the full dates too
+- Files are found by more natural words: "notes.txt", "the taxes pdf file", "the invoice from March", "my cover letter word
+  document", "search my computer for budget", and "muslum" also finds "Müslüm"
 - A reminder, alarm or message for your phone is tried again for about four minutes when the connection fails, for example
   right after the laptop wakes up (before, it was lost). Answers to your phone are tried again too. If "send me a message"
   or "call my phone" never gets through, the laptop tells you

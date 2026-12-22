@@ -165,8 +165,8 @@ def show_desktop() -> str:
     return "I've minimised your windows. To close one app, say close and its name."
 
 
-def windows():
-    """Every visible window as (handle, program name, title)."""
+def windows(hidden=False):
+    """Every visible window as (handle, program name, title). hidden: also what an app keeps out of sight (closed to the tray)."""
     user, kernel = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")
     kernel.OpenProcess.restype = wintypes.HANDLE
     kernel.CloseHandle.argtypes = [wintypes.HANDLE]
@@ -177,7 +177,7 @@ def windows():
     @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     def each(handle, _):
         length = user.GetWindowTextLengthW(wintypes.HWND(handle))
-        if not length or not user.IsWindowVisible(wintypes.HWND(handle)):
+        if not length or not (hidden or user.IsWindowVisible(wintypes.HWND(handle))):
             return True
         title = ctypes.create_unicode_buffer(length + 1)
         user.GetWindowTextW(wintypes.HWND(handle), title, length + 1)
