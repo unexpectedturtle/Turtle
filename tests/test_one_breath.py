@@ -169,11 +169,11 @@ for in_conversation in (False, True):
 turtle = main.Assistant(Window())
 turtle.reminders, turtle.mic, turtle.detector = tools.Reminders(), Mic([words] * 8), None
 turtle.reminders.items, given, said = [], [], []
-turtle.ring = lambda reminder: said.append(reminder["text"])
+turtle.ring = lambda reminder: said.append(reminder["text"]) or turtle.mic.frames.extend([words] * 5)      # its own voice
 
 
 def cut_off(mic, **kwargs):
-    given.append(len(mic.frames))
+    given.append(len(mic.frames) + len(mic.mic.frames))
     if len(given) == 1:
         turtle.reminders.items = [{"text": "tea", "due": time.time() - 1}]
 

@@ -25,6 +25,7 @@ next number and the date.
 - The briefing no longer says "Good afternoon" in the middle of the night
 - Saving in Settings no longer erases your name or undoes what you changed by voice ("hide the mascot", "talk slower")
 - "Clear the log" also clears the two older log files
+- "Explain the last report" takes the newest website check, and no longer says a site it couldn't reach is fine
 - An alarm more than half an hour late (the laptop was off) is reported, not rung
 - "What did I miss?": the alarms and reminders that went off in the last day
 - Screenshots and files to your phone: "send me a screenshot", "send my CV to my phone", `/screenshot`, `/file my CV`. Asking from the phone works only after "let my phone get my files" is said at the laptop. Programs, anything named like a password or key, and files over 49 MB are never sent

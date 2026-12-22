@@ -312,16 +312,18 @@ MEANING = {
 def explain_last() -> str:
     """The newest website report, in plain words: what each missing protection means."""
     folder = config.DATA_DIR / "reports"
-    files = sorted(folder.glob("web-*.json")) if folder.is_dir() else []
+    files = sorted(folder.glob("web-*.json"), key=lambda f: (f.stem[-15:], f.stat().st_mtime)) if folder.is_dir() else []     # by date, not by site
     if not files:
         return "I haven't checked a website yet. Say, check the security of, and the address."
     try:
         report = json.loads(files[-1].read_text(encoding="utf-8"))
-        controls = report.get("controls", [])
+        controls = report.get("controls") or []
     except (OSError, ValueError, AttributeError):
         return "I couldn't read the last report."
     missing = [c for c in controls if isinstance(c, dict) and c.get("status") != "ok"]
     site = str(report.get("site") or "the site")
+    if report.get("error") or not controls:
+        return f"In the last check I couldn't reach {site}, so I can't say how safe it is."
     if not missing:
         return f"In the last check of {site}, every protection I look for was there. Nothing to fix."
     said = []
