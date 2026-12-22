@@ -2,6 +2,8 @@
 import isolate  # noqa: F401  (keeps your real data safe; must come first)
 
 import datetime as dt
+import inspect
+import re
 import time
 import types
 
@@ -213,6 +215,18 @@ Text Anna I'm late. Call me when you can. | contact_send
 send Anna a message saying I'm late, sorry! | contact_send
 Type open the door and close the window | dictate
 Don't open Spotify and close Chrome | AI
+Set a timer for 5 minutes and louder | 5.0, volume_up
+Set a timer for 5 minutes and screenshot | 5.0, screenshot
+Turn off the music and the keyboard light | play_pause_off, keyboard
+Send me a screenshot and set a timer for 5 minutes | AI
+Send my brother a picture and set a timer for 5 minutes | AI
+Write my brother a letter and play music | AI
+Text Anna I'm late and set a timer for 5 minutes | AI
+Take a note buy milk and turn left | add
+Play some music and louder | play_music, volume_up
+Play Thunder and brighter | thunder, brightness_change
+Open Spotify, and like this song. | like
+Cancel all my alarms and reminders | cancel
 Old, no date | AI"""
 for line in WISHES.splitlines():
     sentence, wanted = line.split(" | ")
@@ -221,6 +235,31 @@ assert tools.quick_reply("Open YouTube and play Shake It Off")[1][0]["app"] == "
 assert tools.quick_reply("Text Anna I'm late. Call me when you can.")[1][0]["say"] == "I'm late. Call me when you can."
 assert tools.quick_reply("Take a note buy milk and call mom")[1][0]["text"] == "buy milk and call mom"
 
+assert tools.quick_reply("Turn off the keyboard light and the music")[1] == [*tools.quick_reply("turn off the keyboard light")[1], *tools.quick_reply("turn off the music")[1]]
+assert tools.quick_reply("Set a timer for rice and peas for 10 minutes")[1][0]["text"] == "Your timer for rice and peas is done"
+
+# whichever two wishes you join: both are done, or the AI gets the sentence. None is lost, none gets the other's number.
+ONES = """set a timer for 5 minutes|wake me up at 7|turn the volume up|louder|brighter|brightness 40|screenshot|mute the laptop|play music|pause the music|
+keyboard light off|open spotify|dashboard|what time is it|tell me a joke|good morning|show my to-do list|cancel my alarms|lock the laptop|am I free tomorrow|
+start a focus timer|send me a screenshot|say that again|go to sleep""".replace("\n", "").split("|")
+alone = {}
+for one in ONES:
+    say, actions = tools.quick_reply(one) or ("", [])
+    alone[one] = actions or [{"type": "answer", "text": say}]
+    assert actions or say, one
+doable = set(re.findall(r'kind == "(\w+)"', inspect.getsource(tools.run_actions)))
+both, lost = 0, []
+for one in ONES:
+    for other in ONES:
+        reply = tools.quick_reply(f"{one[0].upper()}{one[1:]} and {other}")
+        both += reply is not None
+        if (one, other) == ("open spotify", "play music") or one in other or other in one:       # one wish: playing opens Spotify
+            continue
+        if reply and not (all(a in reply[1] for a in alone[one] + alone[other]) and all(a["type"] in doable for a in reply[1])):
+            lost.append((one, other, reply))
+assert not lost, "\n".join(map(str, lost))
+assert both > len(ONES) ** 2 / 2, both                         # and most of them without the AI
+
 # a fact is remembered once, also next to another wish
 facts = []
 memory.add_fact = lambda fact: facts.append(fact)
@@ -228,6 +267,11 @@ assert short("Remember that I like tea. Set a timer for 5 minutes.") == "answer,
 facts.clear()
 tools.quick_reply("Remember that I like tea. It is good.")
 assert len(facts) == 1, facts
+facts.clear()
+assert short("Set a timer for 5 minutes and remember that I like tea") == "5.0, answer" and facts == ["You like tea"], facts
+facts.clear()                                                  # the brain gets these: nothing is stored while reading
+for sentence in ("Remember that I like tea. No, coffee.", "Remember that I like tea. Never mind.", "Can you remember that I like tea and set a timer for 5 minutes"):
+    assert tools.quick_reply(sentence) is None and not facts, (sentence, facts)
 
 # "remind me again" and "snooze" repeat what just rang
 import missed

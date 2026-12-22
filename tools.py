@@ -535,13 +535,13 @@ def the_order(t: str, text: str):
 
 
 # These need your full attention, one at a time: never together with another wish.
-_ALONE = {"webcheck", "pccheck", "dictate", "telegram", "lab", "routine_timer", "routine", "copied", "screen", "quiz", "translate",
+_ALONE = {"repeat", "webcheck", "pccheck", "dictate", "telegram", "lab", "routine_timer", "routine", "copied", "screen", "quiz", "translate",
           "file", "tutor", "news", "disk", "clear_reminders", "click"}
 _FILLER = re.compile(rf"(?:(?:thanks?|thank you|please|okay|ok|hey|hi|hello|yes|yeah|no|nope|wait|sorry|actually|well|so|um+|uh+|{CALLED})(?: |$))*")
 # What comes after these is yours, with every "and" in it: "text Anna I'm late and lock the door"
 _YOUR_WORDS = re.compile(_POLITE + r"(?:text|send|message|write|type|dictate|say|spell|translate|search|google|youtube|look up|ask|tell (?!me\b)|"
                          r"call|remember|forget|(?:don't|do not|never) forget|my name|(?:take |make |add )?(?:a |this )?note)\b")
-_REMEMBERS = re.compile(r"(?:please )?(?:remember|forget|(?:don't|do not|never|don't) (?:forget|remember)|my name|i'?m called|i am called|delete (?:my|your) memory)\b|"
+_REMEMBERS = re.compile(_POLITE + r"(?:remember|forget|(?:don't|do not|never) (?:forget|remember)|my name|i'?m called|i am called|delete (?:my|your) memory)\b|"
                         rf".*\bcall me (?!(?:{'|'.join(NOT_NAMES)})\b)[a-z]")
 _SETS_A_TIME = re.compile(r"(?:remind me|wake me|(?:(?:set|put|make|start|add) )?(?:me )?(?:an?|another|the|my) (?:new )?(?:alarm|timer|reminder))\b")
 _NEXT_WISH = re.compile(rf"((?:[.!?;,]+\s+|[,?]?\s+(?:and|then)\s+)(?:(?:and|then|also|please)\s+)*)(?=(?:{_VERB}|what|how|(?:an?|another) (?:alarm|timer|reminder))\b)", re.I)
@@ -559,7 +559,8 @@ def _goes_on(before: str, piece: str) -> bool:
         return not _SETS_A_TIME.match(piece)
     if re.match(rf"{_POLITE}(?:add|put)\b", before):
         return not re.search(r"\blist\b", before) and bool(re.search(r"\blist\b", piece))      # "add call mom and send the letter to my list"
-    return len(piece.split()) == 1 and bool(re.match(rf"{_POLITE}play\b", before)) and piece not in ("pause", "mute", "stop")      # "play Give and Take"
+    title = re.match(rf"{_POLITE}play (?!(?:(?:some|the|my) )?(?:music|songs?)$)", before)
+    return len(piece.split()) == 1 and bool(title) and piece not in ("pause", "mute", "stop")      # "play Give and Take"
 
 
 def _wishes(text: str) -> list:
@@ -587,6 +588,52 @@ def _wishes(text: str) -> list:
     return [w for w in found if _tidy(w)]
 
 
+# The verb of "turn off the music and the keyboard light" counts for both.
+_SHARED = re.compile(_POLITE + r"((?:turn|switch) (?:on|off)|open|close|start|stop|show(?: me)?|cancel|delete|clear)\b")
+_AND_A_TIME = re.compile(rf"\b(?:and|then) (?:(?:and|then|also|please) )*{_SETS_A_TIME.pattern}")
+
+
+def _halves(wish: str, remote: bool) -> list:
+    """
+    Not every wish starts with a verb we know: "set a timer for 5 minutes and louder". If both halves are wishes on
+    their own and the answer to the whole does less than both, there are two. "Note buy milk and turn left" is one:
+    the "and" is in its text.
+    """
+    def does(words):                                     # reading "remember that..." would already store it
+        reply = None if _REMEMBERS.match(_tidy(words)) else quick_reply(words, remote, _split=False)
+        return reply and (reply[1] or [{"type": "words", "text": reply[0]}])
+
+    def is_order(words):
+        return any(rx.match(_tidy(words)) for rx in (_REMEMBERS, _ORDER, _QUESTION))
+
+    def kinds(actions):
+        return {action["type"] for action in actions or []}
+
+    glues = list(re.finditer(r",?\s+(?:and|then)\s+(?:(?:and|then|also|please)\s+)*", wish, re.I)) if len(wish) < 200 else []
+    whole = does(wish) if glues else None
+    if not whole or any(action.get("open") for action in whole):       # "open Spotify and like this song" is one action
+        return [wish]
+    for glue in glues:
+        first, second = wish[:glue.start()], wish[glue.end():]
+        around = re.findall(r"[\w']+", first)[-1:] + re.findall(r"[\w']+", second)[:1]
+        in_its_text = r"\b(?:\W+(?:and|then|also|please))+\W+".join(map(re.escape, around))
+        if len(around) < 2 or re.search(in_its_text, str(whole), re.I):
+            continue
+        if kinds(does(first)) == kinds(whole) and _goes_on(_tidy(first), _tidy(second)):
+            continue                                     # "remind me to eat at 5 and play music"
+        verb = _SHARED.match(_tidy(first))
+        if verb and not is_order(second) and does(f"{verb[1]} {second}"):
+            second = f"{verb[1]} {second}"
+        answers = does(first), does(second)
+        if all(answers):
+            two = whole in answers or not kinds(answers[0] + answers[1]) <= kinds(whole)
+        else:
+            two = whole in answers and is_order(second if whole == answers[0] else first)
+        if two:
+            return [first, *_halves(second, remote)]
+    return [wish]
+
+
 def _several(text: str, remote: bool):
     """
     "Set a timer for 5 minutes and tell me a joke. Thanks." has two wishes. Returns (words, actions) if all can
@@ -596,12 +643,19 @@ def _several(text: str, remote: bool):
     sentences = re.split(r"[.!?]+\s+", text)
     if len(sentences) > 1 and _TAKEN_BACK.fullmatch(_tidy(sentences[-1])):
         return None                                      # "text Anna I'm late. no, don't"
-    wishes = _wishes(text)
+    if _YOUR_WORDS.match(_tidy(text)) and _AND_A_TIME.search(_tidy(text)):
+        return None                                      # "text Anna I'm late and set a timer": for Anna or for Turtle?
+    pieces = _wishes(text)
+    wishes = [half for piece in pieces for half in _halves(piece, remote)]
     if len(wishes) < 2:                                  # rewritten: "open YouTube and play Hello"
         return bool(wishes) and wishes[0] != text and quick_reply(wishes[0], remote, _split=False) or False
     last = _tidy(wishes[-1])
     if _TAKEN_BACK.fullmatch(last) or _FILLER.fullmatch(last) and re.match(r"(?:no|nope|wait|sorry)\b", last):
         return None                                      # "Play music. No." or "... Never mind."
+
+    def understood(part):                                # these change things while they are read: later
+        return bool(_REMEMBERS.match(_tidy(part))) or quick_reply(part, remote, _split=False)
+
     parts = []
     for wish in wishes:
         oops = re.match(_OOPS, wish)
@@ -609,11 +663,11 @@ def _several(text: str, remote: bool):
             parts.append(wish)
             continue
         instead = wish[oops.end():]                      # "Set an alarm for 7. No, for 8."
-        if not (_ORDER.match(_tidy(parts[-1])) or quick_reply(parts[-1], remote, _split=False)):
+        if not (_ORDER.match(_tidy(parts[-1])) or understood(parts[-1])):
             parts.append(instead)                        # nothing to correct: "I'm tired. No, wait, play music."
             continue
         # "No, open Chrome" corrects; the "no" in "No music" doesn't
-        if re.search(r"\bno(?:pe)?\s+$", oops[0], re.I) or not quick_reply(instead, remote, _split=False):
+        if re.search(r"\bno(?:pe)?\s+$", oops[0], re.I) or not understood(instead):
             instead = _another_time(parts[-1], instead)
         if not instead:
             return None
@@ -624,16 +678,17 @@ def _several(text: str, remote: bool):
              not any(f" {words[i]} " in f" {other} " and (j > i or other != words[i]) for j, other in enumerate(words) if j != i)]
     if len(parts) < 2:
         return quick_reply(parts[0], remote, _split=False) if parts else False
-    changes = [bool(_REMEMBERS.match(_tidy(p))) for p in parts]       # these change things while they are read: last
-    found = [change or quick_reply(p, remote, _split=False) for p, change in zip(parts, changes)]
+    found = [understood(p) for p in parts]
     if not all(found):
+        if len(wishes) > len(pieces):
+            return None                                  # the answer to one half would hide the other
         if not any(found) or _YOUR_WORDS.match(_tidy(parts[0])):
             return False
         wanted = sum(bool(f or _ORDER.match(_tidy(p)) or _QUESTION.match(_tidy(p))) for f, p in zip(found, parts))
         return None if wanted > 1 else False
     if len(parts) > 6 or any(a["type"] in _ALONE for f in found if f is not True for a in f[1]):
         return None
-    found = [quick_reply(p, remote, _split=False) if change else f for p, f, change in zip(parts, found, changes)]
+    found = [quick_reply(p, remote, _split=False) if f is True else f for p, f in zip(parts, found)]
     if not all(found):
         return None
     actions = []
@@ -1584,6 +1639,7 @@ def _what_to_say(about: str, kind: str, before: str) -> str:
         m = re.fullmatch(r"to (.+)", about)
         return f"Wake up! {m.group(1)[:1].upper()}{m.group(1)[1:]}" if m else "Wake up! It's your alarm"
     if kind == "timer":
+        about = re.sub(r"\s+for$", "", about)            # "a timer for pasta for 10 minutes"
         m = re.fullmatch(r"(?:for|to) (.+)", about)
         name = re.search(r"\b(?:a|an|the|my) ([a-z]{3,}(?: [a-z]{3,})?)$", before)
         return (f"Your timer is done: {m.group(1)}" if m and about.startswith("to ") else f"Your timer for {m.group(1)} is done" if m else
