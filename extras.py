@@ -45,16 +45,17 @@ def read_notes() -> str:
 
 
 def delete_notes(last_only=False) -> str:
-    saved = notes()
-    if not saved:
-        return "You have no notes."
-    if last_only:
-        store.write_json(_notes_file(), saved[:-1])
-        return "I deleted your last note."
-    # Keep a copy, in case it was said by mistake.
-    store.write_json(_notes_file().with_name("notes_deleted.json"), saved)
-    store.write_json(_notes_file(), [])
-    return "All notes deleted."
+    with _lock:
+        saved = notes()
+        if not saved:
+            return "You have no notes."
+        if last_only:
+            store.write_json(_notes_file(), saved[:-1])
+            return "I deleted your last note."
+        # Keep a copy, in case it was said by mistake.
+        store.write_json(_notes_file().with_name("notes_deleted.json"), saved)
+        store.write_json(_notes_file(), [])
+        return "All notes deleted."
 
 
 # ------------------------------------------------------------------ sums

@@ -107,3 +107,21 @@ said.clear()
 turtle.ring({"text": "Wake up! It's your alarm", "due": time.time() - 5})
 assert said[0][1], said
 print("late alarm: ok")
+
+# stopping the noise must not delete tomorrow's alarm
+missed.clear()
+clock = tools.Reminders()
+clock.items = [{"text": "Wake up! It's your alarm", "due": time.time() - 1, "repeat": "daily"}]
+assert clock.pop_due() and len(clock.items) == 1
+missed.note("Wake up! It's your alarm")
+for phrase in ("turn off the alarm", "stop the alarm", "switch off my alarm"):
+    said = tools.run_actions(tools.quick_reply(phrase)[1], clock)
+    assert len(clock.items) == 1, (phrase, said)
+tools.run_actions(tools.quick_reply("cancel my alarm")[1], clock)       # said plainly, it does go
+assert not clock.items
+for phrase in ("turn off all alarms", "turn off the 5 am alarm", "stop all my alarms"):
+    assert tools.quick_reply(phrase)[1][0]["do"] == "cancel", phrase
+for phrase in ("turn off the music and set an alarm for 7", "turn off the light when the timer ends"):
+    got = tools.quick_reply(phrase)
+    assert not got or all(a.get("do") != "cancel" for a in got[1]), (phrase, got)
+print("alarm off: ok")

@@ -555,11 +555,14 @@ def quick_reply(text: str, remote=False, _split=True):
     early = parse_laptop(t) or parse_music_or_web(t)
     if early and early["type"] in ("laptop", "media"):
         return "", [early]
+    off = parse_alarm_off(t)                    # before "turn off" = go to sleep
+    if off:
+        return "", [off]
     # "Turn off", "shut up", "be quiet", "stop listening"... anywhere in a short sentence = go to sleep.
     about_it = re.match(r"(what|how|why|when|where|who|does|do|is|are)\b", t) or \
         re.search(r"\bmean(s|ing)?\b|\b(don't|do not) (want (to|you to) )?(go|turn|stop|be|shut)\b", t)
     if len(t.split()) <= 8 and not about_it and re.search(
-            r"\b(turn (it )?off(?! (your|my|his|her|their|a) )(?! (the )?(alarm|timer|reminder)s?\b)|shut up|be quiet|go away|stop (it|talking|listening)|leave me alone|"
+            r"\b(turn (it )?off(?! (your|my|his|her|their|a) )|shut up|be quiet|go away|stop (it|talking|listening)|leave me alone|"
             r"go to sleep|not talking to you|i'?m not talking to you)\b", t):
         return "Okay.", [{"type": "sleep"}]
     job = parse_pc(t)
@@ -1021,6 +1024,21 @@ def _plain_times(t: str) -> str:
     return t
 
 
+def parse_alarm_off(t: str):
+    """"Turn off the alarm", "stop all my alarms", "switch off the 5 am alarm" - and nothing longer than that."""
+    m = re.fullmatch(r"(?:please |can you |could you )?(?:stop|turn off|switch off)"
+                     r"((?: (?:all|of|my|the|every|daily|focus|pomodoro|\d{1,2}(?::\d\d)?(?: ?[ap]\.?m\.?)?))*)"
+                     r" (alarms?|timers?|reminders?)(?: please)?[.!]?", t)
+    if not m:
+        return None
+    words = m.group(1).split()
+    action = {"type": "reminders", "do": "cancel", "kind": m.group(2),
+              "what": " ".join(w for w in words if w != "daily")}
+    if m.group(2) == "alarm" and set(words) <= {"my", "the"}:
+        action["just_quiet"] = True            # right after one rang, it means "that noise", not tomorrow's
+    return action
+
+
 def parse_reminder_control(t: str):
     """"What are my reminders", "cancel my alarm", "cancel the stretch reminder"."""
     if re.fullmatch(r"(what are|what's|list|read|show( me)?|tell me)( all)?( of)?( my| the)? (reminders|alarms|timers)|"
@@ -1033,7 +1051,7 @@ def parse_reminder_control(t: str):
     m = re.fullmatch(r"(?:cancel|stop|end|finish)(?: the| my)? (focus|pomodoro)(?: session| mode| time| timer)?", t)
     if m:
         return {"type": "reminders", "do": "cancel", "kind": "timers", "what": m.group(1)}
-    m = re.fullmatch(r"(?:please |can you |could you )?(?:cancel|delete|remove|clear|stop|turn off|switch off)(?: (.*?))?"
+    m = re.fullmatch(r"(?:please |can you |could you )?(?:cancel|delete|remove|clear|stop)(?: (.*?))?"
                      r" ?\b(reminders?|alarms?|timers?)\b(?: (.*))?", t)
     if m:
         what = " ".join(part for part in (m.group(1), m.group(3)) if part)
@@ -1128,6 +1146,11 @@ def _say_duration(minutes: float) -> str:
 
 # main.py fills this in: things only the window side can do (like opening the dashboard).
 UI_HOOKS = {}
+
+
+def _alarm_just_rang() -> bool:
+    import missed
+    return any("alarm" in i["text"].lower() and time.time() - i["at"] < 15 * 60 for i in missed.load())
 
 
 def run_actions(actions, reminders: Reminders):
@@ -1317,7 +1340,9 @@ def run_actions(actions, reminders: Reminders):
                 notes.append("Here I am!" if action.get("show", True) else "Okay, hiding.")
                 replace = True
             elif kind == "reminders":
-                if action.get("do") == "cancel":
+                if action.get("do") == "cancel" and action.get("just_quiet") and _alarm_just_rang():
+                    notes.append("Okay, the alarm is off.")
+                elif action.get("do") == "cancel":
                     notes.append(reminders.cancel(str(action.get("kind") or "reminder"), str(action.get("what") or "")))
                 elif action.get("do") == "left":
                     notes.append(reminders.time_left())
