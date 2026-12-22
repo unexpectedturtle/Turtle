@@ -122,7 +122,7 @@ def tidy(reply) -> dict:
 
 
 # Laptop settings you may change from your phone: sound, screen, keyboard light, mode, lock. Never typing, opening apps or files.
-PHONE_LAPTOP = ("battery", "volume", "mute", "brightness", "brightness_change", "mode", "keyboard", "keyboard_effect",
+PHONE_LAPTOP = ("battery", "volume", "mute", "unmute", "brightness", "brightness_change", "mode", "keyboard", "keyboard_effect",
                 "keyboard_colour", "lock", "screenshot")
 
 

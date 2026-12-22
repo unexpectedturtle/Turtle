@@ -77,7 +77,7 @@ COMMANDS = [("today", "Morning briefing"), ("todo", "My to-do list"), ("add", "A
             ("note", "Save a note: /note buy a cable"), ("notes", "Read my notes"), ("status", "How is my laptop"),
             ("battery", "Battery level"), ("focus", "Focus time this week"), ("disk", "What fills the disk"), ("news", "Three security headlines"),
             ("volume", "Sound: /volume 30"), ("louder", "Sound a bit louder"), ("quieter", "Sound a bit quieter"), ("brightness", "Screen: /brightness 60"), ("mode", "Laptop mode: /mode turbo"),
-            ("keys", "Keyboard light: /keys 50"), ("mute", "Mute or unmute"), ("lock", "Lock the laptop"),
+            ("keys", "Keyboard light: /keys 50"), ("mute", "Mute (to undo it, write: unmute)"), ("lock", "Lock the laptop"),
             ("screenshot", "A picture of the screen"), ("file", "Send me a file: /file my CV"), ("check", "Check Turtle is working"), ("pause", "Pause the music"), ("next", "Next song"), ("previous", "Previous song"), ("help", "What I can do"), ("off", "Switch the bot off")]
 HELP = "\n".join(f"/{name} - {what}" for name, what in COMMANDS) + "\n\nOr just write to me."
 LABELS = [*MENU, *ASK]

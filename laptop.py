@@ -17,6 +17,7 @@ import ctypes
 import struct
 import subprocess
 import time
+import uuid
 from ctypes import wintypes
 
 # ----------------------------------------------------------------------------- volume
@@ -43,9 +44,40 @@ def change_volume(delta: int) -> str:
     return "Louder." if delta > 0 else "Quieter."
 
 
-def mute() -> str:
-    _press(VK_VOLUME_MUTE)
-    return "Muted. Say it again to unmute."
+def is_muted():
+    """Is the sound off? Asks Windows' sound control and changes nothing. None: it doesn't say."""
+    def name(text):
+        return (ctypes.c_byte * 16).from_buffer_copy(uuid.UUID(text).bytes_le)
+
+    def call(thing, place, *arguments):          # Windows' sound control is a table of functions, in a fixed order
+        table = ctypes.cast(thing, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]
+        kinds = [ctypes.c_void_p] + [type(a) if hasattr(a, "value") else ctypes.c_void_p for a in arguments]
+        return ctypes.WINFUNCTYPE(ctypes.HRESULT, *kinds)(table[place])(thing, *arguments)
+
+    sounds, speaker, volume, muted = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p(), wintypes.BOOL()
+    try:
+        ctypes.WinDLL("ole32").CoInitializeEx(None, 0)
+        ctypes.OleDLL("ole32").CoCreateInstance(name("BCDE0395-E52F-467C-8E3D-C4579291692E"), None, 1, name("A95664D2-9614-4F35-A746-DE8DB63617E6"), ctypes.byref(sounds))
+        call(sounds, 4, ctypes.c_int(0), ctypes.c_int(1), ctypes.byref(speaker))                      # the speakers in use
+        call(speaker, 3, name("5CDF2C82-841E-4546-9722-0CF74078229A"), wintypes.DWORD(23), ctypes.c_void_p(None), ctypes.byref(volume))
+        call(volume, 15, ctypes.byref(muted))
+        return bool(muted.value)
+    except OSError:                              # no speakers at all
+        return None
+    finally:
+        for thing in (volume, speaker, sounds):
+            if thing.value:
+                call(thing, 2)                   # give it back
+
+
+def mute(on=True) -> str:
+    """Windows only has one key for both, so look first: "mute" must never turn the sound on."""
+    now = is_muted()
+    if now is None or now is not on:
+        _press(VK_VOLUME_MUTE)
+    if now is None:
+        return "I pressed the mute key."
+    return "Muted. Say unmute to hear me again." if on else "The sound is on."
 
 
 # ----------------------------------------------------------------------------- brightness

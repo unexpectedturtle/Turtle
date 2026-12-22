@@ -553,10 +553,34 @@ def forget_reply(t: str, remote=False):
             + ". For all facts and old talks, say: forget everything about me."), []
 
 
+# Short commands and what speech recognition made of them (in noise, or with an accent). Whole sentences only, so ordinary talk stays as it is.
+_ENDS = r"(?=[\s.!?]*$)"
+_MISHEARD = [(re.compile(wrong, re.I), right) for wrong, right in (
+    (rf"^((?:(?:set|switch|go|put|change)(?: it)? (?:to|on|into) |turn on )?)(?:triple|turtle|terrible) mode{_ENDS}", r"\1turbo mode"),
+    (rf"^((?:(?:set|switch|go|put|change)(?: it)? (?:to|on|into) |turn on )?)silence mode{_ENDS}", r"\1silent mode"),
+    (rf"^((?:(?:set|switch|go|put|change)(?: it)? (?:to|on|into) |turn on )?)(?:bounce|bounced|balance) mode{_ENDS}", r"\1balanced mode"),
+    (rf"^(?:luck|lack) (my|the) (laptop|computer|pc){_ENDS}", r"lock \1 \2"),
+    (rf"^(?:f?rightness|lightness) (maximum|minimum|up|down|\d+(?: percent|%)?){_ENDS}", r"brightness \1"),
+    (rf"^(?:it was|who's|quit|quits) me on (?!the\b|my\b|your\b|that\b|a\b)([\w ]+?){_ENDS}", r"quiz me on \1"),
+    (r"\bkeyword,? (?=lights?\b)", "keyboard "),
+    (rf"^(?:keyboard|keyword),? (?:lite|like|lights?),? (?:media|median){_ENDS}", "keyboard light medium"),
+    (rf"^keyboard (?:lite|like) (?=(?:maximum|minimum|medium|high|low|off|on|\d+){_ENDS})", "keyboard light "),
+    (rf"^(?:sub)?scribe my screen{_ENDS}", "describe my screen"),
+    (r"^(?:week|walk) me up (?=(?:at|in|tomorrow)\b)", "wake me up "),
+    (rf"^how long (?:he's|has(?: it)?|is it|it's) left on my (?:timer|timing){_ENDS}", "how long is left on my timer"))]
+# "at 6.30": a time, when the sentence is about one
+_ABOUT_TIME = re.compile(r"\b(?:remind|wake|alarms?|snooze|calendar|meeting|appointment)\b", re.I)
+_DOT_TIME = re.compile(r"\b(at|until|till|before|by|around|(?<=alarm )(?:for|to)|(?<=up )for) ((?:[01]?\d|2[0-3]))\.([0-5]\d)(?![\d%]|\.\d| ?(?:percent|euros?|dollars?|kilos?|km|kilometers?|miles?|hours?|minutes?)\b)", re.I)
+
+
 def fix_misheard(text: str) -> str:
     """Speech recognition often writes "Notion" as "motion". Put it back, but only where an app or
     widget is meant, so "the laws of motion" stays as it is."""
     text = re.sub(r"\b(voice (?:message|note) to (?:my|the) )(?:television|delegate|telegraph|telegramme)\b", r"\1telegram", text, flags=re.IGNORECASE)
+    if _ABOUT_TIME.search(text):
+        text = _DOT_TIME.sub(r"\1 \2:\3", text)
+    for wrong, right in _MISHEARD:
+        text = wrong.sub(right, text)
     text = re.sub(r"\b(windows|silent|turbo|performance|balanced|game|sleep|focus) mod(?=[\s.!?]*$)", r"\1 mode", text, flags=re.IGNORECASE)
     text = re.sub(r"^((?:start|stop|cancel|pause)(?: the| a)?),? (?:pomodora|polo[- ]?dota|pomodoros?|promo ?doro|pomodor)(?=[\s.!?]*$)", r"\1 pomodoro", text, flags=re.IGNORECASE)
     text = re.sub(r"^to let (?=(?:my|all my|the|that|this) (?:\w+ )?(?:notes?|reminders?|tasks?|alarms?)\b)", "delete ", text, flags=re.IGNORECASE)
@@ -963,7 +987,7 @@ def quick_reply(text: str, remote=False, _split=True):
     about_it = re.match(r"(what|how|why|when|where|who|does|do|is|are)\b", t) or \
         re.search(r"\bmean(s|ing)?\b|\b(don't|do not) (want (to|you to) )?(go|turn|stop|be|shut)\b", t)
     if len(t.split()) <= 8 and not about_it and re.search(
-            r"\b(turn (it )?off(?! (your|my|his|her|their|a) )|shut up|be quiet|go away|stop (it|talking|listening)|leave me alone|"
+            rf"\b(turn (it )?off(?=$| (?:now|then|for now|please|again|yourself|thanks?|thank you|{CALLED})\b)|shut up|be quiet|go away|stop (it|talking|listening)|leave me alone|"
             r"go to sleep|not talking to you|i'?m not talking to you)\b", t):
         return "Okay.", [{"type": "sleep"}]
     job = parse_pc(t)
@@ -1036,6 +1060,9 @@ def parse_laptop(t: str):
                             rf"(show|open|check)( me)?( the| my)? (cpu|gpu|ram|processor|graphics card|memory)", t):
         return {"type": "dashboard", "show": True}
     # --- performance modes (ASUS Armoury Crate modes)
+    if re.fullmatch(r"(?:(?:can|could) you )?(?:turn|switch) off (?:the )?(?:turbo|game|gaming|silent|quiet|performance) mode|(?:turn|switch) (?:the )?(?:turbo|game|gaming|silent|quiet|performance) mode off|"
+                    r"(?:disable|stop|leave|exit) (?:the )?(?:turbo|game|gaming|silent|quiet|performance) mode", t):
+        return {"type": "laptop", "do": "mode", "value": "balanced"}
     # Only "... mode" / "... profile", or a clear order ending in the mode's name. Never a question.
     modes = r"(turbo|game|gaming|silent|quiet|performance|balanced)"
     ask = r"(?:(?:hey|okay|ok|so|now) )?(?:(?:can|could) you |i want |give me )?"
@@ -1088,7 +1115,9 @@ def parse_laptop(t: str):
             r"(?:the |my |laptop |system )*(?:volume|sound)(?: level)?(?: up| down)?(?: (?:to|at|by))?"
             r"(?: a)? [a-z0-9]+ ?(?:%|percent)?", t):
         return {"type": "laptop", "do": "volume", "value": value}
-    if re.fullmatch(r"(mute|unmute)( the)?( sound| volume| laptop)?", t):
+    if re.fullmatch(r"unmute(?: (?:the|my))?(?: sound| volume| laptop| computer)?|turn (?:the )?(?:sound|volume) (?:back )?on|turn (?:back )?on (?:the )?(?:sound|volume)", t):
+        return {"type": "laptop", "do": "unmute"}
+    if re.fullmatch(r"mute(?: (?:the|my))?(?: sound| volume| laptop| computer)?|turn (?:the )?(?:sound|volume) off|turn off (?:the )?(?:sound|volume)", t):
         return {"type": "laptop", "do": "mute"}
     return None
 
@@ -1112,7 +1141,8 @@ def parse_music_or_web(t: str):
         return {"type": "media", "key": "play_pause_off"}
     if re.fullmatch(r"(resume|continue|unpause)( the| my)?( music| song| spotify)?", t):
         return {"type": "play_music", "query": ""}
-    if re.fullmatch(r"(next|skip)( this)?( song| track| one| music)?|(play|put on|turn on)( the)? next (song|track|one|music)", t):
+    t = re.sub(r"^(?:a (?:bit|little) (?=louder|quieter))|(?<=[a-z]) a (?:little )?(?:bit|little)$", "", t) if re.search(r"\b(?:up|down|louder|quieter)\b", t) else t
+    if re.fullmatch(r"(next|skip)( this| the)?( song| track| one| music)?|(play|put on|turn on)( the)? next (song|track|one|music)", t):
         return {"type": "media", "key": "next"}
     if re.fullmatch(r"(previous|last|go back( to the)?( previous)?)( song| track)", t):
         return {"type": "media", "key": "previous"}
@@ -2087,8 +2117,8 @@ def run_actions(actions, reminders: Reminders):
                     notes.append(laptop.change_brightness(int(value)))
                 elif do == "volume":
                     notes.append(laptop.set_volume(int(value)))
-                elif do == "mute":
-                    notes.append(laptop.mute())
+                elif do in ("mute", "unmute"):
+                    notes.append(laptop.mute(do == "mute"))
                 else:                                    # the AI made something up, like "turn off"
                     notes.append("I can't do that one yet.")
                 replace = True

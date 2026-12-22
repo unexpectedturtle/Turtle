@@ -111,6 +111,11 @@ apps._cache.update(time=_time.time() + 10 ** 9, apps={
 # ... or take a picture of your windows, or look where your mouse is.
 real_see, screen.see = screen.see, lambda point: ("", [], False, "I don't see an open window.", None)
 
+# ... or ask Windows about the sound.
+import laptop  # noqa: E402
+
+laptop.is_muted = lambda: False
+
 # ... or read your messages.
 import messages  # noqa: E402
 

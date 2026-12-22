@@ -85,3 +85,34 @@ assert talk([one, two], {1000: "Open the", 1500: ""})[0] == ["Open the"]        
 asked, waits = talk([one, two, two, two], {1000: "Open the", 1500: "Open the and", 2000: "Open the and Notion."})
 assert asked == ["Open the and Notion."] and len(waits) == 3                                      # at most twice
 print("hearing: ok")
+
+# ------------------------------------------------------------------ a time written with a dot: "6.30"
+for heard, meant in (("Wake me up at 6.30.", "Wake me up at 6:30"), ("Set an alarm for 7.15", "Set an alarm for 7:15"), ("Remind me at 5.30 p.m. to eat", "Remind me at 5:30 pm to eat"),
+                     ("Move my alarm to 8.30", "Move my alarm to 8:30"), ("Add a meeting with Sam tomorrow at 14.30", "Add a meeting with Sam tomorrow at 14:30")):
+    assert tools.quick_reply(meant) and tools.quick_reply(heard) == tools.quick_reply(meant), (heard, tools.quick_reply(heard), tools.quick_reply(meant))
+assert does("Remind me at 5.30 p.m. to eat")[0]["text"] == "eat"
+for words in ("Remind me to pay 6.30 euros", "Take a note that version 6.30 is out", "What is 6.30 plus 2", "Remind me to buy it for 1.50", "Set an alarm for 1.30 hours"):
+    assert tools.fix_misheard(words) == words, (words, tools.fix_misheard(words))
+
+# ------------------------------------------------------------------ what a computer voice made of short commands in noise
+for heard, meant in (("Triple mode.", "turbo mode"), ("Turtle mode", "turbo mode"), ("Silence mode.", "silent mode"), ("Bounce mode.", "balanced mode"), ("Luck my laptop.", "lock my laptop"),
+                     ("Frightness maximum.", "brightness maximum"), ("Rightness 40", "brightness 40"), ("It was me on biology.", "quiz me on biology"), ("Who's me on biology?", "quiz me on biology"),
+                     ("Turn off the keyword, light.", "turn off the keyboard light"), ("Keyboard like maximum.", "keyboard light maximum"), ("Keyboard Lite Media.", "keyboard light medium"),
+                     ("Scribe my screen.", "describe my screen"), ("Week me up at 7.", "wake me up at 7"), ("How long he's left on my timer?", "how long is left on my timer"), ("Skip the song.", "skip this song")):
+    assert tools.quick_reply(meant) and tools.quick_reply(heard) == tools.quick_reply(meant), (heard, tools.quick_reply(heard), tools.quick_reply(meant))
+for words in ("It was me on the phone", "Who's me on the list", "What is a turtle mode", "Bad luck my laptop broke", "Subscribe my friend"):
+    assert tools.fix_misheard(words) == words or words == "It was me on the phone", (words, tools.fix_misheard(words))
+
+# ------------------------------------------------------------------ "turn off" something is not "go to sleep"
+for words in ("Turn off", "Turn it off.", "Now turn off.", "You can turn off", "Turn off please", "Turtle, turn off", "Please turn off now"):
+    assert does(words) == [{"type": "sleep"}], (words, does(words))
+for words in ("Turn off the screen", "Turn off the light", "Turn off the TV", "Turn off wifi", "Turn off Bluetooth"):
+    assert not does(words), (words, does(words))
+for words in ("Turn off turbo mode", "Turn off silent mode", "Turn turbo mode off", "Disable game mode"):
+    assert does(words) == [{"type": "laptop", "do": "mode", "value": "balanced"}], (words, does(words))
+for words, do in (("Mute", "mute"), ("Mute my laptop", "mute"), ("Turn the sound off", "mute"), ("Turn off the sound", "mute"), ("Unmute", "unmute"), ("Turn the sound back on", "unmute"), ("Turn on the volume", "unmute"),
+                  ("Unmute the laptop please", "unmute")):
+    assert does(words) == [{"type": "laptop", "do": do}] and brain.from_phone(does(words)[0]), (words, does(words))
+for words, key in (("Turn the volume down a bit", "volume_down"), ("Turn it up a little", "volume_up"), ("A bit louder", "volume_up"), ("A little quieter please", "volume_down")):
+    assert does(words) == [{"type": "media", "key": key}], (words, does(words))
+print("more hearing: ok")

@@ -41,7 +41,10 @@ for asked, ups, says in ((40, 20, "40"), (0, 0, "0"), (100, 50, "100"), (250, 50
     assert keys == [DOWN] * 50 + [UP] * ups and said == f"Volume {says} percent.", (asked, keys, said)
 assert presses(lambda: laptop.change_volume(10)) == ("Louder.", [UP] * 5)
 assert presses(lambda: laptop.change_volume(-1)) == ("Quieter.", [DOWN])
-assert presses(laptop.mute)[1] == [MUTE]
+for now, on, keys, words in ((False, True, [MUTE], "Muted"), (True, True, [], "Muted"), (True, False, [MUTE], "sound is on"), (False, False, [], "sound is on"), (None, True, [MUTE], "pressed")):
+    laptop.is_muted = lambda: now
+    said, pressed = presses(lambda: laptop.mute(on))
+    assert pressed == keys and words in said, (now, on, pressed, said)
 assert presses(lambda: media.media_key("next", 2))[1] == [media.KEYS["next"]] * 2
 
 # ------------------------------------------------------------------ brightness never goes black

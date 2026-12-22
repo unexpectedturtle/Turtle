@@ -18,6 +18,11 @@ next number and the date.
 - More misheard words are put right: "silent mod", "to let my notes", "passive question" in a quiz, or the same sentence heard three
   times. "Windows mode", "sleep mode", "show your interface" and just "to-do list" work too
 - Sentences that speech recognition makes up out of noise ("I hope you enjoyed the video") are ignored
+- A time that speech recognition writes with a dot ("remind me at 5.30 p.m. to eat") is right: it became 5 in the morning
+- "Turn off the screen", "turn off the light" and "turn off turbo mode" no longer send Turtle to sleep. The last one switches to balanced mode
+- "Mute" never turns the sound on, and "unmute" never turns it off: Turtle looks first. "Turn the sound off" and "turn the volume down
+  a bit" work too
+- Short commands in noise are understood more often: "triple mode", "rightness maximum", "it was me on biology" (quiz me on biology)
 - In Telegram, a button that waits for your words ("Add a task") stops waiting after ten minutes, so a later message is not added to
   the list by mistake. Long answers with many emojis arrive, and long answers are no longer cut in the middle of a word
 - Real alarms: an alarm rings like a clock until you say "Hey Turtle" or press the hotkey (up to 10 minutes), then "snooze" or "snooze 5 minutes" sets it again
