@@ -95,7 +95,12 @@ def open_website(url: str) -> str:
 # ------------------------------------------------------------------ reminders
 def _is_reminder(item) -> bool:
     return (isinstance(item, dict) and isinstance(item.get("text"), str) and isinstance(item.get("repeat", ""), str)
-            and isinstance(item.get("due"), (int, float)) and 0 < item["due"] < 4e9)
+            and isinstance(item.get("due"), (int, float)) and 0 < item["due"] < 4e9
+            and ("pomodoro" not in item or _is_pomodoro(item["pomodoro"])))
+
+
+def _is_pomodoro(state) -> bool:
+    return isinstance(state, dict) and type(state.get("round")) is int and type(state.get("work")) is int and isinstance(state.get("phase"), str)
 
 
 ROUTINE_LATE = 30 * 60          # seconds
@@ -131,7 +136,7 @@ def log_focus(minutes: int):
     days = store.read_json(path, dict)
     today = dt.date.today().isoformat()
     days[today] = days.get(today, 0) + int(minutes)
-    store.write_json(path, days)
+    store.try_write_json(path, days)
 
 
 def focus_summary() -> str:
@@ -215,8 +220,9 @@ class Reminders:
         self.lock = threading.Lock()
         self.items = [r for r in store.read_json(path, list) if _is_reminder(r)]
 
-    def _save(self):
-        store.write_json(self.path, self.items)
+    def _save(self) -> bool:
+        """False if the disk is full or the file is locked: the reminders still ring as long as Turtle runs."""
+        return store.try_write_json(self.path, self.items)
 
     def any_due(self) -> bool:
         now = time.time()
@@ -224,7 +230,7 @@ class Reminders:
 
     def add(self, text: str, minutes: float = None, at: str = None, repeat: str = None, day: str = None) -> str:
         """Add a reminder `minutes` from now, or at a clock time like '15:30' or '3:30 PM'."""
-        when = None
+        when, repeat = None, str(repeat or "").strip().lower()
         if at:
             when = _parse_clock_time(at)
             if when is not None and day and str(day).lower() not in ("today", "tonight"):
@@ -246,12 +252,12 @@ class Reminders:
                 item["repeat"], item["clock"] = repeat, f"{when:%H:%M}"
             self.items.append(item)
             self.items.sort(key=lambda r: r["due"])
-            self._save()
+            but = "" if self._save() else " But I couldn't save it, so it's gone if I restart."
         do = "wake" if text.startswith("Wake up!") else "remind"
         if repeat in REPEATS:
             often = f"every {when:%A}" if repeat == "weekly" else REPEATS[repeat][1]
-            return f"Okay, I'll {do} you {often} at {when.strftime('%I:%M %p').lstrip('0')}."
-        return f"Okay, I'll {do} you {_say_when(when)}."
+            return f"Okay, I'll {do} you {often} at {when.strftime('%I:%M %p').lstrip('0')}.{but}"
+        return f"Okay, I'll {do} you {_say_when(when)}.{but}"
 
     def pop_due(self):
         """Remove and return reminders whose time has come."""
@@ -1715,6 +1721,7 @@ def run_actions(actions, reminders: Reminders):
     for action in actions or []:
         if not isinstance(action, dict):
             continue
+        action = {key: value for key, value in action.items() if value is not None}       # null from an AI: the same as left out
         kind = action.get("type")
         try:
             if kind == "open_app" and action.get("name"):

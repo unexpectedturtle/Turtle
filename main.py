@@ -244,12 +244,20 @@ class Assistant(threading.Thread):
         """Is "only answer to my voice" on, and has it learned your voice?"""
         return bool(config.ONLY_MY_VOICE and self.voice_id and self.voice_id.voiceprint is not None)
 
+    def ask_brain(self, text):
+        """(what to say, go to sleep?). Whatever goes wrong while answering, you hear so: silence helps nobody."""
+        try:
+            return self.brain.handle(text, say_now=self.say)
+        except Exception:
+            log.exception("An answer went wrong")
+            return "Sorry, that didn't work.", False
+
     def run_command(self, text):
         """Do something chosen from a menu, exactly as if it had been said."""
         log.info("Menu: %r", text)
         self.bridge.state.emit("thinking")
         self.bridge.caption.emit(text, "")
-        reply, _sleep = self.brain.handle(text, say_now=self.say)
+        reply, _sleep = self.ask_brain(text)
         if reply:
             self.announce(reply)
         self.bridge.state.emit("sleeping")
@@ -452,7 +460,7 @@ class Assistant(threading.Thread):
                 continue
             self.bridge.caption.emit(text, "")
             started = time.time()
-            reply, sleep = self.brain.handle(text, say_now=self.say)
+            reply, sleep = self.ask_brain(text)
             log.info("Reply from %s (%.1fs): %s", self.brain.last_source, time.time() - started,
                      f"({len(reply)} private letters)" if self.brain.private else repr(reply))
             cut_in = False

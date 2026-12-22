@@ -31,7 +31,7 @@ def load() -> list:
 def note(text: str, unanswered=False):
     """A reminder just went off. unanswered: an alarm that rang until it gave up."""
     with _lock:
-        store.write_json(_file(), (load() + [{"text": text[:200], "at": time.time(), "unanswered": bool(unanswered)}])[-KEEP:])
+        store.try_write_json(_file(), (load() + [{"text": text[:200], "at": time.time(), "unanswered": bool(unanswered)}])[-KEEP:])
 
 
 def clear():

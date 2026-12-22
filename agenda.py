@@ -6,6 +6,7 @@ Turtle tells you 15 minutes before something starts.
 """
 
 import datetime as dt
+import logging
 import re
 import threading
 import time
@@ -19,6 +20,8 @@ DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sun
 MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
           "november", "december"]
 _lock = threading.RLock()
+_said = set()                # events that were announced when that couldn't be saved
+log = logging.getLogger("turtle.agenda")
 
 
 def _file():
@@ -232,12 +235,16 @@ def pop_soon() -> list:
     now = time.time()
     with _lock:
         saved = events()
-        due = [e for e in saved if e["warn"] and e["warn"] <= now]
+        due = [e for e in saved if e["warn"] and e["warn"] <= now and (e["text"], e["date"], e["time"]) not in _said]
         if not due:
             return []
         for e in due:
             e["warn"] = 0
-        _save(saved)
+        try:
+            _save(saved)
+        except OSError as error:                    # a full disk is no reason to miss the dentist
+            log.error("The calendar could not be saved: %s", error)
+            _said.update((e["text"], e["date"], e["time"]) for e in due)
     said = []
     for e in due:
         minutes = round((_start(e).timestamp() - now) / 60)

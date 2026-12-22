@@ -41,6 +41,16 @@ def read_json(path, kind):
     return kind()
 
 
+def try_write_json(path, data) -> bool:
+    """For what must go on in any case (an alarm rings, a question is answered): a full disk or a locked file is only written in the log."""
+    try:
+        write_json(path, data)
+        return True
+    except OSError as error:
+        log.error("%s could not be saved: %s", path.name, error)
+        return False
+
+
 def write_json(path, data):
     """Save in one step, so a crash halfway can't leave half a file."""
     path.parent.mkdir(parents=True, exist_ok=True)

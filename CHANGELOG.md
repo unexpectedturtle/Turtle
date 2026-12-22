@@ -63,6 +63,10 @@ next number and the date.
 - With a Wi-Fi that has no internet behind it, Turtle no longer stands there in silence: the weather, the news, a web search
   or a song are given up after 10 seconds, and the offline AI starts after 2 (before, looking up a server's name alone
   could take much longer, for every question). A song it can't look up no longer opens an empty browser page
+- When nothing can be saved (a full disk, a locked file), alarms, reminders, timers and calendar warnings still go off
+  (before, one that came due then was lost without a word), and Turtle says so when a new reminder can't be saved
+- If something goes wrong while Turtle works on an answer, it says so. Before, there was only silence
+- A small AI that sends an empty field no longer leaves a note or a fact called "None"
 - A reminder, alarm or message for your phone is tried again for about four minutes when the connection fails, for example
   right after the laptop wakes up (before, it was lost). Answers to your phone are tried again too. If "send me a message"
   or "call my phone" never gets through, the laptop tells you

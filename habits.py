@@ -45,7 +45,7 @@ def note(actions):
     found = [w for w in (describe_action(a) for a in actions if isinstance(a, dict)) if w]
     if found:
         with _lock:
-            store.write_json(_file(), (load() + [{"what": w, "at": time.time()} for w in found])[-KEEP:])
+            store.try_write_json(_file(), (load() + [{"what": w, "at": time.time()} for w in found])[-KEEP:])
 
 
 def part_of(hour: int) -> str:

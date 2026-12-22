@@ -40,7 +40,8 @@ def nudge(now=None):
     waiting = [t for t in todo.tasks() if not t["done"] and t.get("added", time.time()) < limit]
     if not waiting:
         return None
-    store.write_json(_file(), {**state, "day": now.date().isoformat()})
+    if not store.try_write_json(_file(), {**state, "day": now.date().isoformat()}):
+        return None                                 # it would come again every ten seconds
     oldest = min(waiting, key=lambda t: t["added"])
     days = int((now.timestamp() - oldest["added"]) // 86400)
     more = f" And {len(waiting) - 1} more are waiting." if len(waiting) > 1 else ""

@@ -136,6 +136,19 @@ one.ask = lambda prompt, system=None: brain.parse_reply(answers.pop(0))
 assert "couldn't find" in one.handle("Tell me something about owls")[0] and not answers
 tools.web_search = real_search
 
+# ------------------------------------------------------------------ a field that is null is a field that is missing: nobody wants a note called "None"
+import extras
+import memory
+import todo
+reminders = tools.Reminders()
+for action, expected in (({"type": "note", "do": "add", "text": None}, "What should the note say?"), ({"type": "todo", "do": "add", "text": None}, "What should I add"),
+                         ({"type": "remember", "fact": None}, ""), ({"type": "answer", "text": None}, ""), ({"type": "widget", "kind": None, "show": None}, "Here's your all widget."),
+                         ({"type": "calendar", "do": "add", "text": None, "date": "2030-01-15"}, "What should I put")):
+    said = " ".join(tools.run_actions([action], reminders)[0])
+    assert expected in said and "None" not in said, (action, said)
+assert not extras.notes() and not todo.open_tasks() and not memory.load()["facts"]
+assert "every day" in reminders.add("tea", at="09:00", repeat=" Daily ") and reminders.items[0]["repeat"] == "daily"      # small AIs write it like this
+
 # ------------------------------------------------------------------ the status shown at start-up
 for output, status in ((wrapped(good), "ok"), (wrapped("Not logged in", is_error=True), "Not logged in"),
                        (FileNotFoundError(), "Claude Code is not installed")):
