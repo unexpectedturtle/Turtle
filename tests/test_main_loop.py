@@ -197,6 +197,7 @@ def talk(steps, needs_name=True):
 press = lambda words: lambda turtle: turtle.hotkey_pressed() or words  # noqa: E731
 asked, turtle = talk([press("what time is it"), None])
 assert asked == ["what time is it"] and not turtle.wake_event.is_set()     # no second conversation afterwards
+assert talk([press("what time is it"), "and the weather"])[0] == ["what time is it"]      # nor does it open the next one
 assert talk(["what time is it", "and the weather"])[0] == ["what time is it"]            # a follow-up needs the name
 assert talk(["what time is it", "Turtle, and the weather"])[0] == ["what time is it", "and the weather"]
 assert talk(["um", "hmm", "open notion"])[0] == ["open notion"]
