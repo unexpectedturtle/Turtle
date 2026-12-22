@@ -82,13 +82,36 @@ def add_fact(fact: str) -> bool:
 def forget_all() -> bool:
     global wiped
     with _lock:
-        _save({"name": "", "facts": []})
+        if not store.try_write_json(FILE, {"name": "", "facts": []}):
+            FILE.unlink(missing_ok=True)                 # a full disk: there is always room to delete
         FILE.with_suffix(".bad").unlink(missing_ok=True)
         wiped += 1
     forgotten = diary.forget_all()
     missed.clear()
     habits.clear()
     return forgotten
+
+
+def forget_talks() -> bool:
+    """Only the old conversations."""
+    global wiped
+    wiped += 1
+    return diary.forget_all()
+
+
+def forget_facts(about: str) -> list:
+    """Forget the facts with these words, and the talks that told or repeated them. Returns the facts."""
+    global wiped
+    words = diary.subject_words(about)
+    with _lock:
+        data = load()
+        gone = [f for f in data["facts"] if words and diary.matches(words, f) == len(words)]
+        if gone:
+            _save({**data, "facts": [f for f in data["facts"] if f not in gone], "when": {f: t for f, t in data["when"].items() if f not in gone}})
+            wiped += 1
+    for fact in gone:
+        diary.forget_about(fact, data["when"].get(fact, 0))
+    return gone
 
 
 def forget_last() -> bool:

@@ -9,8 +9,12 @@ import types
 import agenda
 import brain
 import config
+import diary
+import habits
 import listener
 import main
+import memory
+import missed
 import proactive
 import store
 import todo
@@ -73,6 +77,13 @@ for words, expected in (("what time is it", "It's"), ("remind me to stretch in 5
     said.clear()
     turtle.run_command(words)                                     # the same from the menu
     assert len(said) == 1 and expected in said[0], (words, said)
+# ------------------------------------------------------------------ "forget everything" keeps its promise: deleting needs no room
+store.write_json = real
+memory.add_fact("lives in Bergen"), memory.set_name("Sam"), diary.keep("where do I live", "In Bergen."), missed.note("tea"), habits.note([{"type": "news"}])
+store.write_json = full
+assert "forgot" in " ".join(tools.quick_reply("forget everything about me")[:1]).lower()
+assert memory.load()["facts"] == [] and not memory.load()["name"] and not diary.latest(5) and not missed.load() and not habits.load()
+assert not any(b"Bergen" in path.read_bytes() for path in config.DATA_DIR.rglob("*") if path.is_file())
 store.write_json = real
 
 # ------------------------------------------------------------------ one damaged entry in the file doesn't take the others with it

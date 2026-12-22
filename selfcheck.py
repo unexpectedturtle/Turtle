@@ -10,11 +10,12 @@ import config
 
 
 def errors(lines: int = 2000):
-    """(how many errors are at the end of the log, the last one, cut short)."""
+    """(how many errors the log has since Turtle started, the last one, cut short)."""
     try:
         text = (config.DATA_DIR / "turtle.log").read_text(encoding="utf-8", errors="replace")
     except OSError:
         return 0, ""
+    text = re.split(r"(?m)^\S+ INFO +\S+: Turtle starts\. It is ", text)[-1]            # older ones may be weeks old: the log only has the time
     found = [line for line in text.splitlines()[-lines:] if re.search(r"^\S+(?: \S+)? (?:ERROR|CRITICAL)\b", line)]
     last = found[-1] if found else ""
     last = re.sub(r"\d{5,15}:[A-Za-z0-9_-]{30,60}", "<token>", re.sub(r"[A-Za-z]:\\.*", "<a file>", last))

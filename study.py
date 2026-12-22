@@ -10,6 +10,8 @@ import random
 import re
 import time
 
+import extras
+
 QUESTIONS = 5
 THINKING_TIME = 25.0        # seconds Turtle listens for your answer
 FORGET_AFTER = 120.0        # no answer for this long: the quiz is over
@@ -38,9 +40,10 @@ _LANGUAGE = rf"({'|'.join(LANGUAGES)})"
 
 
 def _plain(text) -> str:
-    text = re.sub(r"[^\w\s.]", " ", str(text).lower())
+    text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", str(text).lower())                               # "1,000"
+    text = extras.digits(re.sub(r"[^\w\s.]", " ", text))                                    # "three" and "3" are the same
     text = re.sub(r"\b(?:the|a|an|it s|its|it is|is|i think|maybe|um|uh|that s)\b|\.(?!\d)", " ", text)
-    return " ".join(text.split())
+    return re.sub(r"\b([a-z]) (?=[a-z]\b)", r"\1", " ".join(text.split()))                  # "x s s" -> "xss"
 
 
 def same(said, answer) -> bool:
@@ -64,10 +67,11 @@ def skipped(said) -> bool:
 
 
 class Quiz:
-    def __init__(self, topic, think, preset=None):
+    def __init__(self, topic, think, preset=None, also=None):
         self.topic, self.think = topic, think       # think(prompt, system) asks the AI and returns a dict
         self.preset = preset                        # ready-made (question, answer) pairs: no AI needed to write them
-        self.questions, self.number, self.score = [], 0, 0
+        self.also = also or {}                      # answer -> other words for it
+        self.questions, self.number, self.score, self.unchecked = [], 0, 0, 0
         self.asked_at = time.time()
 
     def start(self) -> str:
@@ -95,25 +99,32 @@ class Quiz:
         return f"{'Last question' if last else f'Question {self.number + 1}'}: {self.questions[self.number][0]}"
 
     def stop(self) -> str:
-        done, self.number = self.number, len(self.questions)
-        return f"Okay, quiz over. You got {self.score} out of {done}." if done else "Okay, no quiz."
+        done, self.number = self.number - self.unchecked, len(self.questions)
+        return f"Okay, quiz over. You got {self.score} out of {done}." if done > 0 else "Okay, no quiz."
+
+    def knows(self, said) -> bool:
+        """Clearly right, without asking the AI."""
+        answer = self.questions[self.number][1]
+        return any(same(said, words) for words in (answer, *self.also.get(answer, ())))
 
     def answer(self, said) -> str:
         question, right = self.questions[self.number]
-        if skipped(said):
-            result = f"The answer is {right}."
-        elif same(said, right) or self.think(f"Question: {question}\nCorrect answer: {right}\nThey said: {str(said)[:200]}",
-                                             JUDGE_PROMPT).get("right") is True:
+        verdict = "false" if skipped(said) else "true" if self.knows(said) else str(self.think(
+            f"Question: {question}\nCorrect answer: {right}\nThey said: {str(said)[:200]}", JUDGE_PROMPT).get("right")).lower()       # small AIs write "true" as a word
+        if verdict == "true":
             self.score += 1
             result = ("Correct!", "That's right!", "Yes, well done!")[self.number % 3]
-        else:
-            result = f"Not quite. The answer is {right}."
+        elif verdict == "false":
+            result = f"{'' if skipped(said) else 'Not quite. '}The answer is {right}."
+        else:                                       # the AI didn't answer: nobody knows if it was right
+            self.unchecked += 1
+            result = f"I can't check that one right now. The answer is {right}."
         self.number += 1
         if self.number < len(self.questions):
             return f"{result} {self.ask()}"
-        total = len(self.questions)
+        total = len(self.questions) - self.unchecked
         praise = "Perfect!" if self.score == total else "Nice work." if self.score >= total / 2 else "Keep practising."
-        return f"{result} That's the end. You got {self.score} out of {total}. {praise}"
+        return f"{result} That's the end." + (f" You got {self.score} out of {total}. {praise}" if total else "")
 
 
 # ------------------------------------------------------------------ understanding what you said

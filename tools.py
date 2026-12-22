@@ -493,16 +493,56 @@ def memory_reply(t: str):
         if more > 0:
             parts.append(f"And {more} more thing{'s' if more > 1 else ''}. Ask me about any of them.")
         return " ".join(p if p.endswith(".") else p + "." for p in parts), []
-    if re.fullmatch(r"(please )?(forget (that|this)|forget what i( just)? said|forget the last thing( i said)?|don't remember (that|this))", t):
-        return ("Okay, I've forgotten that." if memory.forget_last() else "There's nothing to forget."), [{"type": "forgot"}]
-    if re.fullmatch(r"forget (everything|all)( about me)?|forget my name|delete (my|your) memory", t):
+    return None
+
+
+_POLITELY = re.compile(r"^(?:please |just |(?:can|could|would|will) you |i(?: want|'d like) you to |you (?:can|should) )+|(?: please| now| right now| for me)+$")
+_LAST_TALK = re.compile(r"forget (?:that|this|what i(?: just)? said|the last thing(?: i said)?)|don't remember (?:that|this)")
+_ALL_OF_IT = re.compile(r"forget (?:about )?(?:everything|all)(?: (?:that )?you (?:know|remember|have|saved|learned|learnt))?(?: (?:about|on) me)?|"
+                        r"(?:delete|erase|clear|wipe|reset|empty) (?:all (?:of )?)?(?:my|your|the) (?:whole |entire )?(?:memory|memories)(?: (?:of|about) me)?|"
+                        r"(?:delete|erase|remove|wipe) everything (?:(?:that )?you (?:know|remember|have|saved)(?: (?:about|on) me)?|about me)")
+_OLD_TALKS = re.compile(r"(?:forget|delete|erase|clear|wipe|remove) (?:all (?:of )?)?(?:our|my|the|your) (?:(?:old|past|previous|whole|entire) )*"
+                        r"(?:conversations?|talks|chats?|(?:chat|conversation|talk) history|diary)")
+_ONE_FACT = re.compile(r"forget (?:about )?(?:the fact )?((?:that|where|what|when|who|how|which) .*\b(?:i|i'm|i've|my|me)\b.*|my .+)")
+_UNCLEAR = re.compile(r"forget (?:about )?me|forget (?:everything|all) (?:that |of )?(?:i|we)\b.*|(?:delete|erase|remove|clear) (?:all )?(?:of )?my (?:personal )?(?:data|information|info|details)")
+_NOT_A_FACT = re.compile(r"\b(?:alarms?|timers?|reminders?|meetings?|events?|appointments?|lists?|notes?|tasks?|songs?|music|calls?|messages?)\b")
+
+
+def forget_reply(t: str, remote=False):
+    """"Forget that", "forget my name", "forget where I live", "forget everything about me". The AI can't delete anything, so it must not answer these."""
+    import memory
+    t = _POLITELY.sub("", _POLITELY.sub("", t))
+    fact = _ONE_FACT.fullmatch(t)
+    if fact and (len(t.split()) > 12 or _NOT_A_FACT.search(t)):
+        fact = None
+    if not (fact or any(words.fullmatch(t) for words in (_LAST_TALK, _ALL_OF_IT, _OLD_TALKS, _UNCLEAR))):
+        return None
+    if remote:
+        return "I only forget things when you ask me at the laptop.", []
+    done, hook = [{"type": "forgot"}], UI_HOOKS.get("name")
+    if _LAST_TALK.fullmatch(t):
+        return ("Okay, I've forgotten that." if memory.forget_last() else "There's nothing to forget."), done
+    if _ALL_OF_IT.fullmatch(t):
         if not memory.forget_all():
-            return "I forgot the facts, but I couldn't delete our old talks. Please try again in a moment.", [{"type": "forgot"}]
-        hook = UI_HOOKS.get("name")
+            return "I forgot the facts, but I couldn't delete our old talks. Please try again in a moment.", done
         if hook:
             hook("")
-        return "Okay, I've forgotten everything about you.", [{"type": "forgot"}]
-    return None
+        return "Okay, I've forgotten everything about you.", done
+    if _OLD_TALKS.fullmatch(t):
+        if not memory.forget_talks():
+            return "I couldn't delete our old talks. Please try again in a moment.", done
+        left = len(memory.load()["facts"])
+        return "Okay, I've deleted our old talks." + (f" I still know {left} fact{'s' * (left != 1)} about you." if left else ""), done
+    if t == "forget my name":
+        memory.forget_name()
+        if hook:
+            hook("")
+        return "Okay, I've forgotten your name.", done
+    gone = memory.forget_facts(fact[1]) if fact else []
+    if gone:
+        return f"Okay, I've forgotten this: {'. '.join(gone[:3])}." + (f" And {len(gone) - 3} more." if len(gone) > 3 else ""), done
+    return (("I found no saved fact with those words. Ask me what I remember about you" if fact else "Nothing is deleted yet. For only the last thing, say: forget that")
+            + ". For all facts and old talks, say: forget everything about me."), []
 
 
 def fix_misheard(text: str) -> str:
@@ -825,7 +865,7 @@ def quick_reply(text: str, remote=False, _split=True):
     daily = parse_daily(t)
     if daily:
         return "", [daily]
-    remembered = None if remote else memory_reply(t)       # it changes things while reading them
+    remembered = forget_reply(t, remote) or (None if remote else memory_reply(t))       # these change things while reading them
     if remembered is not None:
         return remembered
     if re.fullmatch(r"(who|what) are you|introduce yourself|what('s| is) your name", t):

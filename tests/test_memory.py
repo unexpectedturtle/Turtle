@@ -63,6 +63,10 @@ for text, day in (("what did we talk about yesterday", 19), ("what did I ask you
     assert diary.past_days(text, sunday) == (dt.date(2026, 12, day),) * 2, (text, diary.past_days(text, sunday))
 assert diary.past_days("remind me on monday to call", sunday) is None and diary.past_days("what did I say on 31 december", sunday)[0].year == 2025
 assert diary.past_days("what did I say on february 30", sunday) is None
+assert diary.past_days("what did we talk about last month", sunday) == (dt.date(2026, 11, 1), dt.date(2026, 11, 30))
+assert diary.past_days("what did I ask this month", sunday) == (sunday.replace(day=1), sunday)
+assert diary.past_days("what did I say on the 5th", sunday) == (dt.date(2026, 12, 5),) * 2 and diary.past_days("what did I say on the 31st", sunday)[0] == dt.date(2026, 10, 31)
+assert diary.past_days("what did I say on the 45th", sunday) is None
 assert "I don't know where you parked" in diary.recall("what did we talk about two days ago?")
 assert diary.recall("what did we talk about 6 days ago") == "none saved from that day"
 diary.forget_all()
@@ -118,6 +122,48 @@ assert "nuts" in memory.describe("nuts")
 assert thinker.handle("forget everything about me")[0] == "Okay, I've forgotten everything about you."
 assert diary.count() == 0 and memory.describe() == "nothing yet" and "nuts" not in str(thinker.history) and not diary.BACKUP.exists()
 assert thinker.handle("forget that")[0] == "There's nothing to forget."
+
+# ------------------------------------------------------------------ exactly what you asked to forget: not more, not less, and never "done" without doing it
+def fill():
+    memory.forget_all()
+    memory.set_name("Sam"), memory.add_fact("You live in Bergen"), memory.add_fact("Your locker number is 7719")
+    for said, answer in (("remember that I live in Bergen", "Okay, I'll remember that."), ("where do I live", "You live in Bergen."), ("how is the weather in Bergen", "Rainy."),
+                         ("is there live music on Friday", "Yes, in the park.")):
+        diary.keep(said, answer)
+    return new_brain()
+
+
+def asked_the_ai(words):
+    count = len(shown)
+    answer = fill().handle(words)[0]
+    return len(shown) > count, answer
+
+
+for words in ("forget my name", "please forget my name", "can you forget my name please"):
+    answer = fill().handle(words)[0]                      # it used to delete everything
+    assert answer == "Okay, I've forgotten your name." and not memory.name() and len(memory.load()["facts"]) == 2 and diary.count() == 4, (words, answer)
+for words in ("forget where I live", "Please forget that I live in Bergen.", "could you forget that I live in Bergen"):
+    answer = fill().handle(words)[0]
+    assert answer == "Okay, I've forgotten this: You live in Bergen." and memory.load()["facts"] == ["Your locker number is 7719"] and memory.name() == "Sam", (words, answer)
+    assert [said for _, said, _ in diary.latest(9)] == ["how is the weather in Bergen", "is there live music on Friday"], (words, diary.latest(9))
+    assert not diary.BACKUP.exists() and all(b"live in Bergen" not in f.read_bytes() for f in config.DATA_DIR.iterdir() if f.is_file() and f.suffix != ".log")
+for words in ("forget everything", "forget everything about me", "please forget everything about me", "can you forget everything you know about me", "forget everything you know",
+              "erase your memory", "clear your memory please", "wipe your memory", "reset your memory", "delete my memory", "delete everything you know about me"):
+    answer = fill().handle(words)[0]
+    assert answer == "Okay, I've forgotten everything about you." and memory.describe() == "nothing yet" and diary.count() == 0, (words, answer)
+for words in ("forget our conversations", "please delete all our old conversations", "erase our chat history"):
+    answer = fill().handle(words)[0]
+    assert "deleted our old talks" in answer and diary.count() == 0 and len(memory.load()["facts"]) == 2, (words, answer)
+for words in ("forget everything I said", "delete all my data", "forget me", "forget my shoe size", "forget that I like jazz"):
+    asked, answer = asked_the_ai(words)                   # not clear, or not known: nothing is deleted, and it says how
+    assert not asked and "forget everything about me" in answer and len(memory.load()["facts"]) == 2 and diary.count() >= 4, (words, answer)
+for words in ("forget it", "forget about it", "forget the alarm", "forget about the weather, tell me a joke", "delete the last note", "clear my list"):
+    asked_the_ai(words)                                   # something else
+    assert len(memory.load()["facts"]) == 2 and memory.name() == "Sam" and diary.count() >= 4, words
+fill()
+for words in ("forget everything about me", "forget where I live", "erase your memory", "forget our conversations", "forget my name"):
+    assert "at the laptop" in tools.quick_reply(words, remote=True)[0] and len(memory.load()["facts"]) == 2 and diary.count() == 4, words
+memory.forget_all()
 
 # ------------------------------------------------------------------ damage and crowding
 diary.keep("the good copy", "Yes.")

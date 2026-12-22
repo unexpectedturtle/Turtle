@@ -50,6 +50,17 @@ for _ in range(5):
     score += said.startswith(("Correct", "That's right", "Yes, well done"))
 assert score == 5 and "You got 5 out of 5" in said and "Perfect" in said, (score, said)
 assert not thinker.quiz_on
+for right, others in tutor.ALSO.items():
+    assert right in {a for q, a in questions}, right
+    quiz = study.Quiz("security", thinker.ask, tutor.QUIZ, tutor.ALSO)                                   # the AI must not be needed for these either
+    for said in others:
+        quiz.questions, quiz.number, quiz.score = [("?", right), ("?", "x")], 0, 0
+        assert quiz.answer(f"I think {said}.").startswith("Correct"), (right, said)
+        assert not any(study.same(question, said) for question, answer in questions if answer == right), (right, said)      # the question doesn't give it away
+for said, right in (("Two-factor authentication.", "two-step verification"), ("2FA", "two-step verification"), ("Prepared statements", "parameters"), ("Fishing.", "phishing"),
+                    ("Cross-site scripting", "xss"), ("Reuse them", "reuse it"), ("A denial of service attack", "ddos"), ("Three copies.", "three"), ("3", "three"), ("security", "secure")):
+    quiz.questions, quiz.number, quiz.score = [("?", right), ("?", "x")], 0, 0
+    assert quiz.answer(said).startswith("Correct"), (right, said)
 print("security quiz: all good")
 
 # ---- "explain the last report": plain words about what is missing; never for the phone

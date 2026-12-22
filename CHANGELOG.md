@@ -77,6 +77,20 @@ next number and the date.
 - The calendar understands "in 3 days", "in two weeks", "from 3 to 5 pm", "Monday the 28th", "December 25 2027" and "05.01.2027".
   Before, "a lesson in 3 days at 5" was booked for the next day. It says that it can't repeat things ("every Monday"), instead of
   quietly booking only the first one. Reminders understand the full dates too
+- Sums: "3,5 plus 2" gave 37 and "12,5% of 80" gave 100; both are right now. "Two hundred plus three hundred", "1.5 million
+  divided by 3", "half of 250" and "the square root of 16" are answered at once too
+- "Remove milk from my list" takes away the open task. With an old, finished "buy milk" on the list, that one was removed and
+  the open one stayed
+- Quiz: "3" is right when the answer is "three", "thirty three" is not. The security quiz also knows other right answers, such
+  as "two-factor authentication" or "prepared statements". When the AI can't be reached to judge an answer, Turtle says so
+  instead of "Not quite"
+- "Check yourself" counts only the errors since Turtle was started, not those of last week
+- "Forget my name" forgets only your name. Before, it deleted everything: all facts and all old talks
+- "Forget where I live" forgets that fact, and the talks in which you said it. "Forget our conversations" deletes only the old
+  talks. "Erase your memory" and "please forget everything about me" work as well; before, the AI answered these and nothing
+  was deleted. When Turtle is not sure what you mean, it deletes nothing and says what to say
+- "Forget everything about me" also works with a full disk; before, your name and facts stayed
+- "What did we talk about last month", "this month" and "on the 5th" look at those days
 - Files are found by more natural words: "notes.txt", "the taxes pdf file", "the invoice from March", "my cover letter word
   document", "search my computer for budget", and "muslum" also finds "Müslüm"
 - A reminder, alarm or message for your phone is tried again for about four minutes when the connection fails, for example

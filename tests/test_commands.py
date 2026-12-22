@@ -273,6 +273,14 @@ for sentence, answer in (("what is 12 times 7", "84"), ("15 percent of 80", "12"
                          ("100 divided by 8", "12.5"), ("2 to the power of 8", "256"), ("9 x 9", "81")):
     assert action(sentence)["text"] == f"That's {answer}.", (sentence, action(sentence))
 assert "zero" in action("5 divided by 0")["text"]
+for sentence, answer in (("what is 3,5 plus 2", "5.5"), ("12,5% of 80", "10"), ("what's 1,500 plus 1", "1501"), ("1,234,567 plus 1", "1234568"), ("0,125 times 8", "1"), ("5, plus 3", "8"),
+                         ("1 divided by 30000", "0.0000333"), ("what is two hundred plus three hundred and five", "505"), ("what's 1.5 million divided by 3", "500000"), ("a hundred divided by 4", "25"),
+                         ("two thousand five hundred minus 1", "2499"), ("a hundred and fifty thousand times 2", "300000"), ("what's the square root of 16", "4"), ("what is half of 250", "125"),
+                         ("three and a half times two", "7"), ("what's a quarter of 80", "20"), ("minus 5 plus 3", "-2"), ("a thousand minus one", "999")):
+    assert (action(sentence) or {}).get("text") == f"That's {answer}.", (sentence, action(sentence))
+assert "almost zero" in action("1 divided by 9000000000000")["text"]
+for sentence in ("what is (-8)**0.5", "what's 9/11", "what is 24/7", "what is a hundred", "what's half", "what is two thousand and twelve", "how much is a million", "what is the square root"):
+    assert (action(sentence) or {}).get("type") != "answer", (sentence, action(sentence))       # not a sum, and never a crash
 for not_a_sum in ("volume 40", "__import__('os')", "9 to 5", "my number is 12", "24/7 support is nice",
                   "9 to the power of 999999", "1" * 200 + "+1"):
     got = action(not_a_sum)

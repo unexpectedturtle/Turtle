@@ -115,11 +115,13 @@ def finish(spoken) -> str:
 
 def remove(spoken) -> str:
     with _lock:
-        task = find(spoken) or find(spoken, done=True)
+        task, done = find(spoken), False
+        if not task:
+            task, done = find(spoken, done=True), True
         if not task:
             return f"I can't find {spoken} on your list."
         saved = tasks()
-        del saved[next(i for i, t in enumerate(saved) if t["text"] == task)]
+        del saved[next(i for i, t in enumerate(saved) if t["text"] == task and t["done"] == done)]       # last week's "buy milk" may be there too
         store.write_json(_file(), saved)
     return f"I took {task} off your list."
 

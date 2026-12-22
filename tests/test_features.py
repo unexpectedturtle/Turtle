@@ -54,6 +54,9 @@ do("add one to my list"), do("clear my finished tasks")
 assert todo.open_tasks() == ["One"] and len(todo.tasks()) == 1
 do("clear my to-do list")
 assert todo.tasks() == []
+todo.add("buy milk"), todo.finish("milk"), todo.add("buy milk")              # last week's, already done, and today's
+assert todo.remove("milk") == "I took Buy milk off your list." and todo.open_tasks() == [] and len(todo.tasks()) == 1, todo.tasks()
+todo.clear()
 # these belong to somebody else
 assert action("cancel the stretch reminder")["type"] == "reminders" and action("how much time is left on my timer")["type"] == "reminders"
 assert action("take a note: add salt to my list of things")["type"] == "note"
@@ -295,7 +298,8 @@ for sentence, topic in (("quiz me on networking", "networking"), ("test me on my
 assert "Spanish" in action("practise Spanish with me")["topic"]
 for said, right, ok in (("It's Paris.", "Paris", True), ("I think the router", "a router", True), ("port 80", "80", True), ("8080", "80", False),
                         ("not Paris", "Paris", False), ("London", "Paris", False), ("photosinthesis", "Photosynthesis", True), ("", "Paris", False),
-                        ("1", "10", False)):
+                        ("1", "10", False), ("3", "three", True), ("three copies", "3", True), ("thirty three", "three", False), ("33", "three", False), ("a hundred and five", "105", True),
+                        ("1,000", "a thousand", True), ("2-step verification", "two-step verification", True), ("X S S", "XSS", True), ("a V-P-N", "vpn", True), ("seven", "17", False)):
     assert study.same(said, right) is ok, (said, right)
 replies = {"judged": []}
 
@@ -321,6 +325,17 @@ assert thinker.handle("stop")[0] == "Okay, quiz over. You got 0 out of 1." and n
 thinker.handle("quiz me")
 thinker.quiz.asked_at -= study.FORGET_AFTER + 1
 assert not thinker.quiz_on                           # you walked away: the next thing you say is not an answer
+thinker.ask = lambda prompt, system=None: teacher(prompt, system) if system == study.QUIZ_PROMPT else {"say": "I can't reach my AI."}
+thinker.handle("quiz me")
+assert thinker.handle("The city of light")[0].startswith("I can't check that one right now. The answer is Paris. Question 2")          # not "wrong": nobody looked
+assert thinker.handle("80")[0].startswith("That's right!") and thinker.handle("skip")[0].endswith("You got 1 out of 2. Nice work.")
+thinker.handle("quiz me")
+for _ in range(3):
+    said = thinker.handle("some plumbing")[0]
+assert said == "I can't check that one right now. The answer is router. That's the end.", said
+thinker.ask = lambda prompt, system=None: teacher(prompt, system) if system == study.QUIZ_PROMPT else {"right": "true"}              # small AIs write it as a word
+thinker.handle("quiz me")
+assert thinker.handle("The city of light")[0].startswith("Correct!") and thinker.handle("stop")[0].startswith("Okay, quiz over")
 thinker.ask = lambda prompt, system=None: {"say": "no idea", "actions": []}
 assert "couldn't make a quiz" in thinker.handle("quiz me on nothing")[0] and not thinker.quiz_on
 

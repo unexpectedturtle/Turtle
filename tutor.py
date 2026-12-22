@@ -96,6 +96,22 @@ QUIZ = [
     ("What header tells a browser which sources of scripts a page may load, in three words?", "content security policy"),
     ("What should you do before you click a link in a message that asks you to log in?", "check the sender"),
 ]
+# Other words that are right too, or how speech recognition writes them. For anything else the AI is asked.
+ALSO = {
+    "sql injection": ("sqli",),
+    "parameters": ("prepared statements", "a prepared statement", "parameterized queries", "parameterised queries"),
+    "phishing": ("fishing",),
+    "xss": ("cross site scripting", "cross-site scripting"),
+    "secure": ("security",),
+    "two-step verification": ("two factor authentication", "two-factor authentication", "2FA", "MFA", "multi-factor authentication", "two-factor verification", "2-step login"),
+    "zero day": ("0-day",),
+    "ddos": ("denial of service", "distributed denial of service"),
+    "vpn": ("virtual private network",),
+    "man in the middle": ("MITM",),
+    "reuse it": ("reuse them", "reuse", "use the same one", "use the same password", "use it twice"),
+    "content security policy": ("CSP",),
+    "check the sender": ("check who sent it", "check the address", "check who it is from"),
+}
 
 
 _BY_NAME = {alias: topic for topic, (aliases, _) in LESSONS.items() for alias in aliases}

@@ -100,6 +100,12 @@ assert selfcheck.report({"mic": True, "telegram": "on", "online": True}).startsw
 (config.DATA_DIR / "turtle.log").write_text("01:00:00 ERROR   turtle: it broke in C:\\Users\\someone\\x.py\n", encoding="utf-8")
 said = selfcheck.report({"mic": False, "telegram": "off", "online": False})
 assert "no sound" in said and "1 recent error," in said and "someone" not in said, said
+broken = "01:00:00 ERROR   turtle: it broke\n"
+for log, count in ((f"{broken}10:00:00 INFO    turtle: Turtle starts. It is Tuesday, 22 December 2026.\n", 0),              # an error of last week, before the restart
+                   (f"{broken}10:00:00 INFO    turtle: Turtle starts. It is Tuesday, 22 December 2026.\n{broken}{broken}", 2), (broken, 1), ("", 0),
+                   ("10:00:00 INFO    turtle: You said: Turtle starts. It is broken\n" + broken, 1)):
+    (config.DATA_DIR / "turtle.log").write_text(log, encoding="utf-8")
+    assert selfcheck.errors()[0] == count, (log, selfcheck.errors())
 assert tools.quick_reply("Turtle, check yourself")[1] == [{"type": "selfcheck"}]
 assert brain.from_phone({"type": "selfcheck"})
 print("phone files, voice messages and self-check: ok")

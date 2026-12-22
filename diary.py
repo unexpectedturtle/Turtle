@@ -169,6 +169,29 @@ def forget_last() -> bool:
     return gone
 
 
+def forget_about(fact: str, told=0.0) -> int:
+    """Remove the talk in which this fact was told, and all that repeat it. How many there were."""
+    words = subject_words(fact)
+
+    def job(db):
+        found = db.execute("select id, said, answer from talks where at >= ? and at < ? order by at limit 1", (told - 1, told + 60)).fetchall() if told else []
+        rows = {row for row, said, answer in found if matches(words, f"{said} {answer}")}
+        if len(words) > 1:                                      # one word alone ("smoke") would take talks about other things too
+            query = " AND ".join('"' + w.replace('"', "") + '"' for w in words)
+            rows |= {row for row, said, answer in db.execute("select t.id, t.said, t.answer from words join talks t on t.id = words.rowid where words match ?", (query,))
+                     if matches(words, f"{said} {answer}") == len(words)}
+        for row in rows:
+            db.execute("delete from talks where id = ?", (row,))
+            db.execute("delete from words where rowid = ?", (row,))
+        if rows:
+            db.execute("insert into words (words) values ('optimize')")
+        return len(rows)
+    gone = _use(job, 0) if FILE.exists() else 0
+    if gone:
+        _remove(BACKUP)              # the copy still holds them; a new one is made tomorrow
+    return gone
+
+
 def _remove(path) -> bool:
     try:
         path.unlink(missing_ok=True)
@@ -234,6 +257,11 @@ def past_days(text: str, today=None):
         return day, day
     if re.search(r"\b(last|this|past) week\b", t):
         return today - dt.timedelta(days=7), today
+    if re.search(r"\bthis month\b", t):
+        return today.replace(day=1), today
+    if re.search(r"\b(last|past) month\b", t):
+        end = today.replace(day=1) - dt.timedelta(days=1)
+        return end.replace(day=1), end
     m = re.search(rf"\b(?:on|last) ({'|'.join(DAYS)})\b", t)
     if m:
         day = today - dt.timedelta(days=(today.weekday() - DAYS.index(m.group(1)) - 1) % 7 + 1)
@@ -251,6 +279,12 @@ def past_days(text: str, today=None):
             return day, day
         except ValueError:
             pass
+    m = re.search(r"\bon the (\d{1,2})(?:st|nd|rd|th)\b", t)          # the last day with that number
+    if m and 1 <= int(m.group(1)) <= 31:
+        day = today
+        while day.day != int(m.group(1)):
+            day -= dt.timedelta(days=1)
+        return day, day
     return None
 
 

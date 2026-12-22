@@ -9,6 +9,7 @@ import random
 import re
 import threading
 import time
+from decimal import Decimal
 
 import config
 import pc
@@ -83,24 +84,51 @@ def _value(node):
 NUMBERS = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve "
                                       "thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
 NUMBERS.update({w: (i + 2) * 10 for i, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split())})
-NUMBERS["a hundred"] = NUMBERS["hundred"] = 100
+_SIZES = (("hundred", 100), ("thousand", 1000), ("million", 10 ** 6), ("billion", 10 ** 9))
+
+
+def _big_numbers(t: str) -> str:
+    """'2 hundred and 5' -> '205', 'a thousand' -> '1000', '1.5 million' -> '1500000'."""
+    for word, size in _SIZES:
+        t = re.sub(rf"\ban? (?={word}\b)", "1 ", t)
+        t = re.sub(rf"(?<!\d )(?<!\d)\b(?={word}\b)", "1 ", t)                 # "hundred times two"
+
+        def whole(m, size=size):
+            more = int(m.group(3) or 0)
+            total = float(m.group(1)) * size + (more if more < size else 0)
+            return f"{total:.10g}" + ("" if more < size else m.group(2))
+        t = re.sub(rf"\b(\d+(?:\.\d+)?) {word}\b( (?:and )?(\d+)\b(?![.%]))?", whole, t)
+    return t
+
+
+def digits(t: str) -> str:
+    """'twenty five' -> '25', 'two hundred and five' -> '205' (small letters only)."""
+    t = re.sub(r"\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[- ](one|two|three|four|five|six|seven|eight|nine)\b",
+               lambda m: str(NUMBERS[m.group(1)] + NUMBERS[m.group(2)]), t)
+    t = re.sub(r"\b(" + "|".join(sorted(NUMBERS, key=len, reverse=True)) + r")\b", lambda m: str(NUMBERS[m.group(1)]), t)
+    return _big_numbers(t)
 
 
 def calculate(text: str):
     """'12 times 7' -> '84'. None if it isn't simple arithmetic. Never runs code."""
-    t = text.lower().replace(",", "").replace("\u00d7", "*").replace("\u00f7", "/").replace("\u2212", "-")
-    t = re.sub(r"\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[- ](one|two|three|four|five|six|seven|eight|nine)\b",
-               lambda m: str(NUMBERS[m.group(1)] + NUMBERS[m.group(2)]), t)
-    t = re.sub(r"\b(" + "|".join(sorted(NUMBERS, key=len, reverse=True)) + r")\b", lambda m: str(NUMBERS[m.group(1)]), t)
+    t = re.sub(r"(?<![\d.,])[1-9]\d{0,2}(?:,\d{3})+(?![\d,])", lambda m: m.group().replace(",", ""), text.lower())       # "1,500"
+    t = re.sub(r"(?<=\d),(?=\d)", ".", t).replace(",", "").replace("\u00d7", "*").replace("\u00f7", "/").replace("\u2212", "-")    # "3,5"
+    t = re.sub(r"\b(\d+) and a half\b", r"\1.5", digits(t))
     t = re.sub(r"(\d+(?:\.\d+)?) ?(?:%|percent) of (\d+(?:\.\d+)?)", r"(\1/100*\2)", t)
+    t = re.sub(r"\b(?:an? |1 )?(half|quarter) (?:of )?(\d+(?:\.\d+)?)", lambda m: f"({m[2]}/{2 if m[1] == 'half' else 4})", t)
+    t = re.sub(r"\b(?:the )?square root of (\d+(?:\.\d+)?)", r"(\1**0.5)", t)
     for pattern, symbol in _WORDS:
         t = re.sub(pattern, symbol, t)
-    if len(t) > 80 or not re.fullmatch(r"[\d\s.+\-*/()]+", t) or not re.search(r"\d[\s)]*(\*\*|[+\-*/])|/100\*", t):
+    if len(t) > 80 or t.strip() in ("9/11", "24/7") or not re.fullmatch(r"[\d\s.+\-*/()]+", t) or not re.search(r"\d[\s)]*(\*\*|[+\-*/])|/100\*", t):
         return None
     try:
         result = _value(ast.parse(t.strip(), mode="eval").body)
+        if isinstance(result, complex):
+            return None
         if abs(result) > 1e15:
             return "That number is too big to say."
+        if result and abs(result) < 0.0001:
+            return "That's almost zero." if abs(result) < 1e-9 else format(Decimal(f"{result:.3g}"), "f")
     except ZeroDivisionError:
         return "You can't divide by zero."
     except (SyntaxError, ValueError, OverflowError, RecursionError):

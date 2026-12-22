@@ -300,7 +300,7 @@ class Brain:
                                             r"(?:ethical )?hacking|infosec|cyber ?security basics)(?: basics| fundamentals)?", topic.lower().strip(" .")) else None
         if say_now and not preset:
             say_now("Okay, let me think of some questions.")
-        self.quiz = study.Quiz(topic, self.ask, preset)
+        self.quiz = study.Quiz(topic, self.ask, preset, tutor.ALSO)
         self._remember(text, self.quiz.start())
         return self.last_said
 
@@ -311,7 +311,7 @@ class Brain:
             return self.quiz.stop()
         if re.fullmatch(r"(?:(?:say|ask|read) (?:that|it|the question) again|repeat(?: that| the question)?|what was the question|pardon)", text.lower().strip(" .!?")):
             return self.quiz.ask()
-        is_answer = study.skipped(text) or study.same(text, self.quiz.questions[self.quiz.number][1])
+        is_answer = study.skipped(text) or self.quiz.knows(text)
         quick = None if is_answer else tools.quick_reply(text)
         if quick is not None and (not quick[1] or any(a.get("type") != "answer" for a in quick[1])):
             return None

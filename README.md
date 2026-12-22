@@ -40,7 +40,7 @@ Claude Code.
 ## What Turtle can do
 
 - Answer questions and chat, and follow the conversation
-- **Long-term memory:** it keeps your conversations for good, also after a restart: *"where did I park?"*, *"what did we talk about yesterday?"*. *"Forget that"* removes the last talk, *"forget everything about me"* removes them all
+- **Long-term memory:** it keeps your conversations for good, also after a restart: *"where did I park?"*, *"what did we talk about yesterday?"*. *"Forget that"* removes the last talk, *"forget where I live"* one fact and the talks about it, *"forget our conversations"* all old talks, and *"forget everything about me"* everything
 - **Search the web**: *"Hey Turtle, who won the game last night?"*
 - Tell the **time and date**
 - **Open apps and websites**: browser, Notion, VS Code, Sticky Notes, Spotify, and anything you add in `config.py`
