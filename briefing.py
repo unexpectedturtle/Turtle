@@ -12,6 +12,7 @@ import requests
 import agenda
 import config
 import memory
+import online
 import pc
 import todo
 
@@ -25,20 +26,24 @@ def weather() -> str:
     if not city:
         return ""
     try:
-        place = requests.get("https://geocoding-api.open-meteo.com/v1/search",
-                             params={"name": city, "count": 1}, timeout=4).json()["results"][0]
-        data = requests.get("https://api.open-meteo.com/v1/forecast", timeout=4, params={
-            "latitude": place["latitude"], "longitude": place["longitude"], "timezone": "auto",
-            "current": "temperature_2m,weather_code", "forecast_days": 1,
-            "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max"}).json()
-        now, day = data["current"], data["daily"]
-        text = (f"In {city} it's {round(now['temperature_2m'])} degrees and "
-                f"{SKY.get(now['weather_code'], 'mixed')}, with a high of {round(day['temperature_2m_max'][0])} "
-                f"and a low of {round(day['temperature_2m_min'][0])}.")
-        rain = day["precipitation_probability_max"][0]
-        return text + (f" There's a {rain} percent chance of rain." if rain and rain >= 40 else "")
+        return online.within(config.ONLINE_SECONDS, _ask_weather, city)
     except Exception:
         return "I couldn't get the weather."
+
+
+def _ask_weather(city) -> str:
+    place = requests.get("https://geocoding-api.open-meteo.com/v1/search",
+                         params={"name": city, "count": 1}, timeout=4).json()["results"][0]
+    data = requests.get("https://api.open-meteo.com/v1/forecast", timeout=4, params={
+        "latitude": place["latitude"], "longitude": place["longitude"], "timezone": "auto",
+        "current": "temperature_2m,weather_code", "forecast_days": 1,
+        "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max"}).json()
+    now, day = data["current"], data["daily"]
+    text = (f"In {city} it's {round(now['temperature_2m'])} degrees and "
+            f"{SKY.get(now['weather_code'], 'mixed')}, with a high of {round(day['temperature_2m_max'][0])} "
+            f"and a low of {round(day['temperature_2m_min'][0])}.")
+    rain = day["precipitation_probability_max"][0]
+    return text + (f" There's a {rain} percent chance of rain." if rain and rain >= 40 else "")
 
 
 def text(reminders) -> str:

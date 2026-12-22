@@ -7,6 +7,9 @@ instructions and never run as commands.
 
 import re
 
+import config
+import online
+
 TOPICS = {"cybersecurity": "cybersecurity", "tech": "technology"}
 
 
@@ -26,7 +29,7 @@ def fetch(topic: str):
 
 def headlines(topic="cybersecurity", count=3, get=fetch) -> str:
     try:
-        found = get(topic)
+        found = online.within(config.ONLINE_SECONDS, get, topic)
     except Exception:
         return "I couldn't get the news. Check the internet connection."
     seen, picked = set(), []

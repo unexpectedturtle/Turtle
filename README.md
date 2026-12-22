@@ -307,6 +307,7 @@ widgets.py, dashboard.py, sysstats.py   desktop widgets and the system monitor
 webcheck.py, pcsec.py, report_window.py   the security checks and their report window
 lab.py, tutor.py                       the practice lab (a weak website on this laptop) and the security lessons and quiz
 news.py, disk.py                       three headlines; free space and what fills the disk
+online.py                              a time limit that holds, for everything that goes over the internet
 telegram_bot.py, telegram_setup.py        the Telegram bot and its setup window
 voice_note.py                             turns Turtle's speech into a Telegram voice message
 memory.py, diary.py          facts about you, and the long-term memory of your conversations

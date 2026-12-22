@@ -77,6 +77,7 @@ def _find_claude() -> str:
 CLAUDE_EXE = _find_claude()
 CLAUDE_MODEL = "sonnet"    # "haiku" = fastest, "sonnet" = balanced, "opus" = smartest
 CLAUDE_TIMEOUT = 45        # seconds before giving up and using Ollama instead
+ONLINE_SECONDS = 10        # the longest wait for the weather, the news, a web search or a song (normally about two)
 
 OLLAMA_URL = "http://localhost:11434"
 OLLAMA_MODEL = "qwen3:8b"     # free local model (Qwen3 8B); smaller/faster: "llama3.2:3b"

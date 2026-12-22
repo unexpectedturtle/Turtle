@@ -60,6 +60,9 @@ next number and the date.
 - When Claude is slow, the log gets one short line (before, it got all of Turtle's instructions to Claude)
 - An AI answer that was cut off in the middle is spoken up to its last whole sentence (before, Turtle read the code around it
   aloud), and an empty answer is no longer silence. If a job got lost that way, Turtle says so instead of "Okay"
+- With a Wi-Fi that has no internet behind it, Turtle no longer stands there in silence: the weather, the news, a web search
+  or a song are given up after 10 seconds, and the offline AI starts after 2 (before, looking up a server's name alone
+  could take much longer, for every question). A song it can't look up no longer opens an empty browser page
 - A reminder, alarm or message for your phone is tried again for about four minutes when the connection fails, for example
   right after the laptop wakes up (before, it was lost). Answers to your phone are tried again too. If "send me a message"
   or "call my phone" never gets through, the laptop tells you

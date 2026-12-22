@@ -25,6 +25,7 @@ import webbrowser
 import requests
 
 import config
+import online
 
 # --------------------------------------------------------------------------- the browser
 CHROME_PATHS = [
@@ -151,6 +152,13 @@ def _wait_for_spotify(seconds=12):
 
 def find_spotify_track(query: str):
     """Find a song's Spotify ID with a normal web search (no Spotify account or key needed)."""
+    try:
+        return online.within(config.ONLINE_SECONDS, _search_spotify, query)
+    except Exception:
+        return None, None
+
+
+def _search_spotify(query: str):
     from ddgs import DDGS
     searches = [f"{query} site:open.spotify.com/track", f"{query} spotify song", f"spotify track {query}"]
     for search in searches:
@@ -167,6 +175,13 @@ def find_spotify_track(query: str):
 
 def find_youtube_video(query: str):
     """Return the address of the first YouTube video for a search, or None."""
+    try:
+        return online.within(config.ONLINE_SECONDS, _search_youtube, query)
+    except Exception:
+        return None
+
+
+def _search_youtube(query: str):
     try:
         html = requests.get("https://www.youtube.com/results",
                             params={"search_query": query, "hl": "en"},
@@ -198,6 +213,9 @@ def play_music(query: str = "", app: str = "spotify") -> str:
     if app == "youtube" and query:
         url = find_youtube_video(query)
         if not url:
+            import brain
+            if not brain.internet_available():
+                return "I can't reach the internet right now, so I can't find that song."
             return youtube(query)
         open_in_browser(url)            # YouTube starts playing a watch page by itself
         return f"Playing {query} on YouTube."

@@ -27,6 +27,7 @@ import time
 import requests
 
 import config
+import online
 import tools
 
 log = logging.getLogger("turtle.brain")
@@ -91,6 +92,8 @@ NO_REQUEST = re.compile(r"\W*(?:(?:no|nope|nah|nothing|cool|nice|great|good|not 
                         re.IGNORECASE)
 NOT_FROM_PHONE = "I can't do that from Telegram."
 HISTORY_LETTERS = 4500           # how much earlier talk is sent along with a question
+SPARE_SECONDS = 5                # on top of CLAUDE_TIMEOUT, for a Claude program that doesn't end cleanly
+offline_until = 0.0              # "no internet" is remembered for a moment: not every question has to find out again
 
 # For copied text: a short answer in plain words, so a long text still fits in the offline AI.
 PLAIN_PROMPT = ("You are a friendly voice assistant. Your answer is read aloud: plain, simple spoken English, "
@@ -461,7 +464,7 @@ class Brain:
         extra = (system,) if system else ()
         if time.time() >= self.claude_skip_until and internet_available():
             try:
-                reply = parse_reply(ask_claude(prompt, *extra))
+                reply = parse_reply(online.within(config.CLAUDE_TIMEOUT + SPARE_SECONDS, ask_claude, prompt, *extra))
                 self.last_source = "claude"
                 return reply
             except Exception as error:
@@ -480,10 +483,14 @@ class Brain:
 
 # ------------------------------------------------------------------ the two brains
 def internet_available(timeout=1.5) -> bool:
+    global offline_until
+    if time.monotonic() < offline_until:
+        return False
     try:
-        socket.create_connection(("api.anthropic.com", 443), timeout=timeout).close()
+        online.within(timeout + 0.5, socket.create_connection, ("api.anthropic.com", 443), timeout=timeout).close()
         return True
-    except OSError:
+    except OSError:                              # (TimeoutError is one of these)
+        offline_until = time.monotonic() + 20
         return False
 
 

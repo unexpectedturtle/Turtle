@@ -41,8 +41,9 @@ def web_search(query: str, max_results: int = 5) -> str:
     """Search DuckDuckGo and return the top results as plain text for the brain to read."""
     from ddgs import DDGS
 
+    import online
     try:
-        results = list(DDGS().text(query, max_results=max_results))
+        results = online.within(config.ONLINE_SECONDS, lambda: list(DDGS().text(query, max_results=max_results)))
     except Exception as error:  # no internet, rate limited, ...
         return f"(Search failed: {error})"
     if not results:
