@@ -117,3 +117,31 @@ def broken(handle, name):
 clicker.press, screen.window_in_front = broken, lambda: (1, "")
 assert clicker.run({"do": "press", "target": "play"}).startswith("Sorry")
 print("more paths: ok")
+
+# the laptop and the bot saving at the same moment lose nothing
+import threading
+
+import extras
+import habits
+import missed
+
+extras._notes_file().unlink(missing_ok=True)
+missed.clear()
+habits.clear()
+
+
+def save(k):
+    for i in range(5):
+        extras.add_note(f"note {k} {i}")
+        missed.note(f"reminder {k} {i}")
+        habits.note([{"type": "news"}])
+
+
+threads = [threading.Thread(target=save, args=(k,)) for k in range(4)]
+for thread in threads:
+    thread.start()
+for thread in threads:
+    thread.join()
+counts = len(extras.notes()), len(missed.load()), len(habits.load())
+assert counts == (20, 20, 20), counts
+print("saving together: ok")

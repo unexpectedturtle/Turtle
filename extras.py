@@ -7,6 +7,7 @@ import ast
 import operator
 import random
 import re
+import threading
 import time
 
 import config
@@ -15,6 +16,7 @@ import store
 
 # ------------------------------------------------------------------ notes
 MAX_NOTES = 100
+_lock = threading.Lock()          # the laptop and the Telegram bot can save at the same moment
 
 
 def _notes_file():
@@ -29,7 +31,8 @@ def add_note(text: str) -> str:
     text = " ".join(str(text).split())[:300]
     if not text:
         return "What should the note say?"
-    store.write_json(_notes_file(), (notes() + [text[:1].upper() + text[1:]])[-MAX_NOTES:])
+    with _lock:
+        store.write_json(_notes_file(), (notes() + [text[:1].upper() + text[1:]])[-MAX_NOTES:])
     return "Noted."
 
 

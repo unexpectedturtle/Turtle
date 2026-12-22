@@ -6,12 +6,16 @@ Kept in data/history.json on the laptop (the last 50, for one week). "Forget eve
 
 import datetime as dt
 import re
+import threading
 import time
 
 import config
 import store
 
 KEEP, DAYS = 50, 7
+
+
+_lock = threading.Lock()          # the laptop and the Telegram bot can save at the same moment
 
 
 def _file():
@@ -26,7 +30,8 @@ def load() -> list:
 
 def note(text: str, unanswered=False):
     """A reminder just went off. unanswered: an alarm that rang until it gave up."""
-    store.write_json(_file(), (load() + [{"text": text[:200], "at": time.time(), "unanswered": bool(unanswered)}])[-KEEP:])
+    with _lock:
+        store.write_json(_file(), (load() + [{"text": text[:200], "at": time.time(), "unanswered": bool(unanswered)}])[-KEEP:])
 
 
 def clear():

@@ -7,6 +7,7 @@ the kind and the name, never your words. It stays in data/habits.json. "Forget e
 
 import datetime as dt
 import re
+import threading
 import time
 
 import config
@@ -14,6 +15,9 @@ import store
 
 KEEP, DAYS = 1000, 60
 PARTS = ((5, "morning"), (12, "afternoon"), (18, "evening"), (23, "night"))
+
+
+_lock = threading.Lock()          # the laptop and the Telegram bot can save at the same moment
 
 
 def _file():
@@ -40,7 +44,8 @@ def describe_action(action):
 def note(actions):
     found = [w for w in (describe_action(a) for a in actions if isinstance(a, dict)) if w]
     if found:
-        store.write_json(_file(), (load() + [{"what": w, "at": time.time()} for w in found])[-KEEP:])
+        with _lock:
+            store.write_json(_file(), (load() + [{"what": w, "at": time.time()} for w in found])[-KEEP:])
 
 
 def part_of(hour: int) -> str:
