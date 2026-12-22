@@ -34,7 +34,10 @@ def add_note(text: str) -> str:
     if not text:
         return "What should the note say?"
     with _lock:
-        store.write_json(_notes_file(), (notes() + [text[:1].upper() + text[1:]])[-MAX_NOTES:])
+        saved = notes()
+        if len(saved) >= MAX_NOTES:                    # never throw an old note away silently
+            return f"Your notes are full: I keep {MAX_NOTES}. Delete some first, then tell me again."
+        store.write_json(_notes_file(), saved + [text[:1].upper() + text[1:]])
     return "Noted."
 
 

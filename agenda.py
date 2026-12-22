@@ -246,7 +246,8 @@ def read(day=None, span="day", reminders=None) -> str:
             found.append(f"a reminder, {r['text']}, at {clock(due)}")
     name = day_name(day)
     name = name[:1].upper() + name[1:]
-    return f"{name} you have: " + ". ".join(found[:8]) + "." if found else f"{name} you have nothing in your calendar."
+    more = f" And {len(found) - 8} more." if len(found) > 8 else ""
+    return f"{name} you have: " + ". ".join(found[:8]) + "." + more if found else f"{name} you have nothing in your calendar."
 
 
 def find(words: str) -> list:

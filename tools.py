@@ -1705,7 +1705,7 @@ _PART_OF_DAY = re.compile(r"\b(?:in the |this |at |every |(?<=tomorrow )|(?<=day
 
 def _morning_or_evening(clock: str, part, kind: str, on_a_day: bool) -> str:
     """'3' in the afternoon -> '3 pm', '1' at night -> '1 am'. Not said: the next 3 o'clock there is (an alarm: in the morning)."""
-    m = re.fullmatch(r"([1-9]|1[0-2])(:\d\d)?", clock)          # not "05:30" or "17", which say it themselves
+    m = re.fullmatch(r"([1-9]|1[0-2])(:[0-5]\d)?", clock)          # not "05:30" or "17", which say it themselves
     if not m:
         return clock
     hour = int(m.group(1))

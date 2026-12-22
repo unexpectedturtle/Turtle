@@ -1,0 +1,44 @@
+"""Turtle never leaves something out without saying so: a full day, many reminders, a full list of notes."""
+import isolate  # noqa: F401  (first: throwaway data folder)
+import datetime as dt
+import time
+
+import agenda
+import briefing
+import config
+import extras
+import tools
+
+day = dt.date.today() + dt.timedelta(days=3)
+for hour in range(8, 19):                                   # eleven things on one day
+    agenda.add(f"Lesson {hour}", day, f"{hour:02d}:00")
+said = agenda.read(day)
+assert said.count("Lesson") == 8 and said.endswith("And 3 more."), said
+assert "more" not in agenda.read(day + dt.timedelta(days=1))
+
+# the morning briefing: four reminders are read, the others are counted
+config.WEATHER_CITY = ""
+reminders = tools.Reminders()
+now = dt.datetime.now()
+reminders.items = [{"text": f"Thing {n}", "due": now.replace(hour=23, minute=59, second=50 + n).timestamp()} for n in range(6)]
+said = briefing.text(reminders)
+assert said.count("Thing") == 4 and "and 2 more" in said, said
+reminders.items = reminders.items[:4]
+assert "more" not in briefing.text(reminders)
+assert briefing.SKY[96] == briefing.SKY[99] == "stormy" and briefing.SKY[86] == "snowy" and briefing.SKY[66]
+
+# a full list of notes: the oldest note is never thrown away behind your back
+for n in range(extras.MAX_NOTES):
+    assert extras.add_note(f"note {n}") == "Noted."
+said = extras.add_note("one too many")
+assert "full" in said and extras.notes()[0] == "Note 0" and len(extras.notes()) == extras.MAX_NOTES, said
+extras.delete_notes(last_only=True)
+assert extras.add_note("fits again") == "Noted." and extras.notes()[-1] == "Fits again"
+print("nothing left out silently: ok")
+
+# a time that doesn't exist is not a crash, at any hour of the day
+assert tools._morning_or_evening("7:60", None, "reminder", False) == "7:60"
+for words in ("Remind me I have a meeting at 7:60", "Remind me at 9:75 to eat"):
+    tools.quick_reply(words)
+assert "didn't catch" in tools.Reminders().add("eat", at="7:60")
+print("times that don't exist: ok")

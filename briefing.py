@@ -18,7 +18,8 @@ import todo
 
 SKY = {0: "clear", 1: "mostly clear", 2: "partly cloudy", 3: "cloudy", 45: "foggy", 48: "foggy", 51: "drizzly",
        53: "drizzly", 55: "drizzly", 61: "light rain", 63: "rainy", 65: "heavy rain", 71: "light snow",
-       73: "snowy", 75: "heavy snow", 80: "showery", 81: "showery", 82: "heavy showers", 95: "stormy"}
+       73: "snowy", 75: "heavy snow", 80: "showery", 81: "showery", 82: "heavy showers", 95: "stormy",
+       56: "drizzly and icy", 57: "drizzly and icy", 66: "icy with rain", 67: "icy with rain", 77: "snowy", 85: "snowy", 86: "snowy", 96: "stormy", 99: "stormy"}
 
 
 def weather() -> str:
@@ -53,7 +54,7 @@ def text(reminders) -> str:
     tasks = len(todo.open_tasks())
     today = [r for r in reminders.items if dt.datetime.fromtimestamp(r["due"]).date() == now.date()]
     listed = ", ".join(f"{r['text']} at {dt.datetime.fromtimestamp(r['due']):%I:%M %p}".replace(" at 0", " at ")
-                       for r in today[:4])
+                       for r in today[:4]) + (f", and {len(today) - 4} more" if len(today) > 4 else "")
     parts = [f"{part}{', ' + name if name else ''}.",
              f"It's {now:%A}, {now.day} {now:%B}, {now.strftime('%I:%M %p').lstrip('0')}.",
              f"Today you have: {listed}." if today else "You have no reminders today.",

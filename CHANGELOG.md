@@ -24,6 +24,9 @@ next number and the date.
   a bit" work too
 - "Turn up the volume by 20" makes it 20 louder (it set the volume to 20), and "volume twenty five" works
 - "Text mom" without a message no longer becomes the message "m" to "mo", and "remove everything from my list" clears the list
+- Nothing is left out silently any more: a day with more than eight events, a briefing with more than four reminders, and a
+  full list of notes (100) now say so. A full list used to throw your oldest note away
+- A time that doesn't exist ("at 7:60") no longer breaks a reminder
 - Short commands in noise are understood more often: "triple mode", "rightness maximum", "it was me on biology" (quiz me on biology)
 - In Telegram, a button that waits for your words ("Add a task") stops waiting after ten minutes, so a later message is not added to
   the list by mistake. Long answers with many emojis arrive, and long answers are no longer cut in the middle of a word
