@@ -442,7 +442,7 @@ def quick_reply(text: str, remote=False, _split=True):
             # "Open the music. Play the music." is one wish said twice, and music takes seconds to start
             if not any(actions.count(a) > 1 for a in actions) and sum(a["type"] == "play_music" for a in actions) <= 1:
                 return " ".join(f[0] for f in found if f[0]), actions
-    t = re.sub(r"[,!?]|\.(?!\w)", "", text.lower()).strip()   # keep dots inside "github.com"
+    t = re.sub(r"[,!?]|\.(?!\w)", "", plain_meridiem(text.lower())).strip()   # keep dots inside "github.com"
     t = re.sub(rf"^(hey )?{CALLED} ", "", t)
     t = fix_misheard(t)
     t = re.sub(r"^lay (the |some |my )?music$", r"play \1music", t)                  # "play" heard as "lay"
@@ -466,7 +466,7 @@ def quick_reply(text: str, remote=False, _split=True):
         return "", [{"type": "telegram", "do": "copy_off"}]
     if re.fullmatch(r"(?:please )?(?:stop|turn off|switch off|disconnect)(?: the| my)? telegram(?: bot)?", t):
         return "", [{"type": "telegram", "do": "stop"}]
-    name = r"(?:my )?(?!(?:me|my|us|you|him|her|them|the|a|an|this|that|it|everyone|all)\b)(?P<name>[a-z\u00c0-\u024f]{2,20})"
+    name = r"(?:my )?(?!(?:me|my|us|you|him|her|them|the|a|an|this|that|it|everyone|all|phone|telegram|mobile|cell)\b)(?P<name>[a-z\u00c0-\u024f]{2,20})"
     contact = (re.fullmatch(rf"(?:please )?(?:add|link|connect) (?:a |another )?(?:telegram )?contact(?: called| named)? {name}", t)
                or re.fullmatch(rf"(?:please )?(?:add|link|connect) {name} (?:as a (?:telegram )?contact|to telegram|on telegram)(?: as a contact)?", t))
     if contact:
@@ -487,7 +487,12 @@ def quick_reply(text: str, remote=False, _split=True):
         return "", [{"type": "telegram", "do": "contact_send", "name": send["name"].lower(), "say": send["say"].strip(),
                      "voice": bool(send["voice"])}]
     me = r"(?:my |the )?(?:phone|telegram|mobile|cell)"
-    call = re.fullmatch(rf"(?:please )?(?:(?:call|ring|phone) (?:{me}|me)|(?:send|give|record|make) (?:me |{me} )?(?:a |the )?(?:voice ?)(?:message|note)(?: (?:to|on|for) (?:{me}|me))?"
+    ask = r"(?:(?:can|could|would) you )?(?:please )?"
+    note = re.fullmatch(rf"{ask}(?:send|text|write) (?:(?:me|{me}) )?(?:a |the )?(?:normal |text |written )?(?:message|text)(?: (?:to|on) (?:{me}|me))?"
+                        r",?\s*(?:and (?:say|tell me|write)|saying|that says|that|to say|:)\s*(.{1,500})", own, re.I | re.S)
+    if note:
+        return "", [{"type": "telegram", "do": "message", "say": note.group(1).strip()}]
+    call = re.fullmatch(rf"{ask}(?:(?:call|ring|phone) (?:{me}|me)|(?:send|give|record|make) (?:me |{me} )?(?:a |the )?(?:voice ?)(?:message|note)(?: (?:to|on|for) (?:{me}|me))?"
                         rf"|(?:a |the )?voice ?(?:message|note)(?: (?:to|on|for) (?:{me}|me))?)"
                         r"(?: on telegram| with telegram| on (?:my |the )?(?:phone|telegram))?(?: (?:and (?:say|tell me|tell)|saying|that says|to say) (.{1,300}))?", t)
     if call:
@@ -1024,6 +1029,15 @@ def parse_reminder_control(t: str):
     return None
 
 
+def plain_meridiem(t: str) -> str:
+    """"5 p.m." -> "5 pm": the dots otherwise lose the p and the reminder rings at the wrong time."""
+    return re.sub(r"\b([ap])\.\s?m\b\.?", r"\1m", t, flags=re.IGNORECASE)
+
+
+# "I said you remind me at 2 p.m., but you didn't": a complaint about a reminder, not a new one
+COMPLAINT = re.compile(r"^(?:i (?:said|told you)\b|why\b)|\b(?:you (?:didn'?t|did not|never|haven'?t)|but you)\b")
+
+
 def parse_reminder(t: str):
     """
     Understand reminders and alarms exactly, without the AI (small AIs are bad at clock maths):
@@ -1031,8 +1045,8 @@ def parse_reminder(t: str):
       "wake me up at 7:30", "remind me at 3 pm to call mom", "set a timer for 5 minutes"
     Returns a set_reminder action, or None.
     """
-    t = re.sub(r"\bping me\b", "remind me", t)
-    if not re.search(r"\b(remind\w*|alarm|timer|wake me)\b", t):
+    t = re.sub(r"\bping me\b", "remind me", plain_meridiem(t))
+    if COMPLAINT.search(t.lower()) or not re.search(r"\b(remind\w*|alarm|timer|wake me)\b", t):
         return None
     daily = r"\b(every ?day|daily|every (morning|night|evening))\b"
     repeat = "daily" if re.search(daily, t) else None
@@ -1358,6 +1372,10 @@ def run_actions(actions, reminders: Reminders):
             elif kind == "telegram" and str(action.get("do")).startswith("contact_"):
                 hook = UI_HOOKS.get("contact")
                 notes.append(hook(dict(action)) if hook else "The Telegram bot only works with my window open.")
+                replace = True
+            elif kind == "telegram" and action.get("do") == "message":
+                hook = UI_HOOKS.get("phone_message")
+                notes.append(hook(str(action.get("say") or "")) if hook else "The Telegram bot only works with my window open.")
                 replace = True
             elif kind == "telegram" and action.get("do") == "call":
                 hook = UI_HOOKS.get("phone_call")

@@ -532,3 +532,15 @@ for phrase, expect in (("Valume 50%", ("volume", 50)), ("set the brightnes to fi
     got = tools.quick_reply(phrase, remote=True)
     assert got and (got[1][0]["do"], got[1][0]["value"]) == expect, (phrase, got)
 print("misspelt settings: ok")
+
+# "p.m." with dots keeps its meaning; a complaint is not a new reminder; written messages to your own phone
+for phrase, at in (("remind me at 2 p.m.", "2 pm"), ("Remind me to call mom at 5 P.M.", "5 pm"), ("set an alarm for 7 a.m.", "7 am"),
+                   ("wake me up at 9 p.m.", "9 pm")):
+    assert tools.quick_reply(phrase)[1][0]["at"] == at, (phrase, tools.quick_reply(phrase))
+for phrase in ("I said you remind me at 2 p.m., but you didn't.", "why didn't you remind me at 2"):
+    assert tools.quick_reply(phrase) is None, phrase
+assert tools.quick_reply("remind me to ask why at 5 pm")[1][0]["text"] == "ask why"
+for phrase in ("Send me a message and say dinner is ready.", "send a message to my telegram saying dinner is ready."):
+    assert tools.quick_reply(phrase)[1] == [{"type": "telegram", "do": "message", "say": "dinner is ready."}], (phrase, tools.quick_reply(phrase))
+assert tools.quick_reply("can you send a voice message to my telegram")[1][0]["do"] == "call"
+print("dots, complaints and messages: ok")

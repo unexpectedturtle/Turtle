@@ -203,6 +203,14 @@ class Bot:
         if not answer.json().get("ok"):
             raise RuntimeError(f"{answer.status_code} sound file refused")
 
+    def message_me(self, words: str) -> str:
+        """"Send me a message and say ...": the words, written, on your own phone."""
+        saved = settings()
+        if not (self._stop and load_token() and saved.get("owner")):
+            return "The Telegram bot is not on, so I can't reach your phone."
+        self.tell(words.strip()[:500])
+        return "Okay, I'm sending that message to your phone."
+
     def voice_call(self, words: str, render) -> str:
         """"Call my phone": Turtle's own voice, as a voice message on your phone. render(text) -> (samples, rate)."""
         token, saved = load_token(), settings()

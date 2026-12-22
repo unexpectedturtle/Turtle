@@ -187,8 +187,8 @@ class OrbWindow(QWidget):
         if not self.isVisible():
             self.set_compact(True)                     # every wake-up starts small
             screen = QApplication.primaryScreen().availableGeometry()
-            # small window: near the bottom of the screen; big window: centred
-            self.move(screen.center().x() - self.width() // 2, screen.bottom() - self.height() - 90)
+            # both sizes open in the middle of the screen (you can still drag it elsewhere)
+            self.move(screen.center().x() - self.width() // 2, screen.center().y() - self.height() // 2)
             self.setWindowOpacity(0.0)
             self.show()
         self.fade.stop()

@@ -178,7 +178,7 @@ class Assistant(threading.Thread):
             # Every 2 s, if someone spoke, write how close it came to "Hey Turtle" in the log.
             if time.time() - last_report > 2:
                 peak = getattr(self.detector, "peak", 0.0) if self.detector else 0.0
-                if loudest > 0.15 or peak > 0.1:
+                if peak > 0.6 * config.WAKE_THRESHOLD:     # only near misses and hits, or the log holds just a day
                     log.info("mic level %.2f, best wake score %.2f (needs %.2f)",
                              loudest, peak, config.WAKE_THRESHOLD)
                 if self.detector:
@@ -681,6 +681,7 @@ def run_gui():
             return who.send_to(name, str(action.get("say") or ""), assistant.voice.render if action.get("voice") and assistant.voice else None)
         return who.list_contacts()
     tools.UI_HOOKS["contact"] = contact
+    tools.UI_HOOKS["phone_message"] = lambda words: the_bot().message_me(words) if the_bot() else "The Telegram bot is not ready."
     tools.UI_HOOKS["phone_call"] = lambda words: (the_bot().voice_call(words, assistant.voice.render)
                                                   if the_bot() and assistant.voice else "The Telegram bot is not ready.")
     tools.UI_HOOKS["phone"] = lambda words, optional=False: bot and bot[0].tell(words, optional)
