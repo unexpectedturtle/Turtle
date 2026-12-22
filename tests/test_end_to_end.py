@@ -85,7 +85,12 @@ class Recorder:
         self.log.append((self.name, args))
 
 
-def build_audio():
+TALK = [2.0, "Hey Turtle", 2.0, "What time is it?",
+        7.0,                             # like a real person: wait until Turtle has answered
+        "Turtle, remind me to stretch in five minutes.", 14.0]
+
+
+def build_audio(talk):
     from piper_tts import PiperVoice
     voice = PiperVoice.load(str(config.PIPER_DIR / "en_US-ryan-high.onnx"))
 
@@ -95,13 +100,11 @@ def build_audio():
 
     rng = np.random.default_rng(0)
     quiet = lambda s: rng.standard_normal(int(s * config.SAMPLE_RATE)) * 40  # noqa: E731
-    parts = [quiet(2.0), say("Hey Turtle"), quiet(2.0), say("What time is it?"),
-             quiet(7.0),                     # like a real person: wait until Turtle has answered
-             say("Turtle, remind me to stretch in five minutes."), quiet(14.0)]
+    parts = [say(part) if isinstance(part, str) else quiet(part) for part in talk]
     return np.clip(np.concatenate(parts), -32768, 32767).astype(np.int16)
 
 
-def main():
+def main(talk=TALK, heard="time", reminder="stretch"):
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s: %(message)s", datefmt="%H:%M:%S")
     for noisy in ("ddgs", "primp", "httpx2", "urllib3"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
@@ -113,7 +116,7 @@ def main():
 
     voice.sd.OutputStream = SilentSpeaker
     voice.play_chime = lambda kind="wake": None
-    sound = build_audio()
+    sound = build_audio(talk)
     audio.Microphone = lambda *a, **k: RealTimeFakeMic(sound)
     config.REMINDERS_FILE = config.DATA_DIR / "test_e2e_reminders.json"
     tools.Reminders.__init__.__defaults__ = (config.REMINDERS_FILE,)
@@ -145,7 +148,7 @@ def main():
         if turtle:
             print(f"  turtle: {turtle}")
     print("Reminders saved:", assistant.reminders.describe())
-    ok = any("time" in (you or "").lower() for you, _ in captions) and "stretch" in assistant.reminders.describe().lower()
+    ok = any(heard in (you or "").lower() for you, _ in captions) and reminder in assistant.reminders.describe().lower()
     config.REMINDERS_FILE.unlink(missing_ok=True)
     print("\nPASSED" if ok else "\nFAILED")
     return 0 if ok else 1

@@ -75,6 +75,12 @@ def strip_wake_words(text: str) -> str:
     return re.sub(rf"^\s*(hey|hi|okay|ok)?[\s,]*{config.NAME}\b[\s,.!?]*", "", text, flags=re.IGNORECASE).strip()
 
 
+def after_the_name(text: str) -> str:
+    """'...see you. Hey Turtle, what time is it?' -> 'what time is it?' (you may have been talking before it)"""
+    name = re.search(WAKE_SOUNDS, text, re.IGNORECASE)
+    return re.sub(r"^\w*[\s,.!?]*", "", text[name.end():]).strip() if name else strip_wake_words(text)
+
+
 # ======================================================================= the assistant
 class Assistant(threading.Thread):
     """Runs on its own thread: sleep -> wake -> listen -> think -> speak -> sleep."""
@@ -225,8 +231,7 @@ class Assistant(threading.Thread):
                 elif frame is not None and not self.paused and self.detector and self.detector.process(frame):
                     if self.really_said_hey_turtle(list(recent)):
                         log.info("Wake word heard")
-                        recent.clear()
-                        self.conversation()
+                        self.conversation(list(recent))
                     recent.clear()
             except Exception:
                 # One bad moment (a glitchy mic, a brain hiccup) must never stop Turtle for good.
@@ -354,22 +359,23 @@ class Assistant(threading.Thread):
         self.bridge.status.emit(f"Ready - say \"Hey {config.NAME}\"")
         self.mic.clear()
 
-    def conversation(self):
-        """One wake-up: keep answering until you stop talking for a few seconds."""
-        from listener import record_utterance
+    def conversation(self, before=()):
+        """One wake-up: keep answering until you stop talking for a few seconds. `before` is the sound of "Hey Turtle"."""
+        from listener import Replay, one_breath, record_utterance
         from study import THINKING_TIME
         from voice import play_chime
 
         self.bridge.state.emit("listening")
         self.bridge.caption.emit("", "")
-        play_chime("wake")
-        if config.GREET_ON_WAKE:
-            cut = self.say(greeting())
+        begun = one_breath(self.mic, before) if before else None
+        if begun:                                # you went straight on: no beep or hello over your words
+            log.info("Already talking: no greeting")
+        else:
+            play_chime("wake")
+            cut = config.GREET_ON_WAKE and self.say(greeting())
             self.bridge.state.emit("listening")
             if not cut:
                 self.mic.clear()
-        else:
-            self.mic.clear()
         timeout = config.NO_SPEECH_TIMEOUT
         follow_ups = 0
         ignored = 0
@@ -385,7 +391,8 @@ class Assistant(threading.Thread):
                 self.wake_event.clear()      # already listening: don't start a second conversation afterwards
                 self.bridge.state.emit("listening")
                 self.mic.clear()
-            audio = record_utterance(self.mic, timeout=timeout, on_level=self.bridge.level.emit,
+            audio = record_utterance(Replay(self.mic, begun) if begun else self.mic, timeout=timeout,
+                                     on_level=self.bridge.level.emit,
                                      should_stop=lambda: not self.running or self.reminders.any_due())
             if audio is None:
                 if self.reminders.any_due():
@@ -396,7 +403,10 @@ class Assistant(threading.Thread):
             started = time.time()
             # No "Hey Turtle." hint for follow-ups: the hint must not make Whisper "hear" the name.
             raw = self.transcriber.transcribe(audio, prompt=None if follow_ups else f"Hey {config.NAME}.")
-            text = strip_wake_words(raw)
+            text = after_the_name(raw) if begun else strip_wake_words(raw)
+            if begun and not text:
+                play_chime("wake")               # only the name after all: the beep says "go on"
+            begun = None
             log.info("Heard (%.1fs): %r", time.time() - started, raw)
             if (not raw.strip() or FILLERS.fullmatch(raw)) and ignored < 2:      # only a noise: keep listening
                 ignored += 1

@@ -56,6 +56,7 @@ class WakeWordDetector:
         """Forget recent audio so the same "Hey Turtle" doesn't trigger twice."""
         self.model.reset()
         self.hits = 0
+        self.loud.clear()          # or silence right after talking would count as "someone spoke"
 
 
 if __name__ == "__main__":

@@ -34,6 +34,45 @@ def strength(frame) -> float:
     return float(np.sqrt(np.mean(frame.astype(np.float32) ** 2)))
 
 
+KEPT_TALKING = 4  # after "Hey Turtle" at most 3 frames (0.24 s) still sound like speech; a command leaves more
+
+
+def is_talking(frame, vad) -> bool:
+    """Does at least half of this 80 ms frame sound like speech?"""
+    return sum(vad.is_speech(frame[i:i + VAD_FRAME].tobytes(), config.SAMPLE_RATE)
+               for i in range(0, len(frame), VAD_FRAME)) >= 2
+
+
+class Replay:
+    """A microphone that first gives back sound that was already heard, then goes on live."""
+
+    def __init__(self, mic, frames):
+        self.mic, self.frames = mic, collections.deque(frames)
+
+    def read(self, timeout=1.0):
+        return self.frames.popleft() if self.frames else self.mic.read(timeout=timeout)
+
+
+def one_breath(mic, before):
+    """
+    "Hey Turtle, what time is it?" said in one go: by the time "Hey Turtle" is double-checked, the
+    question has begun. If you kept talking, returns that sound (with the name, `before`), else None.
+    """
+    vad = webrtcvad.Vad(config.VAD_AGGRESSIVENESS)
+    after = []
+    while len(after) < 500:                   # the microphone never holds more
+        frame = mic.read(timeout=0)
+        if frame is None:
+            break
+        after.append(frame)
+    before = list(before)[-20:]               # 1.6 s: enough for the name
+    voice = float(np.percentile([strength(frame) for frame in before], 90)) if before else 0.0
+    # Much quieter than your "Hey Turtle" is music or a TV, not you.
+    if sum(is_talking(frame, vad) and strength(frame) >= ONLY_MUSIC * voice for frame in after) < KEPT_TALKING:
+        return None
+    return before + after
+
+
 def record_utterance(mic, timeout=config.NO_SPEECH_TIMEOUT, on_level=None, should_stop=None):
     """
     Record one sentence or question from the microphone.
@@ -67,12 +106,7 @@ def record_utterance(mic, timeout=config.NO_SPEECH_TIMEOUT, on_level=None, shoul
         if on_level:
             on_level(loudness(frame))
 
-        # How many of the four 20 ms pieces in this 80 ms frame contain speech?
-        voiced = sum(
-            vad.is_speech(frame[i:i + VAD_FRAME].tobytes(), config.SAMPLE_RATE)
-            for i in range(0, len(frame), VAD_FRAME)
-        )
-        is_speech = voiced >= 2
+        is_speech = is_talking(frame, vad)
 
         if not started:
             pre_roll.append(frame)
