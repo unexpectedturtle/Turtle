@@ -16,6 +16,7 @@ import media
 import memory
 import settings
 import settings_ui
+import store
 import todo
 import tools
 import widgets
@@ -61,9 +62,10 @@ memory.set_name("Alex"), memory.add_fact("likes owls"), page.forget()
 assert memory.name() == "" and "owls" not in memory.describe() and "forgotten" in page.status.text()
 
 # "Clear the log" clears the older ones too
-for name in ("turtle.log", "turtle.log.1", "turtle.log.2", "turtle.logo.png"):
+for name in ("turtle.log", "turtle.log.1", "turtle.log.2", "turtle.logo.png", "telegram_log.txt"):
     (config.DATA_DIR / name).write_text("Heard: something private", "utf-8")
 page.clear_log()
+assert not (config.DATA_DIR / "telegram_log.txt").exists()          # what you wrote from the phone
 assert sorted(p.name for p in config.DATA_DIR.glob("turtle.log*")) == ["turtle.log", "turtle.logo.png"]
 assert (config.DATA_DIR / "turtle.log").read_text("utf-8") == "" and "cleared" in page.status.text()
 
@@ -116,6 +118,71 @@ button(notion, "My page").click()
 for bad in ("https://evil.example/", "file:///C:/x.exe", "https://notion.so.evil.example/x"):
     notion.open_page(bad)
 assert isolate.opened == [("startfile", "notion://www.notion.so/My-Page-123?v=1")]
+
+# what you blocked yourself: a clear answer, and no error in the log
+import logging
+
+import apps
+errors = []
+watcher = logging.Handler(logging.ERROR)
+watcher.emit = errors.append
+logging.getLogger().addHandler(watcher)
+apps._cache.update(apps={"steam": "Steam.App"}, time=time.time() + 9e6)
+config.BLOCKED_SITES, config.BLOCKED_APPS = ["youtube.com"], ["Steam"]
+for words, part in (("open youtube", "YouTube.com is on your blocked list"), ("open m.youtube.com", "blocked list"), ("search youtube for cats", "blocked list"), ("play some jazz on youtube", "blocked list"),
+                    ("open steam", "steam is on your blocked list")):
+    isolate.opened.clear()
+    notes, _, replace = tools.run_actions(tools.quick_reply(words)[1], tools.Reminders())
+    assert not isolate.opened and part.lower() in " ".join(notes).lower() and replace and "system tool" not in str(notes), (words, notes, isolate.opened)
+assert not errors, [e.getMessage() for e in errors]
+logging.getLogger().removeHandler(watcher)
+config.BLOCKED_SITES, config.BLOCKED_APPS = [], []
+
+# the lists in Settings take an address the way you would write it, and say in plain words what is wrong
+page.open()
+lines = {edit.placeholderText(): edit for edit in page.findChildren(settings_ui.QLineEdit)}
+sites, blocked_apps, city = (next(edit for hint, edit in lines.items() if part in hint) for part in ("tiktok.com", "Steam", "London"))
+sites.setText("https://www.TikTok.com/@me?x=1, YouTube, bbc.co.uk/news , www.Reddit.com")
+page.save()
+assert page.status.text() == "Saved." and config.BLOCKED_SITES == ["tiktok.com", "youtube.com", "bbc.co.uk", "reddit.com"], (page.status.text(), config.BLOCKED_SITES)
+for edit, text, hint in ((sites, "my enemy", "tiktok.com"), (blocked_apps, "a;b", "app"), (city, "12345", "city")):
+    before, old = edit.text(), dict(settings.load())
+    edit.setText(text)
+    page.save()
+    assert hint in page.status.text() and "_" not in page.status.text() and settings.load() == old, page.status.text()
+    edit.setText(before)
+blocked_apps.setText("\u00dcmid, Steam")
+page.save()
+assert page.status.text() == "Saved." and config.BLOCKED_APPS == ["\u00dcmid", "Steam"], page.status.text()
+real_write = store.write_json
+store.write_json = lambda *a, **k: (_ for _ in ()).throw(OSError(28, "No space left on device"))
+sites.setText("")
+page.save()
+assert "couldn't be saved" in page.status.text() and config.BLOCKED_SITES, page.status.text()             # nothing pretends to be saved
+store.write_json = real_write
+page.save()
+assert config.BLOCKED_SITES == []
+blocked_apps.setText("")
+page.save()
+
+# the microphone is remembered by its name: its number changes when something is plugged in
+import sys as system
+names = ["Laptop mic", "USB mic"]
+system.modules["sounddevice"] = types.SimpleNamespace(default=types.SimpleNamespace(hostapi=0), query_devices=lambda: [{"name": n, "max_input_channels": 1, "hostapi": 0} for n in names])
+page.close_widget(), page.open()
+mics = next(box for box in page.findChildren(settings_ui.QComboBox) if box.itemText(0) == "Windows default")
+mics.setCurrentIndex(2)
+page.save()
+assert config.MIC_NAME == "USB mic" and settings.load()["MIC_NAME"] == "USB mic" and config.MIC_DEVICE == 1
+names.insert(0, "Headset")
+page.close_widget(), page.open()
+mics = next(box for box in page.findChildren(settings_ui.QComboBox) if box.itemText(0) == "Windows default")
+assert mics.currentText().endswith("USB mic"), mics.currentText()
+mics.setCurrentIndex(0)
+page.save()
+assert config.MIC_NAME == "" and config.MIC_DEVICE is None
+page.close_widget()
+del system.modules["sounddevice"]
 
 # they come back after a restart, and closing one forgets it
 clock.move(70, 80), clock.moved.emit()

@@ -1,6 +1,9 @@
 """An alarm rings until it is stopped, and "snooze" sets it again. No sound is played here."""
 import isolate  # noqa: F401  (keeps your real data safe; must come first)
 
+import datetime as dt
+import re
+
 import numpy as np
 
 import tools
@@ -102,10 +105,31 @@ said = []
 turtle.say = lambda text, ringing=False: said.append((text, ringing)) or False
 missed.clear()
 turtle.ring({"text": "Wake up! It's your alarm", "due": time.time() - 3 * 3600})
-assert said == [("You missed an alarm: Wake up! It's your alarm", False)] and missed.load()[-1]["unanswered"], said
+CLOCK = r"(?:yesterday at )?\d{1,2}:\d\d [AP]M"
+assert len(said) == 1 and not said[0][1] and re.fullmatch(rf"You missed an alarm from {CLOCK}: Wake up! It's your alarm", said[0][0]) and missed.load()[-1]["unanswered"], said
 said.clear()
 turtle.ring({"text": "Wake up! It's your alarm", "due": time.time() - 5})
 assert said[0][1], said
+# the same all the way from the list: the daily alarm of this morning is only reported, and tomorrow's stays; a late reminder says when it was for
+two_hours_ago = dt.datetime.now() - dt.timedelta(hours=2)
+turtle.reminders = tools.Reminders()
+turtle.reminders.items = [{"text": "Wake up! It's your alarm", "due": two_hours_ago.timestamp(), "repeat": "daily", "clock": f"{two_hours_ago:%H:%M}"},
+                          {"text": "call mom", "due": two_hours_ago.timestamp() + 60}, {"text": "drink water", "due": time.time() - 60}]
+said.clear()
+phone = []
+tools.UI_HOOKS["phone"] = lambda words, optional: phone.append(words)
+real_chime, voice.play_chime = voice.play_chime, lambda *a, **k: None
+turtle.ring_all(turtle.reminders.pop_due())
+assert [ringing for _, ringing in said] == [False, False, False], said
+assert re.fullmatch(rf"You missed an alarm from {CLOCK}: Wake up! It's your alarm", said[0][0]) and re.fullmatch(rf"Reminder from {CLOCK}: call mom", said[1][0]) and said[2][0] == "Reminder: drink water", said
+assert re.fullmatch(rf"Reminder from {CLOCK}: call mom", phone[1]) and phone[2] == "Reminder: drink water", phone
+left = turtle.reminders.items
+assert len(left) == 1 and left[0]["repeat"] == "daily" and 21 * 3600 < left[0]["due"] - time.time() < 23 * 3600 + 60, left
+for ago, start in ((0, ""), (1, "yesterday at "), (3, f"{dt.date.today() - dt.timedelta(days=3):%A} at "), (9, f"{dt.date.today() - dt.timedelta(days=9):%A, %B} ")):
+    words = tools.say_past((dt.datetime.combine(dt.date.today(), dt.time(0, 5)) - dt.timedelta(days=ago)).timestamp())
+    assert words.startswith(start) and words.endswith("12:05 AM") and (ago or words == "12:05 AM"), (ago, words)
+voice.play_chime = real_chime
+del tools.UI_HOOKS["phone"]
 print("late alarm: ok")
 
 # stopping the noise must not delete tomorrow's alarm

@@ -92,6 +92,14 @@ next number and the date.
 - "Send that to my phone" sends the last answer, or the file that was just found
 - "Say that again" also works right after a restart; before, Turtle said nothing
 - The Wi-Fi check shows names with special letters correctly
+- A website on your blocked list is really blocked, also when it is written as "www.tiktok.com" (then "open tiktok.com" still
+  worked) or as "TikTok" among the apps. In Settings you can write "https://www.tiktok.com/@me" or "YouTube". Turtle says that
+  it is on your blocked list; before, it said "that didn't work" or called your app a system tool
+- An app you take off the blocked list in Settings can be opened straight away, without a restart
+- When something in Settings can't be saved, it says what is wrong in plain words
+- The microphone you pick is remembered by its name. Its number changes when something else is plugged in
+- A reminder that comes hours late, because the laptop was off, says when it was for: "Reminder from 5:00 PM: call mom"
+- "Clear the log" also clears the log of your phone messages
 - "Forget my name" forgets only your name. Before, it deleted everything: all facts and all old talks
 - "Forget where I live" forgets that fact, and the talks in which you said it. "Forget our conversations" deletes only the old
   talks. "Erase your memory" and "please forget everything about me" work as well; before, the AI answered these and nothing

@@ -46,7 +46,7 @@ BLOCKED = [
     "resource monitor", "git bash", "git cmd", "anaconda prompt", "anaconda powershell",
     "node.js command prompt", "python 3", "node.js", "steps recorder", "control panel",
     "tor browser", "power automate", "check for updates", "install additional tools",
-] + [name.lower() for name in getattr(config, "BLOCKED_APPS", [])]
+]
 
 _cache = {"apps": {}, "time": 0.0}
 _lock = threading.Lock()
@@ -80,9 +80,12 @@ def installed_apps(max_age=600) -> dict:
 
 
 def is_blocked(start_name: str) -> bool:
+    return _on(BLOCKED, start_name) or _on(getattr(config, "BLOCKED_APPS", []), start_name)            # the second: what you add in Settings
+
+
+def _on(names, start_name) -> bool:
     name = start_name.lower()
-    blocked = BLOCKED + [x.lower() for x in getattr(config, "BLOCKED_APPS", [])]     # includes what you add in Settings
-    return any(name == b or name.startswith(b + " ") or (len(b) > 6 and b in name) for b in blocked)
+    return any(name == b or name.startswith(b + " ") or (len(b) > 6 and b in name) for b in (n.lower() for n in names))
 
 
 def find(spoken: str):
@@ -112,6 +115,8 @@ def open_app(spoken: str) -> str:
     name, app_id = find(spoken)
     if not name:
         return f"Sorry, I couldn't find an app called {spoken} on this laptop."
+    if _on(getattr(config, "BLOCKED_APPS", []), name):
+        return f"Sorry, {name} is on your blocked list, so I didn't open it."
     if is_blocked(name):
         return f"Sorry, I'm not allowed to open {name} - it's a system tool, so I keep it locked for safety."
     # Exactly what clicking it in the Start menu does. app_id comes from Windows' own list,

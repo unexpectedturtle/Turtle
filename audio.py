@@ -18,6 +18,7 @@ import config
 class Microphone:
     def __init__(self, device=None):
         self.device = config.MIC_DEVICE if device is None else device
+        self.name = config.MIC_NAME if device is None else ""
         self.frames = queue.Queue(maxsize=500)  # ~40 s of audio before old frames are dropped
         self.stream = None
         self.last_sound = 0.0                 # when the microphone last gave anything (for the self-check)
@@ -43,11 +44,19 @@ class Microphone:
             self.frames.get_nowait()  # drop the oldest frame to make room
             self.frames.put_nowait(indata[:, 0].copy())
 
+    def _number(self):
+        """The microphone you picked. Found by its name: the numbers change when something is plugged in."""
+        if not self.name:
+            return self.device
+        return next((number for number, d in enumerate(sd.query_devices())
+                     if d["name"] == self.name and d["max_input_channels"] > 0 and d["hostapi"] == sd.default.hostapi), None)
+
     def start(self):
+        device = self._number()
         try:
-            self._open(self.device)
+            self._open(device)
         except Exception:
-            if self.device is None:
+            if device is None:
                 raise
             self._open(None)        # the one you picked is gone: use Windows' default
 

@@ -105,6 +105,14 @@ def _is_pomodoro(state) -> bool:
 
 ROUTINE_LATE = 30 * 60          # seconds
 
+
+def say_past(stamp: float) -> str:
+    """When something was due: '5:00 PM', 'yesterday at 5:00 PM', 'Monday at ...' or 'Monday, December 14 at ...'."""
+    when = dt.datetime.fromtimestamp(stamp)
+    days = (dt.date.today() - when.date()).days
+    day = "" if days <= 0 else "yesterday at " if days == 1 else f"{when:%A} at " if days < 7 else f"{when:%A, %B} {when.day} at "
+    return day + when.strftime("%I:%M %p").lstrip("0")
+
 # The Pomodoro method: focus, short break, and a long break after every 4th round. Then it ends.
 SHORT_BREAK, LONG_BREAK, ROUNDS = 5, 15, 4
 
@@ -2058,6 +2066,9 @@ def run_actions(actions, reminders: Reminders):
                 replace = True
             elif kind == "sleep":
                 sleep = True
+        except media.Blocked as reason:                  # your own rule, not a fault
+            notes.append(str(reason))
+            replace = True
         except Exception as error:
             log.exception("The action %r failed: %s", kind, error)
             notes.append("Sorry, that didn't work.")

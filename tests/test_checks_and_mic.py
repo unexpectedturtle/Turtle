@@ -67,6 +67,22 @@ for action in (mic.restart, audio.Microphone().start):       # no microphone at 
 Stream.gone = ()
 mic.restart()
 assert opened[-1].state == "on"
+def device(name, inputs=1, hostapi=0):
+    return {"name": name, "max_input_channels": inputs, "hostapi": hostapi}
+
+
+audio.sd.default = types.SimpleNamespace(hostapi=0)          # the one you picked in Settings, after something else was plugged in: the numbers moved
+config.MIC_DEVICE, config.MIC_NAME = 1, "USB mic"
+for devices, number in (([device("Laptop mic"), device("USB mic")], 1), ([device("Laptop mic"), device("Headset"), device("USB mic", 0), device("USB mic", 1, 2), device("USB mic")], 4),
+                        ([device("Laptop mic"), device("Headset")], None)):
+    audio.sd.query_devices = lambda devices=devices: devices
+    chosen = audio.Microphone()
+    chosen.start()
+    assert opened[-1].device == number, (devices, opened[-1].device)
+config.MIC_NAME = ""                                         # saved before Turtle kept the name
+audio.Microphone().start()
+assert opened[-1].device == 1
+config.MIC_DEVICE = None
 assert audio.loudness(np.zeros(1280, np.int16)) == 0 and audio.loudness(np.full(1280, 32767, np.int16)) == 1.0
 
 # ------------------------------------------------------------------ is my laptop safe?

@@ -71,14 +71,33 @@ SITES = {
 }
 
 
+class Blocked(ValueError):
+    """You put this website on your blocked list."""
+
+
+def site_of(name: str) -> str:
+    """'YouTube' -> 'youtube.com', the address of a site known by name ('' for others, and for one page of a bigger site)."""
+    import urllib.parse
+    parts = urllib.parse.urlsplit(SITES.get(name.lower().strip(), ""))
+    return "" if parts.path.strip("/") or parts.query or parts.scheme == "chrome" else (parts.hostname or "").removeprefix("www.")
+
+
+def _blocked_by(host: str) -> str:
+    """What on your lists blocks this address, or ''. "www.tiktok.com" there means all of tiktok.com, and so does the name TikTok among the apps."""
+    host = host.lower().strip(".")
+    listed = [(site, site.lower().strip(". ").removeprefix("www.")) for site in getattr(config, "BLOCKED_SITES", [])]
+    listed += [(name, site_of(name)) for name in getattr(config, "BLOCKED_APPS", [])]
+    return next((name for name, site in listed if site and (host == site or host.endswith("." + site))), "")
+
+
 def open_in_browser(url: str):
     """Open a web address in Chrome (a new tab if Chrome is already open), else the default browser."""
     if not (url.startswith(("https://", "http://")) or url == "chrome://newtab"):
         raise ValueError("Only normal web addresses can be opened.")   # never a Chrome option like --flag
     import urllib.parse
-    host = (urllib.parse.urlsplit(url).hostname or "").lower()
-    if any(host == site or host.endswith("." + site) for site in getattr(config, "BLOCKED_SITES", [])):
-        raise ValueError("That website is on your blocked list.")
+    blocked = _blocked_by(urllib.parse.urlsplit(url).hostname or "")
+    if blocked:
+        raise Blocked(f"{blocked} is on your blocked list, so I didn't open it.")
     chrome = next((p for p in CHROME_PATHS if os.path.exists(p)), None) or shutil.which("chrome")
     if chrome:
         subprocess.Popen([chrome, url], creationflags=subprocess.CREATE_NO_WINDOW)

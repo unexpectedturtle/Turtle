@@ -25,6 +25,7 @@ REMINDERS_FILE = DATA_DIR / "reminders.json"
 SAMPLE_RATE = 16000        # 16,000 samples per second: what speech models expect
 FRAME_SAMPLES = 1280       # 80 ms per audio frame (what openWakeWord likes)
 MIC_DEVICE = None          # None = Windows' default microphone (or pick one in Settings)
+MIC_NAME = ""              # the name of the one you picked
 
 # ---------------------------------------------------------------- the name and the wake word
 # To rename your assistant: change NAME, run  python train_wake_word.py  (about 20 minutes), restart,

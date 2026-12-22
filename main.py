@@ -582,11 +582,12 @@ class Assistant(threading.Thread):
     def ring(self, reminder):
         """A reminder's time has come: say it, or run the routine it times."""
         import tools
+        # the laptop was off or asleep: say when it was for. Hours later, ringing like a clock helps nobody
+        due = reminder.get("due", time.time())
+        late = f" from {tools.say_past(due)}" if time.time() - due > tools.ROUTINE_LATE else ""
         if "phone" in tools.UI_HOOKS:                  # set from Telegram: send it there too; others only if you asked for all
-            tools.UI_HOOKS["phone"](f"Reminder: {reminder['text']}", not reminder.get("phone"))
+            tools.UI_HOOKS["phone"](f"Reminder{late}: {reminder['text']}", not reminder.get("phone"))
         if not reminder.get("routine"):
-            # the laptop was off or asleep: hours later, ringing like a clock helps nobody
-            late = time.time() - reminder.get("due", time.time()) > tools.ROUTINE_LATE
             return self.announce_reminder(reminder["text"], late=late)
         log.info("Timed routine: %s", reminder["routine"])
         said = tools.run_due_routine(reminder, self.reminders)
@@ -595,8 +596,9 @@ class Assistant(threading.Thread):
         play_chime("wake")
         self.announce(said)
 
-    def announce_reminder(self, text, late=False):
-        log.info("Reminder: %s", text)
+    def announce_reminder(self, text, late=""):
+        """late: " from 5:00 PM", when it should have come long ago."""
+        log.info("Reminder%s: %s", late, text)
         if hasattr(self.bridge, "reminder"):
             self.bridge.reminder.emit(text)
         self.bridge.notify.emit("Reminder", text)
@@ -609,7 +611,7 @@ class Assistant(threading.Thread):
         if re.search(r"^wake up\b|it's your alarm|^(?:your |my )?alarm[.!]?$", text.strip(), re.IGNORECASE):
             if late:
                 missed.note(text, True)
-                self.announce(f"You missed an alarm: {text}")
+                self.announce(f"You missed an alarm{late}: {text}")
                 self.bridge.state.emit("sleeping")
                 return
             try:
@@ -628,7 +630,7 @@ class Assistant(threading.Thread):
         else:
             missed.note(text)
             play_chime("wake")
-            self.announce(f"Reminder: {text}")
+            self.announce(f"Reminder{late}: {text}")
         self.bridge.state.emit("sleeping")
 
     # ------------------------------------------------------------- controls
@@ -898,7 +900,7 @@ def run_gui():
                              daemon=True).start()
         if assistant.detector and "WAKE_THRESHOLD" in changed:
             assistant.detector.threshold = config.WAKE_THRESHOLD
-        if "MIC_DEVICE" in changed:
+        if "MIC_DEVICE" in changed or "MIC_NAME" in changed:
             assistant.bridge.notify.emit(f"{config.NAME}", f"Restart {config.NAME} to use the new microphone.")
         if "SHOW_MASCOT" in changed:
             pet.setVisible(config.SHOW_MASCOT)

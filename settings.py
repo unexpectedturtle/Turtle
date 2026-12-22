@@ -39,7 +39,8 @@ SCHEMA = {
     "SPEAKING_VOLUME": ("float", 0.1, 1.0),
     "VOICE_EXPRESSION": ("float", 0.0, 1.0),
     "MIC_DEVICE": ("device",),           # None = Windows' default, or a microphone number
-    "BLOCKED_APPS": ("list", r"[A-Za-z0-9][\w .+&'-]{0,39}"),
+    "MIC_NAME": ("label",),              # its name: the numbers change when something is plugged in
+    "BLOCKED_APPS": ("list", r"[^\W_][\w .+&'-]{0,39}"),
     "BLOCKED_SITES": ("list", r"[a-z0-9][a-z0-9.-]{1,59}\.[a-z]{2,}"),
 }
 
@@ -85,6 +86,10 @@ def clean(key, value):
         if not isinstance(value, str) or not re.fullmatch(r"([^\W\d_](?:[^\W\d_]|[ .'\-]){0,59})?", value.strip()):
             raise ValueError(key)
         return value.strip()
+    if kind == "label":
+        if not isinstance(value, str) or len(value) > 200 or not value.isprintable():
+            raise ValueError(key)
+        return value
     if kind == "name":
         if not isinstance(value, str) or not _NAME.match(value):
             raise ValueError(key)
@@ -95,7 +100,7 @@ def clean(key, value):
 def load() -> dict:
     """The saved settings (only the valid ones)."""
     try:
-        raw = json.loads(FILE.read_text("utf-8"))
+        raw = json.loads(FILE.read_text("utf-8-sig"))
     except (OSError, ValueError):
         return {}
     good = {}

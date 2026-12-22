@@ -114,14 +114,16 @@ turtle = main.Assistant(Signals())
 turtle.mic = LoopMic()
 due = [[{"text": "stretch"}]]
 turtle.reminders = types.SimpleNamespace(pop_due=lambda: due.pop() if due else [])
-turtle.announce_reminder = lambda text: 1 / 0               # the speakers fail during a reminder
+failed = []
+turtle.announce_reminder = lambda text, late=False: failed.append(text) or 1 / 0               # the speakers fail during a reminder
 real_time, main.time = main.time, types.SimpleNamespace(time=lambda: float(clock[0]))
 turtle.loop()
-assert clock[0] > 100, "an error in a reminder must not stop the loop"
+assert clock[0] > 100 and failed == ["stretch"], "an error in a reminder must not stop the loop"
 assert LoopMic.restarts == 2, LoopMic.restarts               # after 10 empty reads, then 60 later
 
 
-def long_alarm(text):
+def long_alarm(text, late=False):
+    failed.append(text)
     clock[0] += 8                                            # ringing takes longer than a dead microphone
 
 
@@ -129,7 +131,7 @@ LoopMic.restarts, LoopMic.sound, clock[0], turtle.running = 0, np.zeros(config.F
 due.append([{"text": "wake up"}])
 turtle.announce_reminder = long_alarm
 turtle.loop()
-assert LoopMic.restarts == 0 and not due, "a ringing alarm is not a broken microphone"
+assert LoopMic.restarts == 0 and not due and failed == ["stretch", "wake up"], "a ringing alarm is not a broken microphone"
 main.time = real_time
 
 # ------------------------------------------------------------------ "only my voice" works straight away

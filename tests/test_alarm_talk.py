@@ -133,7 +133,7 @@ turtle.wake_event.clear()
 clip.copied_text = lambda: (story, "")
 script[:] = ["read this", "snooze", None]
 turtle.conversation()
-assert spoken.count("RING") == 1 and len(spoken) == 4 and "wake you at" in spoken[3], spoken      # two pieces, the alarm, the answer
+assert spoken.count("RING") == 1 and len(spoken) == 4 and "wake you " in spoken[3], spoken      # two pieces, the alarm, the answer
 assert [bool(i.get("snoozed")) for i in turtle.reminders.items] == [True], turtle.reminders.items
 assert not turtle.wake_event.is_set() and not script, script                             # no second conversation afterwards
 print("long texts and an alarm in the middle: ok")

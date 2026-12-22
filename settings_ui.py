@@ -7,6 +7,7 @@ and most of them work straight away (no restart).
 """
 
 import json
+import re
 import subprocess
 import urllib.request
 
@@ -15,6 +16,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel
                                QScrollArea, QSlider, QVBoxLayout, QWidget)
 
 import config
+import media
 import memory
 import settings
 from widgets import HudWidget
@@ -41,6 +43,19 @@ QScrollBar::handle:vertical { background: #1E6FA8; min-height: 30px; border-radi
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }
 """
+
+
+# what to say when something you typed can't be saved
+WRONG = {"BLOCKED_SITES": "Write websites like this: tiktok.com, reddit.com",
+         "BLOCKED_APPS": "Write the app names with commas between them, without other signs.",
+         "WEATHER_CITY": "That doesn't look like the name of a city."}
+
+
+def plain_site(text: str) -> str:
+    """The address the way it is saved: 'https://www.TikTok.com/@me' -> 'tiktok.com', 'YouTube' -> 'youtube.com'."""
+    text = re.sub(r"^[a-z]+://", "", text.strip().lower())
+    text = re.split(r"[/?#:]", text)[0].removeprefix("*.").removeprefix("www.").strip(". ")
+    return media.site_of(text) or text
 
 
 class Slider(QSlider):
@@ -186,16 +201,16 @@ class SettingsWindow(HudWidget):
         row.addWidget(label)
         box = Combo()
         box.addItems(names)
-        current = config.MIC_DEVICE
-        for position, (i, _) in enumerate(devices, start=1):
-            if i == current:
+        for position, (i, name) in enumerate(devices, start=1):
+            if name == config.MIC_NAME if config.MIC_NAME else i == config.MIC_DEVICE:
                 box.setCurrentIndex(position)
         row.addWidget(box, 1)
         self.fields["MIC_DEVICE"] = lambda: None if box.currentIndex() == 0 else devices[box.currentIndex() - 1][0]
+        self.fields["MIC_NAME"] = lambda: "" if box.currentIndex() == 0 else devices[box.currentIndex() - 1][1]
         self.form.addLayout(row)
         self.hint(f"Microphone changes apply after you restart {config.NAME}.")
 
-    def list_field(self, key, text, placeholder):
+    def list_field(self, key, text, placeholder, tidy=str.strip):
         """A line where you type a comma-separated list."""
         row = QHBoxLayout()
         label = QLabel(text)
@@ -204,7 +219,7 @@ class SettingsWindow(HudWidget):
         edit = QLineEdit(", ".join(getattr(config, key)))
         edit.setPlaceholderText(placeholder)
         row.addWidget(edit, 1)
-        self.fields[key] = lambda: [x.strip() for x in edit.text().split(",") if x.strip()]
+        self.fields[key] = lambda: [tidy(x) for x in edit.text().split(",") if x.strip()]
         self.form.addLayout(row)
 
     def _build(self):
@@ -278,7 +293,7 @@ class SettingsWindow(HudWidget):
 
         self.section("Security")
         self.list_field("BLOCKED_APPS", f"Apps {config.NAME} must never open", "e.g. Steam, Discord")
-        self.list_field("BLOCKED_SITES", f"Websites {config.NAME} must never open", "e.g. tiktok.com")
+        self.list_field("BLOCKED_SITES", f"Websites {config.NAME} must never open", "e.g. tiktok.com", plain_site)
         self.hint("Command Prompt, PowerShell, Registry Editor and other system tools are always blocked.")
 
         self.section("Privacy")
@@ -320,7 +335,10 @@ class SettingsWindow(HudWidget):
             changed = {k: v for k, v in self.values().items() if v != self.shown[k]}
             settings.save(changed)                    # only what you changed, so config.py defaults still apply to the rest
         except ValueError as error:
-            self.status.setText(f"Couldn't save: {error}")
+            self.status.setText(f"Couldn't save. {WRONG.get(str(error), 'One of the values is not allowed.')}")
+            return
+        except OSError:
+            self.status.setText("Your changes couldn't be saved. Is the disk full?")
             return
         name = self.name.text().strip()
         renamed = name != self.shown_name
@@ -337,6 +355,7 @@ class SettingsWindow(HudWidget):
             config.LOG_FILE.write_text("", "utf-8")
             for older in config.LOG_FILE.parent.glob(config.LOG_FILE.name + ".*"):       # turtle.log.1, turtle.log.2
                 older.unlink()
+            (config.DATA_DIR / "telegram_log.txt").unlink(missing_ok=True)               # every message from the phone
             self.status.setText("The log has been cleared.")
         except OSError:
             self.status.setText(f"Couldn't clear the log (it's in use). Try again after quitting {config.NAME}.")
