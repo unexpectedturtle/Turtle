@@ -44,7 +44,7 @@ Claude Code.
 - **Search the web**: *"Hey Turtle, who won the game last night?"*
 - Tell the **time and date**
 - **Open apps and websites**: browser, Notion, VS Code, Sticky Notes, Spotify, and anything you add in `config.py`
-- **Reminders, alarms and timers**: *"remind me to stretch in 20 minutes"*, *"set an alarm for 9 am"*, *"put a timer for 5 minutes"*. Turtle speaks them and shows a notification (while Turtle is running).
+- **Reminders, alarms and timers**: *"remind me to stretch in 20 minutes"*, *"set an alarm for 9 am"*, *"wake me up at 7 on weekdays"*, *"remind me on December 25 at 5 to call mom"*, *"put a timer for 5 minutes"*, *"move my alarm to 8"*. Turtle speaks them and shows a notification (while Turtle is running).
 - **Music**: *"play music"* (carries on in Spotify), *"play Believer by Imagine Dragons"* (Spotify), *"play lofi on YouTube"*, *"next song"*, *"pause the music"*, *"louder"*. Songs are found with a free web search, with no Spotify key.
 - **Laptop**: *"show me my laptop usage"* (live dashboard), *"volume 40"*, *"brightness 70"*, *"turbo mode"* (ASUS ROG).
 - **Desktop widgets**: *"make me a Claude widget"* (mini chat), *"Notion widget"* (page shortcuts), *"clock widget"*, *"system widget"*, *"music widget"*. *"Close all widgets"* removes them.

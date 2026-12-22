@@ -30,8 +30,19 @@ next number and the date.
   tomorrow" as tomorrow. "Twenty past seven" and "ten to eight" work too
 - Typing, mouse clicks, breath, a fan or another steady sound no longer set off "did you call me?" checks. Typing did so
   about 90 times a minute, which cost battery, and a real "Hey Turtle" could be missed meanwhile
-- "Please don't play music" no longer plays music: a refusal, or what someone else said, is never taken as an order.
-  Curly apostrophes, as phones type them, are understood
+- "Please don't play music" no longer plays music: a refusal, or what someone else said, is no longer taken as a direct
+  order (the AI may still answer it). Curly apostrophes, as phones type them, are understood
+- Reminders keep what you said: "remind me about the meeting" lost its text, "not to forget the keys" became "forget the
+  keys", and "at 7 pm to listen to music for 20 minutes" rang after 20 minutes
+- Alarms and reminders on weekdays, at weekends, every Monday, on a date ("on December 25") or "in 2 days". Before, these
+  words were ignored without a word. For "every hour" Turtle says it can't
+- "Remind me at 5", said in the afternoon, is 5 PM (it was always 5 AM); "in the afternoon" and "at night" count too, and
+  "a timer for five" is five minutes. The answer names the day: "I'll wake you tomorrow at 7:00 AM"
+- "Move my alarm to 8", "add 5 minutes to my timer" (before, "move" left the old alarm ringing as well)
+- Several wishes in one sentence are all done: "set a timer for 5 minutes and tell me a joke", "alarms for 7, 7:10 and
+  7:20". If Turtle doesn't understand one of them, the AI gets the whole sentence. Before, the rest was dropped
+- Corrections count: "set an alarm for 7. No, for 8"
+- "Do I have an alarm for 7?" and "the alarm at 7 was too loud" no longer set an alarm
 - An alarm more than half an hour late (the laptop was off) is reported, not rung
 - "What did I miss?": the alarms and reminders that went off in the last day
 - Screenshots and files to your phone: "send me a screenshot", "send my CV to my phone", `/screenshot`, `/file my CV`. Asking from the phone works only after "let my phone get my files" is said at the laptop. Programs, anything named like a password or key, and files over 49 MB are never sent

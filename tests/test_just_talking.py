@@ -102,10 +102,32 @@ don't tidy my downloads
 don't start study mode
 don't translate this""".splitlines()
 
+ORDERS = """play music
+open spotify
+set an alarm for 7
+remind me at 5 to eat
+turn the volume up
+turn off the keyboard light
+take a screenshot
+lock the laptop
+clear my to-do list
+start a focus timer
+add milk to my to-do list
+take a note buy milk
+cancel my alarms
+move my alarm to 8
+set a timer for 5 minutes and play music
+check my laptop for vulnerabilities
+search google for pizza
+send my phone a message saying hi""".splitlines()
+NO = ("don't {}", "please don't {}", "I didn't say {}", "I said don't {}", "I told you not to {}", "why did you {}", "can you not {}", "you don't have to {}",
+      "stop, don't {}", "Anna said {}", "my best friend said {}", "what happens if I {}", "he wants me to {}", "I'm not going to {}", "{}. No, don't.")
+REFUSED += [no.format(order) for order in ORDERS for no in NO]
+
 wrong = []
 for sentence in TALK + REFUSED + [s.replace("'", "\u2019") for s in REFUSED] + [s.capitalize() + "." for s in REFUSED]:
     reply = tools.quick_reply(sentence)
-    if reply and reply[1]:
+    if reply and reply[1] and reply[1] != [{"type": "sleep"}]:       # "stop, don't ..." may end the talk
         wrong.append((sentence, reply[1]))
 assert not wrong, "\n".join(map(str, wrong))
 
@@ -114,6 +136,12 @@ for sentence, kind in (("never mind", "sleep"), ("don't move", "mascot"), ("don'
                        ("turn off the keyboard light", "laptop"), ("can you make the keyboard red", "laptop"), ("what\u2019s on my calendar tomorrow", "calendar")):
     assert tools.quick_reply(sentence)[1][0]["type"] == kind, sentence
 assert tools.quick_reply("what\u2019s the time")[0].startswith("It's")
+# an order next to something else is still an order; a title may contain a "don't"
+for sentence, wanted in (("I can't see, make it brighter", "brightness_change"), ("Don't set an alarm for 7, set a timer for 5 minutes", "5.0"), ("No, I said play music", "play_music"),
+                         ("I'm not tired, play music", "play_music"), ("I couldn't hear you, turn the volume up", "volume_up"), ("No, set an alarm for 8", "'8'"),
+                         ("wake me up at 7 because my mom said so", "'7'"), ("I haven't eaten, remind me to eat in 20 minutes", "20.0"), ("play don't stop me now", "don't stop me now"),
+                         ("text Anna don't wait for me", "don't wait for me"), ("remind me not to forget the keys at 5 pm", "don't forget the keys")):
+    assert wanted in str(tools.quick_reply(sentence)), (sentence, tools.quick_reply(sentence))
 for sentence in ("don't forget to remind me at 5 pm to call mom", "please don't let me forget to call mom at 5 pm", "don\u2019t let me forget to call mom at 5 pm"):
     action = tools.quick_reply(sentence)[1][0]
     assert (action["text"], action["at"]) == ("call mom", "5 pm"), (sentence, action)

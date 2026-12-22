@@ -49,7 +49,7 @@ Actions you can use:
 - {"type": "widget", "kind": "claude" | "notion" | "clock" | "system" | "music" | "todo" | "all", "show": true or false}   Creates (or closes) a desktop widget.
 - {"type": "google_search", "query": "<terms>"}   Opens a Google search in Chrome (when they want to SEE results).
 - {"type": "youtube_search", "query": "<terms>"}   Opens a YouTube search in Chrome.
-- {"type": "set_reminder", "text": "<what to remind>", "at": "<HH:MM, 24-hour>"}   for a clock time (9 am = "09:00", 9 pm = "21:00"). For "in 10 minutes" use "minutes": 10 instead of "at". With "at" you may add "day": "tomorrow" or "repeat": "daily". If the time is unclear, ask instead of guessing.
+- {"type": "set_reminder", "text": "<what to remind>", "at": "<HH:MM, 24-hour>"}   for a clock time (9 am = "09:00", 9 pm = "21:00"). For "in 10 minutes" use "minutes": 10 instead of "at". With "at" you may add "day": "tomorrow", "friday" or "2026-12-25", or "repeat": "daily" or "weekdays". If the time is unclear, ask instead of guessing.
 - {"type": "clear_reminders"}
 - {"type": "note", "do": "add" | "read", "text": "<the note>"}   Saves or reads the user's notes.
 - {"type": "todo", "do": "add" | "read" | "done", "text": "<the task>"}   The user's to-do list.

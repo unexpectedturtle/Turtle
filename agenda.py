@@ -68,8 +68,38 @@ def _describe(event, with_day=False) -> str:
 EVENT = (r"(?:meeting|appointment|event|exam|test|class|lesson|lecture|seminar|call|interview|party|dinner|lunch|breakfast|dentist|doctor|"
          r"birthday|flight|train|match|game|concert|gym|training|workout|deadline|presentation|date|trip|holiday|wedding|shift|haircut)")
 _DAY = rf"(?:(?:on |this |next )?(?:{'|'.join(DAYS)})|day after tomorrow|the day after tomorrow|tomorrow|today|tonight)"
-_DATE = rf"(?:on )?(?:the )?(\d{{1,2}})(?:st|nd|rd|th)?(?: of)? ({'|'.join(MONTHS)})|(?:on )?({'|'.join(MONTHS)}) (?:the )?(\d{{1,2}})(?:st|nd|rd|th)?\b|on the (\d{{1,2}})(?:st|nd|rd|th)"
+# not the "7 may" in "at 7 may" or "7 maybe 8"
+_DATE = rf"(?:on )?(?:the )?(?<!at )(?<!\d)(\d{{1,2}})(?:st|nd|rd|th)?(?: of)? ({'|'.join(MONTHS)})\b|(?:on )?({'|'.join(MONTHS)}) (?:the )?(\d{{1,2}})(?:st|nd|rd|th)?\b|on the (\d{{1,2}})(?:st|nd|rd|th)"
 _TIME = r"\b(?:at|from|around|by) (\d{1,2}(?::[0-5]\d)?) ?(am|pm|a\.?m\.?|p\.?m\.?|o'?clock)?(?![\w:])|\b(\d{1,2}(?::[0-5]\d)?) ?(am|pm|a\.m\.|p\.m\.)(?!\w)|\b(?:at )?(noon|midnight)\b"
+
+
+def date_in(low: str):
+    """The date in a sentence ("on december 25", "3 may", "on the 5th") and where it stands: (date or None, match)."""
+    m, today, day = re.search(_DATE, low), dt.date.today(), None
+    if not m:
+        return None, None
+    number = int(m.group(1) or m.group(4) or m.group(5))
+    month = m.group(2) or m.group(3)
+    try:
+        if month:
+            day = dt.date(today.year, MONTHS.index(month) + 1, number)
+            if day < today:
+                day = day.replace(year=today.year + 1)
+        else:
+            year, number_of_month = today.year, today.month
+            for _ in range(12):                 # "on the 31st": the next month that has one
+                try:
+                    day = dt.date(year, number_of_month, number)
+                    if day >= today:
+                        break
+                except ValueError:
+                    pass
+                number_of_month += 1
+                if number_of_month > 12:
+                    year, number_of_month = year + 1, 1
+    except ValueError:
+        day = None
+    return day, m
 
 
 def when_in(text: str):
@@ -81,38 +111,16 @@ def when_in(text: str):
         low_text = text
     else:
         low_text = low
-    today, day, hour = dt.date.today(), None, ""
+    today, hour = dt.date.today(), ""
 
     def cut(match):
         nonlocal low, low_text
         low_text = low_text[:match.start()] + " " + low_text[match.end():]
         low = low[:match.start()] + " " + low[match.end():]
 
-    m = re.search(_DATE, low)
-    if m:
-        number = int(m.group(1) or m.group(4) or m.group(5))
-        month = m.group(2) or m.group(3)
-        try:
-            if month:
-                day = dt.date(today.year, MONTHS.index(month) + 1, number)
-                if day < today:
-                    day = day.replace(year=today.year + 1)
-            else:
-                year, number_of_month = today.year, today.month
-                for _ in range(12):                 # "on the 31st": the next month that has one
-                    try:
-                        day = dt.date(year, number_of_month, number)
-                        if day >= today:
-                            break
-                    except ValueError:
-                        pass
-                    number_of_month += 1
-                    if number_of_month > 12:
-                        year, number_of_month = year + 1, 1
-        except ValueError:
-            day = None
-        if day:
-            cut(m)
+    day, m = date_in(low)
+    if day:
+        cut(m)
     evening = re.search(r"\b(tonight|evening|night|afternoon)\b", low)
     morning = re.search(r"\bmorning\b", low)
     if day is None:

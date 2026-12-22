@@ -30,6 +30,11 @@ def D(hour, minute=0, days=None):
     return now.replace(hour=hour, minute=minute, second=0, microsecond=0) + dt.timedelta(days=days)
 
 
+def N(hour):
+    """"At five", neither morning nor evening said: the next five o'clock, but by day never one in the middle of the night."""
+    return D(hour + 12) if hour < 6 <= now.hour < 21 else min(D(hour), D(hour + 12))
+
+
 def I(minutes):
     return now + dt.timedelta(minutes=minutes)
 
@@ -90,7 +95,7 @@ def times():
             ("remind me at ten to eight pm to call mom", D(19,50)),
             ("set an alarm for 5 past 6 am", D(6,5)),
             ("set an alarm for five to one pm", D(12,55)),
-            ("remind me at five to eat", D(5)),
+            ("remind me at five to eat", N(5)),
             ("remind me at 6 pm to buy two breads", D(18)),
             ("set a timer for forty five minutes", I(45)),
             ("set a timer for thirteen minutes", I(13)),
@@ -100,7 +105,7 @@ def times():
             ("wake me up the day after tomorrow morning at 7", D(7,0,2)),
             ("wake me up at eight fifteen", D(8,15)),
             ("set an alarm for six oh five am", D(6,5)),
-            ("remind me at seven to call ten people", D(7)),
+            ("remind me at seven to call ten people", N(7)),
             ("set a twenty five minute timer", I(25)),
             ("remind me in fifty minutes to eat", I(50)),
             ("remind me at 7 thirty pm to eat", D(19,30))]

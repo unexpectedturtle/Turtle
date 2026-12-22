@@ -93,7 +93,7 @@ def open_website(url: str) -> str:
 
 # ------------------------------------------------------------------ reminders
 def _is_reminder(item) -> bool:
-    return (isinstance(item, dict) and isinstance(item.get("text"), str)
+    return (isinstance(item, dict) and isinstance(item.get("text"), str) and isinstance(item.get("repeat", ""), str)
             and isinstance(item.get("due"), (int, float)) and 0 < item["due"] < 4e9)
 
 
@@ -160,6 +160,43 @@ def run_due_routine(item, reminders) -> str:
     return " ".join(notes)
 
 
+# how a reminder can come back: the days of the week it rings on, and how to say it
+REPEATS = {"daily": (range(7), "every day"), "weekdays": (range(5), "every weekday"),
+           "weekends": ((5, 6), "every Saturday and Sunday"), "weekly": (range(7), "every week")}
+
+
+def _next_time(when: dt.datetime, repeat: str) -> dt.datetime:
+    """When a repeating reminder rings: at `when`, or the first of the following days that is right and not over."""
+    while when.timestamp() <= time.time() or when.weekday() not in REPEATS[repeat][0]:
+        when += dt.timedelta(days=7 if repeat == "weekly" else 1)
+    return when
+
+
+def _on_day(day: str, clock: dt.time):
+    """'tomorrow', 'next friday' or '2026-12-25' at that time, or None if that is no day."""
+    today, day = dt.date.today(), day.strip().lower()
+    if day in ("tomorrow", "day after tomorrow"):
+        return dt.datetime.combine(today + dt.timedelta(days=1 if day == "tomorrow" else 2), clock)
+    if day.split()[-1:] and day.split()[-1] in WEEKDAYS:
+        ahead = (WEEKDAYS.index(day.split()[-1]) - today.weekday()) % 7
+        if ahead == 0 and (day.startswith("next") or dt.datetime.combine(today, clock) <= dt.datetime.now()):
+            ahead = 7
+        return dt.datetime.combine(today + dt.timedelta(days=ahead), clock)
+    try:
+        date = dt.date.fromisoformat(day)
+    except ValueError:                           # "december 25" or "friday morning", from an AI
+        import agenda
+        date = agenda.when_in(day)[0]
+    return dt.datetime.combine(date, clock) if date else None
+
+
+def _say_when(when: dt.datetime) -> str:
+    """'at 7:00 AM', 'tomorrow at 7:00 AM', 'on Friday at ...' or 'on Friday, January 8 at ...'."""
+    ahead = (when.date() - dt.date.today()).days
+    day = "" if ahead == 0 else "tomorrow " if ahead == 1 else f"on {when:%A} " if ahead < 7 else f"on {when:%A, %B} {when.day} "
+    return f"{day}at {when.strftime('%I:%M %p').lstrip('0')}"
+
+
 class Reminders:
     """A small to-remind list saved as JSON. Thread-safe."""
 
@@ -180,16 +217,10 @@ class Reminders:
         when = None
         if at:
             when = _parse_clock_time(at)
-            if when is not None and day:
-                today = dt.date.today()
-                if day in ("tomorrow", "day after tomorrow"):
-                    when = dt.datetime.combine(today + dt.timedelta(days=1 if day == "tomorrow" else 2), when.time())
-                elif str(day).split()[-1] in WEEKDAYS:
-                    ahead = (WEEKDAYS.index(day.split()[-1]) - today.weekday()) % 7
-                    if ahead == 0 and (day.startswith("next") or
-                                       dt.datetime.combine(today, when.time()) <= dt.datetime.now()):
-                        ahead = 7
-                    when = dt.datetime.combine(today + dt.timedelta(days=ahead), when.time())
+            if when is not None and day and str(day).lower() not in ("today", "tonight"):
+                when = _on_day(str(day), when.time())
+            if when is not None and repeat in REPEATS:
+                when = _next_time(when, repeat)
         if when is None and minutes is not None:
             try:
                 when = dt.datetime.now() + dt.timedelta(minutes=float(minutes))
@@ -199,18 +230,16 @@ class Reminders:
             return "Sorry, I didn't catch when to remind you."
         with self.lock:
             item = {"text": text, "due": when.timestamp()}
-            if repeat == "daily":
-                item["repeat"] = "daily"
+            if repeat in REPEATS:
+                item["repeat"] = repeat
             self.items.append(item)
             self.items.sort(key=lambda r: r["due"])
             self._save()
-        clock = when.strftime('%I:%M %p').lstrip('0')
-        if repeat == "daily":
-            return f"Okay, I'll remind you every day at {clock}."
-        if day and when.date() > dt.date.today():
-            named = "tomorrow" if day == "tomorrow" else f"on {when:%A}"
-            return f"Okay, I'll remind you {named} at {clock}."
-        return f"Okay, I'll remind you at {clock}."
+        do = "wake" if text.startswith("Wake up!") else "remind"
+        if repeat in REPEATS:
+            often = f"every {when:%A}" if repeat == "weekly" else REPEATS[repeat][1]
+            return f"Okay, I'll {do} you {often} at {when.strftime('%I:%M %p').lstrip('0')}."
+        return f"Okay, I'll {do} you {_say_when(when)}."
 
     def pop_due(self):
         """Remove and return reminders whose time has come."""
@@ -230,10 +259,8 @@ class Reminders:
                         continue
                     if item.get("focus") and time.time() - item["due"] <= ROUTINE_LATE:
                         log_focus(item["focus"])
-                    if item.get("repeat") == "daily":            # ring again tomorrow
-                        when = dt.datetime.fromtimestamp(item["due"])
-                        while when.timestamp() <= time.time():
-                            when += dt.timedelta(days=1)
+                    if item.get("repeat") in REPEATS:            # ring again tomorrow, or next week
+                        when = _next_time(dt.datetime.fromtimestamp(item["due"]), item["repeat"])
                         self.items.append({**item, "due": when.timestamp()})
                 self.items.sort(key=lambda r: r["due"])
                 self._save()
@@ -253,9 +280,10 @@ class Reminders:
         with self.lock:
             if not self.items:
                 return "none"
+            soon = time.time() + 6 * 86400
             return "; ".join(
-                f"{dt.datetime.fromtimestamp(r['due']).strftime('%a %I:%M %p')}: {r['text']}"
-                + (" (every day)" if r.get("repeat") == "daily" else "")
+                f"{dt.datetime.fromtimestamp(r['due']).strftime('%a %I:%M %p' if r['due'] < soon else '%a %d %b %I:%M %p')}: {r['text']}"
+                + (f" ({REPEATS[r['repeat']][1]})" if r.get("repeat") in REPEATS else "")
                 for r in self.items)
 
     def add_routine(self, name: str, at: str) -> str:
@@ -279,36 +307,68 @@ class Reminders:
             self._save()
         return f"Okay, {name} mode won't start by itself any more."
 
-    def cancel(self, kind: str = "reminder", what: str = "") -> str:
-        """Cancel one reminder (by its words or time), or all of them."""
+    def _meant(self, kind: str, what: str):
+        """The reminders meant by these words or this time, or (a string) what to say when that isn't clear."""
         words = what.lower().split()
         everything = "all" in words or "every" in words or (kind == "reminders" and not words)
         words = [w for w in words if w not in ("all", "every", "of", "my", "the", "a", "an", "to", "for", "at", "that")]
         clock = _parse_clock_time(" ".join(words)) if words else None
+        matches = [r for r in self.items if not r.get("routine")]   # timed routines have their own "stop"
+        if kind.startswith("alarm"):
+            matches = [r for r in matches if "alarm" in r["text"].lower() or "wake" in r["text"].lower()]
+        elif kind.startswith("timer"):
+            matches = [r for r in matches if re.search(r"timer|focus|pomodoro", r["text"].lower())]
+        if clock:
+            matches = [r for r in matches
+                       if dt.datetime.fromtimestamp(r["due"]).strftime("%H:%M") == clock.strftime("%H:%M")]
+        elif words:
+            matches = [r for r in matches if all(w in r["text"].lower() for w in words)]
+        if not matches:
+            return "I couldn't find that one."
+        if len(matches) > 1 and not (everything or kind.endswith("s")):
+            names = ", ".join(r["text"] for r in matches[:4])
+            return f"There are {len(matches)}: {names}. Tell me which one, or say cancel all reminders."
+        return matches
+
+    def cancel(self, kind: str = "reminder", what: str = "") -> str:
+        """Cancel one reminder (by its words or time), or all of them."""
         with self.lock:
-            matches = [r for r in self.items if not r.get("routine")]   # timed routines have their own "stop"
-            if kind.startswith("alarm"):
-                matches = [r for r in matches if "alarm" in r["text"].lower() or "wake" in r["text"].lower()]
-            elif kind.startswith("timer"):
-                matches = [r for r in matches if re.search(r"timer|focus|pomodoro", r["text"].lower())]
-            if clock:
-                matches = [r for r in matches
-                           if dt.datetime.fromtimestamp(r["due"]).strftime("%H:%M") == clock.strftime("%H:%M")]
-            elif words:
-                matches = [r for r in matches if all(w in r["text"].lower() for w in words)]
-            if not matches:
-                return "I couldn't find that one."
-            if len(matches) > 1 and not (everything or kind.endswith("s")):
-                names = ", ".join(r["text"] for r in matches[:4])
-                return f"There are {len(matches)}: {names}. Tell me which one, or say cancel all reminders."
+            matches = self._meant(kind, what)
+            if isinstance(matches, str):
+                return matches
             self.items = [r for r in self.items if r not in matches]
             self._save()
         return "Cancelled." if len(matches) == 1 else f"Cancelled {len(matches)}."
 
-    def mark_snoozed(self):
+    def move(self, kind: str, what: str = "", at: str = "", day: str = None, minutes: float = 0) -> str:
+        """The same alarm or reminder at another time ("move my alarm to 8"), or some minutes later or earlier."""
+        with self.lock:
+            matches = self._meant(kind.rstrip("s"), what)
+            if isinstance(matches, str):
+                return matches.replace(", or say cancel all reminders", "")
+            old = dt.datetime.fromtimestamp(matches[0]["due"])
+            if minutes:
+                when = old + dt.timedelta(minutes=minutes)
+            else:
+                bare = re.fullmatch(r"(?:[1-9]|1[0-2])(?::\d\d)?", at)            # "8": in the morning if the old one was
+                times = [_parse_clock_time(t) for t in ((at + " am", at + " pm") if bare else (at,))] if at or not day else [old]
+                if None in times:
+                    return "Sorry, I didn't catch the new time."
+                when = min((dt.datetime.combine(old.date(), t.time()) for t in times), key=lambda w: abs(w - old))
+                when = _on_day(day, when.time()) if day else when
+            if when is None or minutes and when <= dt.datetime.now():
+                return "Sorry, I didn't catch the new time."
+            while when <= dt.datetime.now():
+                when += dt.timedelta(days=1)
+            matches[0]["due"] = when.timestamp()
+            self.items.sort(key=lambda r: r["due"])
+            self._save()
+        return f"Okay, it's now {_say_when(when)}."
+
+    def mark_snoozed(self, text="Wake up! It's your alarm"):
         """The newest "snooze" alarm, so "turn off the alarm" knows it belongs to the one that rang."""
         with self.lock:
-            fresh = [r for r in self.items if r["text"] == "Wake up! It's your alarm" and not r.get("repeat")]
+            fresh = [r for r in self.items if r["text"] == text and not r.get("repeat")]
             if fresh:
                 min(fresh, key=lambda r: r["due"])["snoozed"] = True
                 self._save()
@@ -318,7 +378,7 @@ class Reminders:
         with self.lock:
             self.items = [r for r in self.items if not r.get("snoozed")]
             self._save()
-            later = [r["due"] for r in self.items if "alarm" in r["text"].lower()]
+            later = [r["due"] for r in self.items if re.search(r"alarm|^wake up\b", r["text"].lower())]
         if not later:
             return "Okay, the alarm is off."
         clock = dt.datetime.fromtimestamp(min(later)).strftime("%I:%M %p").lstrip("0")
@@ -443,12 +503,148 @@ def fix_misheard(text: str) -> str:
 CALLED = f"(?:turtle|{config.NAME.lower()})"       # it always answers to Turtle too
 
 
-# "Don't play music", "he told me to turn off the lights": not an order to do it. The brain decides.
-NOT_AN_ORDER = re.compile(
-    r"(?:(?:please|no|and|but|so|okay|ok|well|just|now|hey) )*(?:"
-    r"(?:don't|dont|do not|never|you (?:shouldn't|should not|must not|can't)|i (?:don't|dont|do not|didn't|never) (?:want|need|ask|said?|tell|told))\b"
-    r"(?! ?(?:mind|forget|let me forget)\b)"
-    r"|(?:he|she|they|someone|somebody|everyone|mom|dad|my \w+) (?:just )?(?:said|says|told|tells|asked|asks|wants?|wanted)\b)")
+# ------------------------------------------------------------------ is it an order at all?
+_POLITE = (r"(?:(?:please|hey|okay|ok|now|just|and|so|but|then|well|yes|yeah|no|also|maybe|i said|(?:can|could|would|will) you|you can|let's|"
+           r"go ahead and|i(?:'d| would)? (?:want|like|need) (?:you )?to) )*")
+_CONTROL = (r"(?:stop(?! (?:it )?(?:please )?(?:don't|do not|i)\b)|play|put|remind|add|open|set|wake|show|turn|make|change|switch|start|close|"
+            r"launch|delete|remove|cancel|clear|lock|mute|unmute|pause|resume|skip|take|dim|raise|lower|increase|decrease|snooze)\b")
+_VERB = (rf"(?:{_CONTROL}|(?:note|write|send|text|message|type|search|google|look|find|tell|translate|say|call|read|watch|create|check|"
+         r"explain|let|go|give|bring|ring|record|keep|use|move|hide|quit|leave)\b)")
+_ORDER = re.compile(_POLITE + _VERB)
+_QUESTION = re.compile(r"(?:(?:and|so|but) )?(?:what|how|why|when|where|who|which|is|are|do|does|did|can|could|will|would)(?:'s|'re)?\b")
+_NO_ORDER = re.compile(r"\b(?:\w+n't|dont|not|never|cannot|said|says|told|tells|asked|asks|wants|wanted)\b|\bif (?:i|you|we)\b|"
+                       r"^(?:(?:but|and|so|hey|no|wait|well) )*(?:why|did|have|has|was|were|should|who|what (?:if|happens|would))\b")
+_TAKEN_BACK = re.compile(r"(?:(?:no|wait|oh|sorry|please) )*(?:don't|do not|never ?mind|forget it|not now|cancel that)(?: do (?:it|that))?(?: please)?")
+_AN_ORDER_ANYWAY = re.compile(r"(?:please )?(?:don't|do not) (?:let me forget|forget to remind me)\b|never ?mind\b|.*\bnot talking to you\b")
+
+
+def the_order(t: str, text: str):
+    """
+    The part of `text` that is an order (t: the same in tidy words), or None: then the brain decides.
+      "don't play music", "why did you play music", "Anna said play music"   None
+      "play don't stop me now"                                               all of it
+      "I can't see, make it brighter"                                        "make it brighter"
+    """
+    clauses = [c.strip() for c in re.split(r"[,;:.!?]+(?:\s+|$)", text) if c.strip()]
+    if len(clauses) > 1 and _TAKEN_BACK.fullmatch(clauses[-1].lower()):
+        return None                               # "Play music. No, don't."
+    if _ORDER.match(t) or _AN_ORDER_ANYWAY.match(t) or not _NO_ORDER.search(t):
+        return text
+    someone_else = re.search(r"\b(?!i\b)\w+ (?:just )?(?:said|says|told|tells|asked|asks|wants|wanted)\b", t)
+    return clauses[-1] if len(clauses) > 1 and not someone_else and _ORDER.match(clauses[-1].lower()) else None
+
+
+# These need your full attention, one at a time: never together with another wish.
+_ALONE = {"webcheck", "pccheck", "dictate", "telegram", "lab", "routine_timer", "routine", "copied", "screen", "quiz", "translate",
+          "file", "tutor", "news", "disk", "clear_reminders", "click"}
+_FILLER = re.compile(rf"(?:(?:thanks?|thank you|please|okay|ok|hey|hi|hello|yes|yeah|no|nope|wait|sorry|actually|well|so|um+|uh+|{CALLED})(?: |$))*")
+# What comes after these is yours, with every "and" in it: "text Anna I'm late and lock the door"
+_YOUR_WORDS = re.compile(_POLITE + r"(?:text|send|message|write|type|dictate|say|spell|translate|search|google|youtube|look up|ask|tell (?!me\b)|"
+                         r"call|remember|forget|(?:don't|do not|never) forget|my name|(?:take |make |add )?(?:a |this )?note)\b")
+_REMEMBERS = re.compile(r"(?:please )?(?:remember|forget|(?:don't|do not|never|don't) (?:forget|remember)|my name|i'?m called|i am called|delete (?:my|your) memory)\b|"
+                        rf".*\bcall me (?!(?:{'|'.join(NOT_NAMES)})\b)[a-z]")
+_SETS_A_TIME = re.compile(r"(?:remind me|wake me|(?:(?:set|put|make|start|add) )?(?:me )?(?:an?|another|the|my) (?:new )?(?:alarm|timer|reminder))\b")
+_NEXT_WISH = re.compile(rf"((?:[.!?;,]+\s+|[,?]?\s+(?:and|then)\s+)(?:(?:and|then|also|please)\s+)*)(?=(?:{_VERB}|what|how|(?:an?|another) (?:alarm|timer|reminder))\b)", re.I)
+
+
+def _tidy(s: str) -> str:
+    return re.sub(rf"^(?:hey )?{CALLED}\s+", "", re.sub(r"[^\w\s':]|:(?!\d)", "", s.lower()).strip())
+
+
+def _goes_on(before: str, piece: str) -> bool:
+    """Whether `piece` still belongs to the wish before it: "remind me at 5 to buy milk" + "set the table"."""
+    if re.fullmatch(_OOPS, before):                      # "sorry, set an alarm for 8"
+        return True
+    if re.search(r"\bremind", before):
+        return not _SETS_A_TIME.match(piece)
+    if re.match(rf"{_POLITE}(?:add|put)\b", before):
+        return not re.search(r"\blist\b", before) and bool(re.search(r"\blist\b", piece))      # "add call mom and send the letter to my list"
+    return len(piece.split()) == 1 and bool(re.match(rf"{_POLITE}play\b", before)) and piece not in ("pause", "mute", "stop")      # "play Give and Take"
+
+
+def _wishes(text: str) -> list:
+    """What you said, one wish at a time."""
+    found = []
+    ends = r"(?<=[a-z0-9])[.!?]+\s+(?=[A-Z])"
+    if not _YOUR_WORDS.match(_tidy(text)):               # "tell Anna I'm late, sorry" is all for Anna
+        ends += rf"|[.!?;,]+\s+(?={_OOPS})"
+    for sentence in re.split(ends, text.strip()):
+        pieces = [sentence] if _YOUR_WORDS.match(_tidy(sentence)) else _NEXT_WISH.split(sentence)
+        whole = [pieces[0]]
+        for glue, piece in zip(pieces[1::2], pieces[2::2]):
+            site = re.fullmatch(rf"{_POLITE}open (?:up )?(youtube|spotify)", _tidy(whole[-1]))
+            if site and re.match(r"play\b" if site[1] == "spotify" else r"(?:play|search|find|look up)\b", _tidy(piece)) \
+                    and not re.search(r"\bon (?:youtube|spotify)\b", _tidy(piece)):
+                whole[-1] = f"{piece.rstrip(' .!?')} on {site[1]}"          # "open YouTube and play Hello": there, not on Spotify
+            elif _goes_on(_tidy(whole[-1]), _tidy(piece)):
+                whole[-1] += glue + piece
+            else:
+                whole.append(piece)
+        for piece in whole:
+            if len(found) > 1 and re.fullmatch(_OOPS, found[-1]):
+                piece = f"{found.pop()}, {piece}"        # "No" + "wait, at 6"
+            found += _each_time(piece)
+    return [w for w in found if _tidy(w)]
+
+
+def _several(text: str, remote: bool):
+    """
+    "Set a timer for 5 minutes and tell me a joke. Thanks." has two wishes. Returns (words, actions) if all can
+    be done directly, None if the brain has to look (nothing is dropped silently), False if it is one wish.
+    """
+    text = plain_meridiem(text).strip()
+    sentences = re.split(r"[.!?]+\s+", text)
+    if len(sentences) > 1 and _TAKEN_BACK.fullmatch(_tidy(sentences[-1])):
+        return None                                      # "text Anna I'm late. no, don't"
+    wishes = _wishes(text)
+    if len(wishes) < 2:                                  # rewritten: "open YouTube and play Hello"
+        return bool(wishes) and wishes[0] != text and quick_reply(wishes[0], remote, _split=False) or False
+    last = _tidy(wishes[-1])
+    if _TAKEN_BACK.fullmatch(last) or _FILLER.fullmatch(last) and re.match(r"(?:no|nope|wait|sorry)\b", last):
+        return None                                      # "Play music. No." or "... Never mind."
+    parts = []
+    for wish in wishes:
+        oops = re.match(_OOPS, wish)
+        if not oops or not parts:                        # "Wait. Open Spotify."
+            parts.append(wish)
+            continue
+        instead = wish[oops.end():]                      # "Set an alarm for 7. No, for 8."
+        if not (_ORDER.match(_tidy(parts[-1])) or quick_reply(parts[-1], remote, _split=False)):
+            parts.append(instead)                        # nothing to correct: "I'm tired. No, wait, play music."
+            continue
+        # "No, open Chrome" corrects; the "no" in "No music" doesn't
+        if re.search(r"\bno(?:pe)?\s+$", oops[0], re.I) or not quick_reply(instead, remote, _split=False):
+            instead = _another_time(parts[-1], instead)
+        if not instead:
+            return None
+        parts[-1] = instead
+    words = [_tidy(p) for p in parts]
+    # "Set a timer. Set a timer for 5 minutes." and "Open Spotify. Hey Turtle, open Spotify.": only the last, fuller one
+    parts = [p for i, p in enumerate(parts) if not _FILLER.fullmatch(words[i]) and
+             not any(f" {words[i]} " in f" {other} " and (j > i or other != words[i]) for j, other in enumerate(words) if j != i)]
+    if len(parts) < 2:
+        return quick_reply(parts[0], remote, _split=False) if parts else False
+    changes = [bool(_REMEMBERS.match(_tidy(p))) for p in parts]       # these change things while they are read: last
+    found = [change or quick_reply(p, remote, _split=False) for p, change in zip(parts, changes)]
+    if not all(found):
+        if not any(found) or _YOUR_WORDS.match(_tidy(parts[0])):
+            return False
+        wanted = sum(bool(f or _ORDER.match(_tidy(p)) or _QUESTION.match(_tidy(p))) for f, p in zip(found, parts))
+        return None if wanted > 1 else False
+    if len(parts) > 6 or any(a["type"] in _ALONE for f in found if f is not True for a in f[1]):
+        return None
+    found = [quick_reply(p, remote, _split=False) if change else f for p, f, change in zip(parts, found, changes)]
+    if not all(found):
+        return None
+    actions = []
+    for say, wanted in found:
+        for action in wanted or [{"type": "answer", "text": say}]:
+            if action not in actions:                    # "Open the music. Play the music." is one wish said twice
+                actions.append(action)
+    if sum(a["type"] == "play_music" for a in actions) > 1:
+        return None
+    actions.sort(key=lambda a: a["type"] == "sleep")     # "go to sleep and wake me up at 7": sleep comes last
+    return " ".join(say for say, wanted in found if say and wanted), actions
 
 
 def quick_reply(text: str, remote=False, _split=True):
@@ -457,21 +653,9 @@ def quick_reply(text: str, remote=False, _split=True):
     Returns (spoken_reply, actions) or None if the brain should handle it.
     """
     text = text.replace("\u2019", "'")                    # phones write don\u2019t with a curly apostrophe
-    parts = [p.strip() for p in re.split(r"(?<=[a-z0-9])[.!?]+\s+(?=[A-Z])", text.strip())] if _split else []
-    plain = [re.sub(rf"^(?:hey )?{CALLED}[\s,]+", "", re.sub(r"[^\w\s]", "", s.lower())).strip() for s in parts]
-    if len(parts) >= 2 and len(set(plain)) == 1:            # "Open Spotify. Hey Turtle, open Spotify.": said twice, done once
-        return quick_reply(parts[-1], remote, _split=False)
-    if 2 <= len(parts) <= 3:                      # "Cancel the focus mode. Put the timer for five minutes."
-        found = [quick_reply(p, remote, _split=False) for p in parts]
-        if all(found) and not any(len(f[1]) > 1 for f in found) and all(f[1] for f in found):
-            actions = [a for f in found for a in f[1]]
-            alone = {"webcheck", "pccheck", "dictate", "telegram", "lab", "routine_timer", "routine", "copied", "screen", "quiz", "translate",
-                     "file", "tutor", "news", "disk", "clear_reminders", "sleep", "click"}      # these need your full attention, one at a time
-            if any(a["type"] in alone for a in actions):
-                return None                       # the brain decides: nothing is silently dropped
-            # "Open the music. Play the music." is one wish said twice, and music takes seconds to start
-            if not any(actions.count(a) > 1 for a in actions) and sum(a["type"] == "play_music" for a in actions) <= 1:
-                return " ".join(f[0] for f in found if f[0]), actions
+    several = _several(text, remote) if _split else False
+    if several is not False:
+        return several
     t = re.sub(r"[,!?]|\.(?!\w)", "", plain_meridiem(text.lower())).strip()   # keep dots inside "github.com"
     t = re.sub(rf"^(hey )?{CALLED} ", "", t)
     t = fix_misheard(t)
@@ -575,8 +759,9 @@ def quick_reply(text: str, remote=False, _split=True):
         return f"I'm Turtle, version {config.VERSION}.", []
     if re.fullmatch(r"(what('s| is) )?(today'?s |the )?date( today)?|(?:what|which) day is (it|today)( today)?", t):
         return f"Today is {now_text().rsplit(',', 1)[0]}.", []
-    if NOT_AN_ORDER.match(t):
-        return None
+    order = the_order(t, text)
+    if order != text:
+        return quick_reply(order, remote, _split=False) if order else None
     m = re.fullmatch(r"(?:(?:can|could|would) you )?(?:please )?(?:open|launch|start) (?:the |my )?(.+?)(?: app)?(?: please)?", t)
     if m and m.group(1) not in media.SITES and _installed(m.group(1)):
         return f"Opening {m.group(1)}.", [{"type": "open_app", "name": m.group(1)}]
@@ -604,6 +789,9 @@ def quick_reply(text: str, remote=False, _split=True):
         return "", [managing]
     reminder = parse_reminder(t)
     if reminder:
+        own = text.lower().find(reminder["text"])        # keep your capitals: "call Sam"
+        if own >= 0:
+            reminder["text"] = text[own:own + len(reminder["text"])]
         return "", [reminder]
     action = parse_laptop(t) or parse_music_or_web(t)
     if action:
@@ -1101,10 +1289,27 @@ def parse_alarm_off(t: str):
 
 
 def parse_reminder_control(t: str):
-    """"What are my reminders", "cancel my alarm", "cancel the stretch reminder"."""
+    """"What are my reminders", "do I have an alarm for 7", "cancel my alarm", "move my alarm to 8", "cancel the stretch reminder"."""
     if re.fullmatch(r"(what are|what's|list|read|show( me)?|tell me)( all)?( of)?( my| the)? (reminders|alarms|timers)|"
                     r"(do i have|have i got) (any )?(reminders|alarms|timers)( set)?", t):
         return {"type": "reminders", "do": "list"}
+    digits = _in_digits(t)
+    if re.fullmatch(r"(?:(?:so|and|but|hey) )*(?:(?:do i(?: still)? have|have i(?: got| set)?|have you set|did (?:you|i) set|is there|is) (?:an?|any|the|my)|"
+                    r"are there any|are my|(?:what|which|how many)|(?:when|what time|what|when's|what's)(?: is| are)? (?:my|the))(?: next| first| last)? (?:alarm|reminder|timer)s?"
+                    rf"(?: (?:is|are|set|on|for|at|do i have|i have|have i set|still|running|already|there|to ring|go off|today|{_DAY}|{_PART_OF_DAY.pattern}|{_TIME}))*", digits):
+        return {"type": "reminders", "do": "list"}
+    m = re.fullmatch(rf"{_POLITE}(?:(?:move|change|shift|reschedule|postpone|push|delay)(?: back| forward)? (?:the |my )?|(?:make|put) (?:the |my ))(?P<what>(?:(?!an? |another |new |alarm|reminder|timer).)*?) ?"
+                     rf"(?P<kind>alarm|reminder|timer)(?: (?:to|about) (?!{_DAY})(?P<text>[a-z].*?))?(?: (?:at|from|for) (?P<old>{_AT}))?(?: back| forward)?"
+                     rf" (?:to|until|till|for|at)?(?: ?(?P<day>{_DAY}))?(?: ?(?:at )?(?P<new>{_AT}))?(?: (?P<later>{_DAY}))?(?: instead)?(?: of {_AT})?(?: please)?", digits)
+    if m and (m["new"] or m["day"]):
+        day = re.sub(r"^(?:on|this|the) ", "", m["day"] or m["later"] or "")
+        old = m["old"] or (re.search(rf"instead of ({_AT})", digits) or [None, ""])[1]
+        return {"type": "reminders", "do": "move", "kind": m["kind"], "what": old or m["text"] or m["what"], "at": m["new"] or "", **({"day": day} if day else {})}
+    m = re.fullmatch(rf"{_POLITE}(?:(?P<verb>push|move|delay|postpone|extend|shift|bring)(?: back| forward)? (?:the |my )?(?P<kind>alarm|reminder|timer)(?: back| forward)?(?: by| for)? {_LONG}(?P<early> earlier)?(?: later| more| longer)?|"
+                     rf"(?:add|give me) (?P<more>{_SPAN})(?: more)? (?:to|on|for) (?:the |my )?(?P<kind2>alarm|reminder|timer))(?: please)?", digits)
+    if m:
+        minutes = _minutes(m["long"] or m["more"])
+        return {"type": "reminders", "do": "move", "kind": m["kind"] or m["kind2"], "minutes": -minutes if m["early"] or " forward" in digits else minutes}
     if re.fullmatch(r"how (long|much time|much longer)( is| do i have)?( (left|remaining))?"
                     r"( (on|for|until|in)( my| the)? (timer|alarm|focus( timer| session| time)?|next reminder))?", t) \
             and re.search(r"left|remaining|timer|alarm|focus|reminder|longer", t):
@@ -1116,6 +1321,11 @@ def parse_reminder_control(t: str):
                      r" ?\b(reminders?|alarms?|timers?)\b(?: (.*))?", t)
     if m:
         what = " ".join(part for part in (m.group(1), m.group(3)) if part)
+        both = r"(?:(?:all|every|my|the|of|and|reminders?|alarms?|timers?) ?)*"
+        if re.search(r"\band\b", what) and re.fullmatch(both, what):            # "cancel all my alarms and reminders"
+            return {"type": "reminders", "do": "cancel", "kind": "reminders", "what": "all"}
+        if re.search(r"\b(?:notes?|lists?|tasks?) and\b|\band (?:all )?(?:my |the )?(?:notes?|lists?|tasks?)\b", what):
+            return None
         return {"type": "reminders", "do": "cancel", "kind": m.group(2), "what": what}
     return None
 
@@ -1129,70 +1339,259 @@ def plain_meridiem(t: str) -> str:
 COMPLAINT = re.compile(r"^(?:i (?:said|told you)\b|why\b)|\b(?:you (?:didn'?t|did not|never|haven'?t)|but you)\b")
 
 
+# "do I have an", "the timer for 5 minutes is over", "how do I set an": about an alarm, not setting one
+_ABOUT_ONE = re.compile(r"(?:is|are|was|were|do|does|did|has|have (?:i|you|we)|had|what|which|when|where|why|who|whose|how|if|whether|there|it|that|he|she|they|we|"
+                        r"you (?:set|have|had|already|forgot|were|are|put)|i(?:'ve|'m| have| had| already| just| set| made| put| got| heard| missed)|tell|show|check|know)\b")
+_HAPPENED = re.compile(r"(?:is|are|was|were|has|had|did|does|rang|rings?|went|goes|go|still|already|never|not|no|but|before|after|until|instead|except|"
+                       r"earlier|later|when|if|unless|or|sounds?|sounded|woke|stopped|worked|works|ended|finished|started)\b")
+_TOO_OFTEN = re.compile(rf"\bevery (?:other|second|third|few|couple|half|hour|minute|month|year|\d+|{'|'.join(HOURS)})\b|\b(?:hourly|monthly|yearly)\b|"
+                        r"\b(?:twice|two times|three times) (?:a|per|every) (?:day|week|month|year)\b")
+
+
+def _which_day(t: str):
+    """
+    Takes the day out of a sentence: (how it repeats or None, the day or None, the other words).
+      "every monday" ("weekly", "monday")    "on weekdays" ("weekdays", None)    "on december 25" (None, "2026-12-25")
+    """
+    import agenda
+    names = "|".join(WEEKDAYS)
+
+    def belongs_to_the_text(m):                  # "remind me at 5 to prepare for monday"
+        before = t[:m.start()]
+        return re.search(r"\b(?:to|that|about) [a-z]", before) and re.search(r"\b(?:for|of|about|until|till|since|last|before|after|by|from|and|the|with)\s*$", before)
+
+    def said(words):
+        return next((m for m in re.finditer(rf"\b(?:{words})\b(?!')", t) if not belongs_to_the_text(m)), None)
+
+    def rest(m):
+        return re.sub(r"\s+", " ", f"{t[:m.start()]} {t[m.end():]}").strip()
+
+    for repeat, words in (("weekdays", r"(?:every|each) (?:week ?day|working day)|(?:on )?(?:weekdays|working days)|"
+                                       r"(?:from )?monday (?:to|through|till|until) friday"),
+                          ("weekends", r"(?:every|each) weekend|(?:on |at )?weekends"), ("daily", r"every ?day|each day|daily|once a day")):
+        m = said(words)
+        if m:
+            return repeat, None, rest(m)
+    m = said(rf"(?:every|each) (?:week on )?({names})|(?:on )?({names})s|every week(?: on ({names}))?")
+    if m:
+        return "weekly", m[1] or m[2] or m[3], rest(m)
+    m = said(r"(?:(?:on )?the )?day after tomorrow|tomorrow")
+    if m:
+        return None, "day after tomorrow" if "after" in m[0] else "tomorrow", rest(m)
+    m = said(rf"(?:(next) |on |this |coming )?({names})")
+    if m:
+        return None, ("next " if m[1] else "") + m[2], rest(m)
+    day, m = agenda.date_in(t)
+    if day and not belongs_to_the_text(m):
+        return None, day.isoformat(), rest(m)
+    m = said(rf"in ({_NUMBER}) (day|week)s?")
+    if m:
+        number = float(m[1]) if m[1][0].isdigit() else NUMBER_WORDS[m[1]]
+        return None, (dt.date.today() + dt.timedelta(days=int(number * (7 if m[2] == "week" else 1)))).isoformat(), rest(m)
+    m = said("today")
+    return None, None, rest(m) if m else t
+
+
+def _last_rung(minutes: int) -> str:
+    """What the last alarm or reminder said, if that was only minutes ago."""
+    import missed
+    rung = [i["text"] for i in missed.load() if time.time() - i["at"] < minutes * 60]
+    return rung[-1] if rung else ""
+
+
 def parse_reminder(t: str):
     """
     Understand reminders and alarms exactly, without the AI (small AIs are bad at clock maths):
-      "remind me to stretch in 20 minutes", "set an alarm for 9 am",
-      "wake me up at 7:30", "remind me at 3 pm to call mom", "set a timer for 5 minutes"
+      "remind me to stretch in 20 minutes", "set an alarm for 9 am", "wake me up at 7:30 on weekdays",
+      "remind me on december 25 at 3 pm to call mom", "set a timer for 5 minutes"
     Returns a set_reminder action, or None.
     """
-    snooze = re.fullmatch(r"(?:please )?snooze(?: (?:the |my )?alarm)?(?: (?:for )?(\d{1,3}|five|ten|fifteen)(?: minutes?)?)?[.!]?", t.strip().lower())
+    snooze = re.fullmatch(r"(?:please )?snooze(?: (?:it|that|(?:the |my )?(?:alarm|reminder)))?(?: (?:for )?(\d{1,3}|five|ten|fifteen)(?: minutes?)?)?[.!]?", t.strip().lower())
     if snooze:
         said = snooze.group(1)
         minutes = {"five": 5, "ten": 10, "fifteen": 15}.get(said) or int(said or 10) or 10
-        return {"type": "set_reminder", "text": "Wake up! It's your alarm", "minutes": minutes, "snooze": True}
+        return {"type": "set_reminder", "text": _last_rung(15) or "Wake up! It's your alarm", "minutes": minutes, "snooze": True}
     t = re.sub(r"\bping me\b", "remind me", plain_meridiem(t))
     t = re.sub(r"^(?:please )?(?:don't|do not) (?:let me forget|forget to remind me)\b", "remind me", t)
-    if COMPLAINT.search(t.lower()) or not re.search(r"\b(remind\w*|alarm|timer|wake me)\b", t):
+    t = re.sub(r"\ba couple(?: of)? (?=minutes|hours|days|weeks)", "2 ", t)
+    t = re.sub(rf"\b({_SPAN}) from now\b", r"in \1", t)                    # "10 minutes from now"
+    t = re.sub(rf"\b(remind me in (?:\d+|{'|'.join(HOURS)}))(?= to [a-z]|$)", r"\1 minutes", t)      # "remind me in 5"
+    if COMPLAINT.search(t.lower()) or not re.search(r"\b(remind\w*|alarms?|timers?|wake me)\b", t):
         return None
-    daily = r"\b(every ?day|daily|every (morning|night|evening))\b"
-    repeat = "daily" if re.search(daily, t) else None
-    named = re.search(rf"\b(?:(next) |on |this )?({'|'.join(WEEKDAYS)})\b", t)
-    day = "day after tomorrow" if "day after tomorrow" in t else "tomorrow" if re.search(r"\btomorrow\b", t) else None
-    if named and not repeat:
-        day = ("next " if named.group(1) else "") + named.group(2)
-        t = t.replace(named.group(0), "")
-    t = _plain_times(t)
-    late = re.search(r"\b(tonight|night|evening)\b", t)
+    t = re.sub(r"\b(?:on )?weekday (?=(?:morning|afternoon|evening|night)s?\b)", "weekdays in the ", t)
+    part = _PART_OF_DAY.search(t)
+    if part:
+        t = t[:part.start()] + ("every day" if part.group(0).startswith("every") else "") + t[part.end():]
+        part = part.group(1) or "night"
+    t = re.sub(r"\bhalf an hour\b", "30 minutes", _plain_times(re.sub(r" ?\bo'?clock\b", "", t)))
     # Take the day words out, so they don't end up inside the reminder's text.
-    t = re.sub(rf"{daily}|\b((?:(?:on )?the )?day after tomorrow( (morning|evening|night))?|tomorrow( (morning|evening|night))?|tonight|today)\b", "", t)
-    t = re.sub(r"\s+", " ", t).strip()
-    what = None
-    m = re.search(r"\bto (?!\d)(.+?)(?= in \S+ (?:minute|min|hour|second)| at \d| for \d|$)", t)
+    repeat, day, t = _which_day(re.sub(r"\s+", " ", t).strip())
+    if part == "night" and day == "tomorrow" and re.search(r"\b(?:12|[1-4])(?::\d\d)?\b(?! ?[ap]m)", t):
+        day = "day after tomorrow"                # "tomorrow night at 1" is already the next day
+    t = re.sub(rf"\b({_NUMBER})[- ](minute|min|hour|hr|second|sec)s? timer\b", r"timer for \1 \2s", t)      # "a five minute timer"
+    # The first of these words says what it is: "remind me to check the smoke alarm" is no alarm.
+    first = re.search(r"\b(remind(?:er|ing)?(?: me)?|alarm|timer|wake me(?: up)?)s?\b", t)
+    if not first:
+        return None
+    kind = "alarm" if first.group(1).startswith(("alarm", "wake")) else "timer" if first.group(1) == "timer" else "reminder"
+    before, rest = t[:first.start()].strip(), t[first.end():].strip()
+    clause = re.split(r"\b(?:so|and|then|but|please|therefore|(?:can|could|will|would) you)\b", before)[-1].strip()      # "I have an exam so set an"
+    if _ABOUT_ONE.match(clause):
+        return None
+    if _TOO_OFTEN.search(t):
+        return {"type": "answer", "text": "I can repeat that every day, on weekdays, at weekends or once a week. "
+                                          "Say, for example: remind me every day at 5 pm to drink water."}
+    when, about = _when_and_what(rest, kind)
+    if not when and before:                      # "in 10 minutes remind me to eat"
+        (when, before), about = _when_and_what(before, kind), rest
+    if not when:
+        return None
+    if first.group(1) != "remind me" and (_HAPPENED.match(about) or re.search(rf"^(?!to ).*\b{_TIME}", about)):
+        return None                              # "the alarm at 7 was too loud"; and a second time is not dropped silently
+    what = _what_to_say(about, kind, before)
+    if "at" in when and kind == "timer" and re.fullmatch(r"\d+", when["at"]):
+        when = {"minutes": float(when["at"])}    # "a timer for five" means minutes
+    if "minutes" in when:
+        return {"type": "set_reminder", "text": what, "minutes": when["minutes"], "timer": kind == "timer"} if when["minutes"] else None
+    clock = _morning_or_evening(when["at"], part, kind, bool(day or repeat))
+    if not _parse_clock_time(clock):
+        return None
+    return {"type": "set_reminder", "text": what, "at": clock, **({"repeat": repeat} if repeat else {}), **({"day": day} if day else {})}
+
+
+# "in the afternoon", "tomorrow evening", "friday morning", "tonight", "every night"
+_PART_OF_DAY = re.compile(r"\b(?:in the |this |at |every |(?<=tomorrow )|(?<=day ))(morning|afternoon|evening|night)s?\b(?!')|\btonight\b(?!')")
+
+
+def _morning_or_evening(clock: str, part, kind: str, on_a_day: bool) -> str:
+    """'3' in the afternoon -> '3 pm', '1' at night -> '1 am'. Not said: the next 3 o'clock there is (an alarm: in the morning)."""
+    m = re.fullmatch(r"([1-9]|1[0-2])(:\d\d)?", clock)          # not "05:30" or "17", which say it themselves
+    if not m:
+        return clock
+    hour = int(m.group(1))
+    if part:
+        return clock + (" pm" if {"morning": False, "afternoon": True, "evening": hour != 12, "night": 5 <= hour < 12}[part] else " am")
+    if kind != "reminder" or hour == 12:
+        return clock
+    awake = 6 <= dt.datetime.now().hour < 21
+    if on_a_day or awake and hour < 6:           # "at 3" said in the daytime is not in the middle of the night
+        return clock + (" pm" if hour < 7 else " am")
+    return min((clock + " am", clock + " pm"), key=_parse_clock_time)
+
+
+_NUMBER = r"(?:\d+(?:\.\d+)?|" + "|".join(sorted(NUMBER_WORDS, key=len, reverse=True)) + ")"
+_SPAN = (rf"(?:{_NUMBER} (?:hours?|hrs?)(?: (?:and )?{_NUMBER} (?:minutes?|mins?))?(?: (?:and )?{_NUMBER} (?:seconds?|secs?))?|"
+         rf"{_NUMBER} (?:minutes?|mins?)(?: (?:and )?{_NUMBER} (?:seconds?|secs?))?|{_NUMBER} (?:seconds?|secs?))\b")
+_AT = rf"(?:\d{{1,2}}(?::\d\d)?(?: ?(?:am|pm|a m|p m)\b)?|noon|midnight)(?![\d:]|\s*(?:%|{UNIT}))\b"
+_TIME = rf"(?>{_SPAN}|{_AT})"
+_LONG = rf"(?:the |my )?(?P<long>{_SPAN})"
+_CLOCK = rf"(?:around |about |exactly )?(?P<clock>{_AT})"
+_DAY = rf"(?:(?:(?:on )?the )?day after tomorrow|tomorrow|every ?day|daily|(?:on |next |this )?(?:{'|'.join(WEEKDAYS)}))\b(?!')"
+# "no, for 8", "sorry, 10 minutes", "make it 10"
+_OOPS = rf"(?i:(?:(?:no|nope|sorry|wait|oops|i mean|i meant|actually|or rather)\b[\s,.!]*)+(?:make (?:it|that) )?|make (?:it|that) (?=(?:(?:at|for|in) )?(?:\d|(?:{'|'.join(HOURS)})\b)))"
+
+
+def _in_digits(s: str) -> str:
+    """'Set an alarm for seven, and for eight.' -> 'set an alarm for 7, and for 8'."""
+    t = _plain_times(re.sub(r"[!?]|\.(?!\w)", "", plain_meridiem(s.lower())).strip())
+    t = re.sub(rf"(\band |, |\b(?:at|for) |^)({'|'.join(HOURS)})\b(?! ?{UNIT}| (?:of|more|another|for|at)\b)", lambda m: f"{m.group(1)}{HOURS[m.group(2)]}", t)
+    return re.sub(rf"\b({_NUMBER}) and ({_NUMBER}) ({UNIT})\b", r"\1 \3 and \2 \3", t)       # "for 5 and 10 minutes"
+
+
+def _each_time(s: str) -> list:
+    """
+    A reminder with two times becomes two: "set alarms for 7, 7:10 and 7:20", "remind me at 5 and at 6 to drink",
+    "remind me to eat at 5 and sleep at 10". Everything else stays as it is.
+    """
+    if not re.search(r"\b(?:remind me|alarms?|timers?|wake me)\b", s, re.I):
+        return [s]
+    t = _in_digits(s)
+    more = r"(?:,? and|,)(?: (?:then|also|again|another one|another|one))? "
+    m = re.fullmatch(rf"(?P<kind>.*?\b(?:remind me|alarms?|timers?|wake me(?: up)?)\b)(?P<what>.*?) (?P<times>(?:at|for|in|by) {_TIME}(?:{more}(?:(?:at|for|in|by) )?{_TIME})+)(?P<rest>.*)", t)
     if m:
-        what = m.group(1).strip()
-    # "in 20 minutes" / "for 5 minutes" / "in an hour" / "in half an hour"
-    wakes = re.search(r"alarm|wake me", t)
-    name = lambda other: (f"Wake up! {what[:1].upper()}{what[1:]}" if what else "Wake up! It's your alarm") if wakes else what or other
-    if "half an hour" in t:
-        return {"type": "set_reminder", "text": name("Your reminder"), "minutes": 30}
-    number = r"(?:\d+(?:\.\d+)?|[a-z-]+)"
-    t = re.sub(rf"\b({number})[- ](minute|min|hour|hr|second|sec)s? timer\b", r"timer for \1 \2s", t)      # "a five minute timer"
-    m = re.search(rf"\b(?:in|for|timer) (?:the |a |my )?({number} {UNIT}(?: (?:and )?{number} {UNIT})*)\b", t)
-    if m:
-        minutes = 0
-        for amount, unit in re.findall(rf"({number}) ({UNIT})", m.group(1).replace(" and ", " ")):
-            amount = float(amount) if amount[0].isdigit() else NUMBER_WORDS.get(amount, 0)
-            minutes += amount * 60 if unit.startswith(("hour", "hr")) else amount / 60 if unit.startswith("sec") else amount
-        if minutes:
-            label = name("Your timer is done" if "timer" in t else "Your reminder")
-            return {"type": "set_reminder", "text": label, "minutes": minutes, "timer": "timer" in t}
-    # "at 9 am" / "for 7:30" / "at noon"
-    m = re.search(rf"\b(?:at|for|to|on|alarm) {CLOCK}(?!\s*(?:minute|min|hour|second))", t)
-    if m:
-        clock = m.group(1).replace("a m", "am").replace("p m", "pm").strip()
-        clock = {"noon": "12:00 pm", "midnight": "12:00 am"}.get(clock, clock)
-        if late and not re.search(r"[ap]m", clock) and re.match(r"([1-9]|1[01])(:\d\d)?$", clock):
-            clock += " pm"                       # "tonight at 9" means 9 in the evening
-        if _parse_clock_time(clock):
-            label = name("Your reminder")
-            found = {"type": "set_reminder", "text": label, "at": clock}
-            if repeat:
-                found["repeat"] = repeat
-            if day:
-                found["day"] = day
-            return found
-    return None
+        what, rest = (re.sub(rf"{_DAY}|{_PART_OF_DAY.pattern}|\btoday\b", "", m[part]).strip(" ,") for part in ("what", "rest"))
+        times = [x.group(0) for x in re.finditer(rf"\b(?:(?:at|for|in|by) )?{_TIME}", m["times"])]
+        if not (what and rest):
+            first = times[0].split()[0]
+            half = re.search(r" ?[ap]m$", times[-1])                          # "for 7 and 8 pm"
+            number = lambda x: float(re.search(r"\d+", x).group(0)) if re.search(r"\d", x) else 0
+            return [f"{m['kind']}{m['what']} " + (time if re.match("at|for|in|by", time) else f"{first} {time}")
+                    + (half.group(0) if half and re.search(r"\d$", time) and number(time) < number(times[-1]) else "") + m["rest"] for time in times]
+    when = rf"(?:(?:at|by) {_AT}|in {_SPAN})"
+    m = re.fullmatch(rf"(?P<remind>.*?\bremind me)(?P<one> .*?\b{when}.*?)(?:,? and|,? then)(?: then| also| again)? (?P<two>.*?\b{when}.*)", t)
+    if not m or re.search(r"\b(?:remind me|alarm|timer|wake me)\b", m["two"]):
+        return [s]
+    first, then = (re.match(rf"\s*(?:{_DAY} )?{when}", m[part]) for part in ("one", "two"))
+    if first and not then:                               # "at 5 to pack and be at the station at 6" is one
+        return [s]
+    day = re.search(rf"\b{_DAY}", m["one"])
+    day = f" {day.group(0)}" if day and not re.search(rf"\b{_DAY}", m["two"]) else ""
+    to = "" if then or re.match(r"(?:to|about|that|of)\b", m["two"]) else "to "
+    return [m["remind"] + m["one"], f"{m['remind']}{day} {to}{m['two']}"]
+
+
+def _another_time(before: str, instead: str):
+    """'set an alarm for 7' and 'for 8' -> 'set an alarm for 8', or None if `instead` is no time."""
+    t, new = _in_digits(before), _in_digits(instead).strip(" ,")
+    old = re.search(rf"\b(?P<at>at |for |in |by |to )?(?P<time>{_TIME})", t)
+    if not old or not re.fullmatch(rf"(?:(?:at|for|in|by|to) )?(?:{_TIME}|\d+)(?: (?:{_DAY}|{_PART_OF_DAY.pattern}))?", new):
+        return None
+    unit = re.search(rf" {UNIT}$", old["time"])
+    if unit and re.search(r"\d$", new):                  # "for 5 minutes, no, 10"
+        new += unit.group(0)
+    if not re.match(r"(?:at|for|in|by|to) ", new):
+        new = (old["at"] or "") + new
+    return t[:old.start()] + new + t[old.end():]
+
+
+def _minutes(span: str) -> float:
+    """'1 hour and 20 minutes' -> 80."""
+    minutes = 0
+    for amount, unit in re.findall(rf"({_NUMBER}) ({UNIT})", span):
+        amount = float(amount) if amount[0].isdigit() else NUMBER_WORDS[amount]
+        minutes += amount * 60 if unit.startswith(("hour", "hr")) else amount / 60 if unit.startswith("sec") else amount
+    return minutes
+
+
+def _when_and_what(rest: str, kind: str):
+    """
+    Takes the time out of what follows "remind me" (or alarm, timer): it stands right at the start
+    ("at 6 pm to study for 2 hours") or at the end ("to study for 2 hours at 4 pm"), else in the middle.
+    Returns ({"minutes": 20} or {"at": "6 pm"} or None, the other words).
+    """
+    soon = rf"(?:in|after|of|for){'?' if kind == 'timer' else ''} ?{_LONG}"
+    at = rf"(?:at|for|by|on|to) {_CLOCK}" if kind != "alarm" else rf"(?:(?:at|for|by|on|to) )?{_CLOCK}"
+    not_for = r"(?!for )" if kind == "reminder" else ""               # "to stretch for 5 minutes" says how long, not when
+    ways = (rf"{soon}(?P<after>.*)", rf"{at}(?P<after>.*)",
+            rf"(?P<before>.*) {not_for}{soon}(?: please)?", rf"(?P<before>.*) {at}(?: please)?",
+            rf"(?P<before>.*?) {soon}(?P<after>.*)", rf"(?P<before>.*?) {at}(?P<after>.*)")
+    found = next((m for m in (re.fullmatch(way, rest) for way in ways) if m), None)
+    if not found:
+        return None, ""
+    got = found.groupdict()
+    about = " ".join(part.strip() for part in (got.get("before"), got.get("after")) if part and part.strip())
+    if got.get("long"):
+        return {"minutes": _minutes(got["long"])}, about
+    clock = got["clock"].replace("a m", "am").replace("p m", "pm").strip()
+    return {"at": {"noon": "12:00 pm", "midnight": "12:00 am"}.get(clock, clock)}, about
+
+
+def _what_to_say(about: str, kind: str, before: str) -> str:
+    """What Turtle says when the time has come."""
+    about = re.sub(r"\s+(?:please|okay|ok)$|^(?:please|and)\s+", "", about.strip(" .,!?"))
+    about = re.sub(r"^(?:not to|to not|to never)\b", "to don't", about)       # never "forget the keys" for "not to forget the keys"
+    if kind == "alarm":
+        m = re.fullmatch(r"to (.+)", about)
+        return f"Wake up! {m.group(1)[:1].upper()}{m.group(1)[1:]}" if m else "Wake up! It's your alarm"
+    if kind == "timer":
+        m = re.fullmatch(r"(?:for|to) (.+)", about)
+        name = re.search(r"\b(?:a|an|the|my) ([a-z]{3,}(?: [a-z]{3,})?)$", before)
+        return (f"Your timer is done: {m.group(1)}" if m and about.startswith("to ") else f"Your timer for {m.group(1)} is done" if m else
+                f"Your {name.group(1)} timer is done" if name and name.group(1) not in ("new", "quick", "short", "another", "new quick") else "Your timer is done")
+    about = re.sub(r"^(?:for |on |at )?(?:to|that|about|of|for|saying)\b\s*", "", about)
+    if about in ("again", "it", "this", "that", "it again", "that again", "this again"):
+        about = _last_rung(60)                   # "remind me again in 10 minutes", just after it rang
+    return about or "Your reminder"
 
 
 # ------------------------------------------------------------------ run what the brain asked for
@@ -1212,7 +1611,7 @@ UI_HOOKS = {}
 
 def _alarm_just_rang() -> bool:
     import missed
-    return any("alarm" in i["text"].lower() and time.time() - i["at"] < 15 * 60 for i in missed.load())
+    return any(re.search(r"alarm|^wake up\b", i["text"].lower()) and time.time() - i["at"] < 15 * 60 for i in missed.load())
 
 
 def run_actions(actions, reminders: Reminders):
@@ -1239,10 +1638,10 @@ def run_actions(actions, reminders: Reminders):
                     notes.append(result)
                     replace = True
             elif kind == "set_reminder" and action.get("text"):
-                at, day = (str(action[k]) if action.get(k) else None for k in ("at", "day"))   # an AI may send numbers
-                result = reminders.add(str(action["text"]), action.get("minutes"), at, action.get("repeat"), day)
+                at, day, repeat = (str(action[k]) if action.get(k) else None for k in ("at", "day", "repeat"))   # an AI may send numbers
+                result = reminders.add(str(action["text"]), action.get("minutes"), at, repeat, day)
                 if action.get("snooze") and not result.startswith("Sorry"):
-                    reminders.mark_snoozed()
+                    reminders.mark_snoozed(action["text"])
                 if action.get("timer") and action.get("minutes") and not result.startswith("Sorry"):
                     result = f"Timer set for {_say_duration(float(action['minutes']))}."
                 notes.append(result)
@@ -1409,6 +1808,9 @@ def run_actions(actions, reminders: Reminders):
                     notes.append(reminders.quiet())
                 elif action.get("do") == "cancel":
                     notes.append(reminders.cancel(str(action.get("kind") or "reminder"), str(action.get("what") or "")))
+                elif action.get("do") == "move":
+                    notes.append(reminders.move(str(action.get("kind") or "alarm"), str(action.get("what") or ""), str(action.get("at") or ""),
+                                                action.get("day"), float(action.get("minutes") or 0)))
                 elif action.get("do") == "left":
                     notes.append(reminders.time_left())
                 else:
