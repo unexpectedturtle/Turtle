@@ -145,3 +145,19 @@ for thread in threads:
 counts = len(extras.notes()), len(missed.load()), len(habits.load())
 assert counts == (20, 20, 20), counts
 print("saving together: ok")
+
+# at most five contacts
+bot._stop, bot.notify = object(), lambda title, words: None
+telegram_bot.change(owner=1, contacts={f"friend{i}": {"id": i + 2, "name": f"friend{i}"} for i in range(5)})
+assert "enough contacts" in bot.add_contact("Zed")
+
+# the second lock on dangerous buttons, inside Windows: the real name of the button found is checked too
+import os
+
+assert "-match $env:TURTLE_RISKY) { 'risky'; exit }" in clicker.SCRIPT
+for label, expected in (("Move to Trash", "True"), ("Don\u2019t save", "True"), ("Play", "False")):
+    got = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                          "$env:TURTLE_NAME.Replace([string][char]0x2019, \"'\") -match $env:TURTLE_RISKY"], capture_output=True, text=True,
+                         env={**os.environ, "TURTLE_NAME": label, "TURTLE_RISKY": rf"\b(?:{clicker.RISKY.pattern})\b"}).stdout.strip()
+    assert got == expected, (label, got)
+print("contact limit and buttons: ok")
