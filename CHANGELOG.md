@@ -11,6 +11,13 @@ next number and the date.
 - "What is this?" names what your mouse points at in any picture or window, such as the wheel of a car or a gadget, and tells you
   about it. "What's on my screen?" now describes the pictures too, not only the words. For this, a picture of that one window goes to
   Claude, only when you ask. "Read my screen" still sends only the words
+- "Do I have new messages?", "read my WhatsApp messages" and "what did Anna write to me?" read your new messages aloud, from the
+  notifications Windows keeps. It is off until you allow it in Settings. The messages never go to an AI, the log or the diary, and codes
+  are not read aloud
+- Stop to think in the middle of a sentence ("remind me to...") and Turtle listens a little longer for the rest
+- More misheard words are put right: "silent mod", "to let my notes", "passive question" in a quiz, or the same sentence heard three
+  times. "Windows mode", "sleep mode", "show your interface" and just "to-do list" work too
+- Sentences that speech recognition makes up out of noise ("I hope you enjoyed the video") are ignored
 - In Telegram, a button that waits for your words ("Add a task") stops waiting after ten minutes, so a later message is not added to
   the list by mistake. Long answers with many emojis arrive, and long answers are no longer cut in the middle of a word
 - Real alarms: an alarm rings like a clock until you say "Hey Turtle" or press the hotkey (up to 10 minutes), then "snooze" or "snooze 5 minutes" sets it again

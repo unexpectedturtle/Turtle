@@ -166,6 +166,29 @@ def is_gibberish(text: str) -> bool:
     return len(words) >= 8 and len(set(words)) <= len(words) / 4
 
 
+# ... and these come from the videos it learned from.
+MADE_UP = re.compile(r"(?:.*\b(?:hope|glad) you(?:'ve)? enjoyed (?:the|this|my|today's) video\b.*|(?:thanks|thank you)(?: so much| very much)? for watching\b.*|"
+                     r"(?:i'll |i will )?see you (?:guys )?(?:in the|in my|next) (?:next )?(?:video|time)|(?:please |don't forget to |and )*(?:like and )?subscribe(?: to (?:my|the|our) channel)?)")
+
+
+def made_up(text: str) -> bool:
+    return bool(MADE_UP.fullmatch(text.lower().replace("\u2019", "'").strip(" .!?,")))
+
+
+_ORDER = r"(?:.*\b)?(?:remind|reminder|alarm|timer|add|set|put|send|play|open|search|tell|write|note|translate|call|move|show|find|quiz)\b.*"
+_NOT_FINISHED = re.compile(r".*\b(?:the|a|an|my|your|and|or|because)"                                   # nothing ends with these
+                           rf"|{_ORDER}\b(?:to|for|from|with|of|about|called|named|saying)"             # an order doesn't end with these, a question may
+                           r"|.*\b(?:remind(?:er)?|alarm|timer|wake)\b.*\b(?:at|in|on)|(?:.*\b)?(?:remind me|add|set|open|search for|take a)")
+
+
+def unfinished(text: str) -> bool:
+    """You stopped to think in the middle of a sentence: "Remind me to..." """
+    words = text.lower().replace("\u2019", "'").strip()
+    if re.match(r"(?:what|who|where|which|why|how)\b", words) and not re.search(r"\b(?:the|a|an|my|your|and|or)\W*$", words):
+        return False
+    return words.endswith((",", "...", "-", "\u2026")) and len(words) > 3 or bool(_NOT_FINISHED.fullmatch(words.strip(" .!?,-")))
+
+
 def only_the_hint(text: str) -> bool:
     """Given an unclear noise, Whisper can simply repeat the word list it was given."""
     heard = re.findall(r"[\w-]+", text.lower())
@@ -215,7 +238,7 @@ class Transcriber:
             initial_prompt=f"{prompt or ''} {config.WHISPER_WORDS}".strip(),   # helps it spell these right
         )
         text = " ".join(segment.text.strip() for segment in segments).strip()
-        if text.lower().strip(" .!?,") in HALLUCINATIONS or is_gibberish(text) or only_the_hint(text):
+        if text.lower().strip(" .!?,") in HALLUCINATIONS or is_gibberish(text) or only_the_hint(text) or made_up(text):
             return ""
         return text
 

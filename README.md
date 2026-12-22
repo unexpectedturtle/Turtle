@@ -57,6 +57,7 @@ Claude Code.
 - **Find my files**: *"find my CV"*, *"open my downloads"*, *"open my newest download"*. Documents, pictures, music and videos open; programs and scripts are only shown in their folder.
 - **Screen helper**: *"read my screen"*, *"explain this error"*. It reads the window in front with the text recognition built into Windows, and deletes the picture straight away.
 - **What is this?**: point your mouse at something, a car wheel or a gadget in a photo, and ask *"what is this?"* or *"what part is this?"*. *"What's on my screen?"* describes the whole window. For these two, a picture of that one window goes to Claude; it needs the internet.
+- **Your messages** (off until you allow it in Settings): *"do I have new messages?"*, *"read my WhatsApp messages"*, *"what did Anna write to me?"*. It reads aloud what Windows still shows in its notification list: new messages from WhatsApp, Telegram, Discord and similar apps that you haven't opened yet. No AI sees them, and it can't answer them.
 - **Translator**: *"how do you say good morning in Spanish"*. The offline AI is good at the big European languages and weak at others (it tells you when it isn't sure).
 - **Study quiz**: *"quiz me on computer networking"*: 5 questions, say *"skip"* or *"stop the quiz"*. It works best after you've taught Turtle your voice, so it doesn't take someone else's talk as your answer.
 - **Notes**: *"take a note: buy a USB stick"*, *"read my notes"*, *"delete my last note"*.
@@ -301,6 +302,7 @@ laptop.py, aura.py  volume, brightness, laptop modes, keyboard lights
 extras.py           notes, sums, jokes, the low-battery warning
 todo.py, agenda.py  the to-do list and the calendar
 files.py, clip.py   finds your files; reads text you copied
+messages.py         reads your new WhatsApp and other messages aloud, from Windows' notifications
 screen.py           reads the window in front (Windows text recognition), or shows it to Claude when you ask "what is this?"
 study.py            the study quiz and the translator
 speaker.py          voice ID: recognises your voice

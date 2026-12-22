@@ -20,6 +20,7 @@ SCHEMA = {
     "GREET_ON_WAKE": ("bool",),
     "ONLY_MY_VOICE": ("bool",),
     "KEEP_TALKS": ("bool",),
+    "READ_MESSAGES": ("bool",),
     "VOICE_MATCH": ("float", 0.25, 0.85),
     "FOLLOW_UPS_NEED_NAME": ("bool",),
     "FOLLOW_UP_SECONDS": ("float", 3.0, 20.0),

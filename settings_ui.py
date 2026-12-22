@@ -233,6 +233,7 @@ class SettingsWindow(HudWidget):
         self.form.addLayout(row)
         self.check("GREET_ON_WAKE", f"Say hello every time I wake {config.NAME} up")
         self.check("KEEP_TALKS", "Remember all our conversations (saved only on this laptop)")
+        self.check("READ_MESSAGES", "Read my new messages aloud when I ask (WhatsApp and others, from Windows' notifications)")
         forget = QPushButton(f"Forget everything {config.NAME} remembers about me")
         forget.clicked.connect(self.forget)
         self.form.addWidget(forget)

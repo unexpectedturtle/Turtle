@@ -58,7 +58,7 @@ def same(said, answer) -> bool:
     return f" {answer} " in f" {said} " or difflib.SequenceMatcher(None, said, answer).ratio() > 0.86
 
 
-SKIP = re.compile(r"(?:skip(?: it| this(?: one)?| the question)?|pass|next(?: question| one)?|(?:i )?(?:don't|do not) know(?: it| that)?|"
+SKIP = re.compile(r"(?:skip(?: it| this(?: one)?| the question)?|pass(?: (?:it|(?:the|this|that)(?: question| one)?))?|passive question|next(?: question| one)?|(?:i )?(?:don't|do not) know(?: it| that)?|"
                   r"(?:i have )?no (?:idea|clue)|(?:what's|tell me) the answer)")
 
 

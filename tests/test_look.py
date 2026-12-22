@@ -25,7 +25,7 @@ WHOLE = ("What's on my screen?", "What do you see on my screen?", "Describe my s
          "Look at this picture and tell me about it.", "What am I looking at?", "Describe what you see on my screen.")
 OTHER = ("What song is this?", "What day is this?", "What is this song called?", "What time is this?", "Explain this.", "Read my screen.", "Explain this error.", "What is this about Flipper Zero in the news?",
          "Take a screenshot.", "What is that?", "What version is this?", "Describe a turtle.", "What is a Flipper Zero?", "Make the screen brighter.", "Who is this?",
-         "What kind of music is this?", "What type of song is this?", "What kind of file is this?", "What release is this?", "What album is this?", "What genre is this?")
+         "What kind of music is this?", "What type of song is this?", "What kind of file is this?", "What release is this?", "What album is this?", "What genre is this?", "What kind of joke is this?", "What kind of answer is this?", "What kind of weather is this?")
 
 
 def kind(words, **more):
@@ -106,9 +106,9 @@ brain.ask_claude = lambda prompt, system=None, pictures=(): asked.append((prompt
 brain.ask_ollama = lambda prompt, system=None: asked.append((prompt, system, "words only")) or "A page about cars."
 brain.internet_available = lambda *args: True
 looked = []
-screen.see = lambda point: looked.append(point) or ("Cars - Photos", [b"window", b"near the mouse"][:1 + point], point, "")
-words_of = []
-screen.read_front = lambda point=False: words_of.append(point) or ("Cars - Photos", "Ten cars", "")
+screen.see = lambda point: looked.append(point) or ("Cars - Photos", [b"window", b"near the mouse"][:1 + point], point, "", lambda: page[0])
+page = ["Ten cars"]
+screen.read_front = lambda: 1 / 0                                                             # another window by now
 
 
 def ask(words, turtle=None):
@@ -128,7 +128,10 @@ assert not any("front wheel" in str(talk) for talk in diary.latest(20))
 brain.internet_available = lambda *args: False                                                # offline: the picture stays, the words go to the offline AI
 answer, _, _ = ask("What is this?")
 assert "only read" in answer and "A page about cars." in answer and asked[0][2] == "words only" and len(asked) == 1, answer
-assert words_of == [True]                                                                     # of the window under the mouse, not the one in front
+assert "Ten cars" in asked[0][0]                                                              # of the same picture, not of what is in front by now
+page[0] = ""
+assert ask("What is this?")[0] == "I can only read the words right now, and I found none in that window." and not asked
+page[0] = "Ten cars"
 brain.internet_available = lambda *args: True
 
 
@@ -143,12 +146,12 @@ for title in ("Bitwarden", "KeePassXC - all.kdbx", "1Password 8", "Saved passwor
     assert screen.keeps_secrets(title), title
 for title in ("Flipper Zero - Google Search", "Car engine.jpg - Photos", "Login page tutorial - YouTube", "Goalkeeper saves - YouTube", "Boarding pass"):
     assert not screen.keeps_secrets(title), title
-screen.see = lambda point: ("", [], False, "I don't see an open window.")
+screen.see = lambda point: ("", [], False, "I don't see an open window.", None)
 assert ask("What is this?")[0] == "I don't see an open window."
 
 # the AI may not look on its own idea
 brain.ask_claude = lambda prompt, system=None, pictures=(): asked.append((prompt, system, pictures)) or '{"say": "Let me see.", "actions": [{"type": "screen", "do": "point"}]}'
-screen.see = lambda point: looked.append(point) or ("Cars - Photos", [b"window"], point, "")
+screen.see = lambda point: looked.append(point) or ("Cars - Photos", [b"window"], point, "", lambda: "")
 for words in ("Tell me a long story about owls and rivers", "That's funny, tell me more", "Did you see the match?", "I think this is a good day"):
     ask(words)
     assert not looked and not any(pictures for _, _, pictures in asked), (words, asked)
@@ -156,8 +159,21 @@ ask("I opened a photo of my uncle's garage, what is this")                      
 assert looked == [True], looked
 
 # two questions are two questions
-for words in ("What is this? What is the weather today?", "What's on my screen and what is the time?"):
+for words in ("What is this? What is the weather today?", "What's on my screen and what is the time?", "What is this? Tell me what time it is.", "What is this? What is the weather this week?",
+              "What is this, and tell me about this week's news", "What is this and set a timer for it", "What's on my screen and what is this evening like?"):
     assert screen.parse_look(words) is None, words
+for words in ("What is this? How does it work?", "What is this, and how much does it cost?", "What is this? Explain it.", "What's on my screen and what does it mean?"):
+    assert screen.parse_look(words), words
+
+# "what is this, and set a timer": both are done, and nothing is searched on the web
+replies = ['{"say": "Okay.", "actions": [{"type": "screen", "do": "point"}, {"type": "set_reminder", "text": "tea", "minutes": 5}, {"type": "web_search", "query": "x"}]}', "It's a wheel."]
+brain.ask_claude = lambda prompt, system=None, pictures=(): replies.pop(0)
+answer, _, turtle = ask("What is this and set a timer for 5 minutes")
+assert answer.startswith("It's a wheel.") and looked == [True] and [r["text"] for r in turtle.reminders.items] == ["tea"], (answer, turtle.reminders.items)
+# the AI may look for a small thing you name, and it may not read the screen on its own idea either
+assert screen.asks_to_look("Turtle, what is this button?") and not screen.asks_to_look("what is this song") and not screen.asks_to_look("I like this button")
+replies = ['{"say": "Okay.", "actions": [{"type": "screen", "do": "explain"}]}']
+assert "read my screen" in ask("Tell me a story about owls")[0]
 started = time.time()
 for words in ("can you please " * 40, "please can you " * 60 + "what", "what " + "this " * 200):
     tools.quick_reply(words)
@@ -213,11 +229,16 @@ try:
     screen.ctypes.WinDLL = Desktop(3, browser, notes, desk)                                    # you clicked on the desktop
     assert screen.window_in_front((10, 10)) == (1, "Cars - Chrome")
 
+    bar = ("", "Shell_TrayWnd", (0, 760, 1000, 800), False)
+    screen.ctypes.WinDLL = Desktop(2, bar, ("Cars - Chrome", "Chrome", (0, 0, 1000, 800), False), desk)
+    assert screen.window_in_front((10, 780)) == (None, "") and screen.window_in_front((10, 10))[0] == 2      # the window goes on behind the taskbar
+    screen.ctypes.WinDLL = Desktop(3, browser, notes, desk)
+
     # the real see(): marked, not marked, nothing there, and never a picture of a password window
     taken = []
     screen.picture_of = lambda handle: taken.append(handle) or window(1000, 760)
     screen.mouse = lambda: (10, 10)
-    title, found, marked, problem = isolate.real_see(True)
+    title, found, marked, problem, _ = isolate.real_see(True)
     assert (title, len(found), marked, problem) == ("Cars - Chrome", 2, True, "")
     screen.mouse = lambda: (10, 780)
     taken.clear()
@@ -225,7 +246,7 @@ try:
     screen.ctypes.WinDLL = Desktop(1, ("Bitwarden", "Chrome", (0, 0, 1000, 760), False), browser, desk)
     screen.mouse = lambda: (10, 10)
     for point in (True, False):
-        title, found, marked, problem = isolate.real_see(point)
+        title, found, marked, problem, _ = isolate.real_see(point)
         assert not found and "passwords" in problem and not taken, (point, problem)
 finally:
     screen.ctypes.WinDLL = real_windll

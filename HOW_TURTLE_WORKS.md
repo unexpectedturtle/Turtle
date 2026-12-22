@@ -25,7 +25,8 @@ Recording your own voice with `python train_wake_word.py --record` makes it even
 
 Once awake, Turtle records what you say. **Voice activity detection** (WebRTC VAD)
 checks every 20 ms slice: *speech or not speech?* When it has heard speech and then
-0.8 seconds of quiet, you're done talking. No button needed.
+0.8 seconds of quiet, you're done talking. No button needed. If your sentence clearly isn't finished
+("remind me to..."), Turtle listens a little longer for the rest.
 
 The recording goes to **faster-whisper**, a speech-to-text model that runs on your
 CPU. There are two of them: a quick one (`base.en`) double-checks "Hey Turtle", and a
@@ -54,6 +55,10 @@ only when you ask for something that needs one:
   (for *"what is this?"* the one under your mouse), and its title. The picture is not saved. It is not taken when the title
   says that it is a password manager. *"Read my screen"* and *"explain this error"* send only the words.
 - **To your own phone**: a screenshot, when you ask for it.
+
+**Your messages** (*"read my messages"*, off until you allow it in Settings) stay on the laptop: Turtle reads
+them aloud from Windows' notification list, and Claude never gets them. Only *"send that to my phone"* sends
+what it just read to your own Telegram.
 
 These leave it as text:
 
@@ -93,7 +98,7 @@ best few to the AI. For *"what did we talk about yesterday?"* it takes the talks
 
 - **It looks for words, not meanings.** It knows a few words that belong together ("live" and
   "moved", "car" and "parked"), but not all. If it can't find something, ask with other words.
-- **Not saved:** words you dictate, quiz answers, and what it said about copied text or your screen.
+- **Not saved:** words you dictate, quiz answers, your messages, and what it said about copied text or your screen.
 - **"Forget that"** removes the last talk, **"forget everything about me"** removes everything.
   You can also switch this memory off in Settings. Turtle's log is separate: it has its own button there.
 

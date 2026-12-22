@@ -52,6 +52,7 @@ VAD_AGGRESSIVENESS = 2     # 0..3. Higher = stricter about what counts as speech
 SILENCE_TO_STOP = 0.8      # seconds of silence that mean "I'm done talking"
 NO_SPEECH_TIMEOUT = 6.0    # give up if you say nothing for this long
 MAX_RECORD_SECONDS = 20.0
+REST_SECONDS = 2.5         # "Remind me to...": so long Turtle waits for the rest of a sentence that isn't finished
 FOLLOW_UP_SECONDS = 8.0    # after answering, listen this long for a follow-up question
 ONLY_MY_VOICE = True       # after "Teach Turtle my voice", ignore everyone else's voice
 VOICE_MATCH = 0.45         # 0..1: how close a voice must sound to yours (higher = stricter)
@@ -86,6 +87,7 @@ OLLAMA_TIMEOUT = 60
 OLLAMA_CONTEXT = 5120      # how much it can read at once (in word pieces); more needs more graphics memory
 
 HISTORY_TURNS = 12         # how many past question/answer pairs Turtle remembers
+READ_MESSAGES = False      # "read my messages": the new WhatsApp and other messages in Windows' notification list (see messages.py)
 KEEP_TALKS = True          # long-term memory: save every conversation on this laptop (see diary.py)
 FORGET_AFTER_MINUTES = 20  # start a fresh conversation after this much quiet
 

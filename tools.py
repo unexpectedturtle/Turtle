@@ -557,6 +557,10 @@ def fix_misheard(text: str) -> str:
     """Speech recognition often writes "Notion" as "motion". Put it back, but only where an app or
     widget is meant, so "the laws of motion" stays as it is."""
     text = re.sub(r"\b(voice (?:message|note) to (?:my|the) )(?:television|delegate|telegraph|telegramme)\b", r"\1telegram", text, flags=re.IGNORECASE)
+    text = re.sub(r"\b(windows|silent|turbo|performance|balanced|game|sleep|focus) mod(?=[\s.!?]*$)", r"\1 mode", text, flags=re.IGNORECASE)
+    text = re.sub(r"^((?:start|stop|cancel|pause)(?: the| a)?),? (?:pomodora|polo[- ]?dota|pomodoros?|promo ?doro|pomodor)(?=[\s.!?]*$)", r"\1 pomodoro", text, flags=re.IGNORECASE)
+    text = re.sub(r"^to let (?=(?:my|all my|the|that|this) (?:\w+ )?(?:notes?|reminders?|tasks?|alarms?)\b)", "delete ", text, flags=re.IGNORECASE)
+    text = re.sub(r"\b(can|could|should|must|will|would) to-do(?=[\s.!?]*$)", r"\1 do", text, flags=re.IGNORECASE)      # Turtle's own word list makes it hear "to-do"
     # typed on a phone (or misheard): the words for the two settings people ask for most
     text = re.sub(r"\b(?:valume|volum|volyume|vollume|volumn|volumme)\b", "volume", text, flags=re.IGNORECASE)
     text = re.sub(r"\b(?:brightnes|britness|brightnas|brigtness|brightnees|birghtness|brighness|brightnessss?)\b", "brightness", text, flags=re.IGNORECASE)
@@ -566,6 +570,17 @@ def fix_misheard(text: str) -> str:
     # "notes" comes out as "nodes": only at the end of a notes command, so networking "nodes" stay.
     return re.sub(r"^((?:read|show( me)?|delete|remove|clear|add to)( all)?(?: my| the| that| this)( last)?) node(s?)(?=[\s.!?]*$)",
                   r"\1 note\5", text, flags=re.IGNORECASE)
+
+
+_STEP = re.compile(r"\b(?:up|down|next|previous|back|skip|louder|quieter|softer|brighter|darker|dimmer|more|less|no|yes)\b", re.I)
+
+
+def said_once(text: str) -> str:
+    """"To-do list, to-do list, to-do list." is one wish. "Volume up, volume up" is two."""
+    parts = [p.strip().lower() for p in re.split(r"[.,!?]+", text) if p.strip()]
+    if len(parts) > 1 and len(set(parts)) == 1 and len(parts[0].split()) > 1 and not _STEP.search(parts[0]):
+        return re.split(r"[.,!?]+", text.strip(" .,!?"))[0].strip()
+    return text
 
 
 CALLED = f"(?:turtle|{config.NAME.lower()})"       # it always answers to Turtle too
@@ -603,7 +618,7 @@ def the_order(t: str, text: str):
 
 
 # These need your full attention, one at a time: never together with another wish.
-_ALONE = {"repeat", "webcheck", "pccheck", "dictate", "lab", "routine_timer", "routine", "copied", "screen", "quiz", "translate",
+_ALONE = {"repeat", "webcheck", "pccheck", "dictate", "lab", "routine_timer", "routine", "copied", "screen", "messages", "quiz", "translate",
           "file", "tutor", "news", "disk", "clear_reminders", "click"}
 _FILLER = re.compile(rf"(?:(?:thanks?|thank you|please|okay|ok|hey|hi|hello|yes|yeah|no|nope|wait|sorry|actually|well|so|um+|uh+|{CALLED})(?: |$))*")
 # What comes after these is yours, with every "and" in it: "text Anna I'm late and lock the door"
@@ -809,7 +824,11 @@ def quick_reply(text: str, remote=False, _split=True):
     Answer the simplest requests instantly, without asking the AI (saves a few seconds).
     Returns (spoken_reply, actions) or None if the brain should handle it.
     """
-    text = text.replace("\u2019", "'")                    # phones write don\u2019t with a curly apostrophe
+    text = said_once(fix_misheard(text.replace("\u2019", "'")))      # phones write don\u2019t with a curly apostrophe
+    if _split:                                            # only the name of a list: you want to hear it
+        name = re.fullmatch(rf"\W*(?:(?:hey )?{CALLED}\W+)?(?:(?:my|the) )?(to[- ]?do list|notes|calendar)\W*", text, re.I)
+        if name:
+            text = "what's on my calendar" if name[1].lower() == "calendar" else f"read my {name[1].lower()}"
     if not remote:                                        # "What is this? Tell me about it." is one question
         import screen
         look = screen.parse_look(re.sub(rf"^\W*(?:hey )?{CALLED}\b", "", text, flags=re.I))
@@ -839,6 +858,10 @@ def quick_reply(text: str, remote=False, _split=True):
     import selfcheck
     import study
     import webcheck
+    import messages
+    mine = messages.parse(re.sub(rf"^\W*(?:hey )?{CALLED}\b", "", text, flags=re.I))
+    if mine:
+        return "", [mine]
     if re.fullmatch(r"(?:please )?(?:set ?up|start|turn on|connect|open)(?: the| my)? telegram(?: bot)?", t):
         return "", [{"type": "telegram", "do": "setup" if re.search(r"\bset ?up\b", t) else "start"}]
     what = r"(?:(?:all )?(?:my )?(?:reminders|timers|alarms)(?: and (?:reminders|timers|alarms))?)"
@@ -927,7 +950,7 @@ def quick_reply(text: str, remote=False, _split=True):
     m = re.fullmatch(r"(?:(?:can|could|would) you )?(?:please )?(?:open|launch|start) (?:the |my )?(.+?)(?: app)?(?: please)?", t)
     if m and m.group(1) not in media.SITES and _installed(m.group(1)):
         return f"Opening {m.group(1)}.", [{"type": "open_app", "name": m.group(1)}]
-    if re.fullmatch(r"(that's all|never ?mind|go to sleep|stop|goodbye|bye|(no )?thanks?|(no )?thank you)( " + CALLED + ")?", t):
+    if re.fullmatch(r"(that's all|never ?mind|go to sleep|stop|goodbye|bye|(no )?thanks?|(no )?thank you|(?:go to |put (?:the |on )?|turn on )?sleep mode)( " + CALLED + ")?", t):
         return "Okay.", [{"type": "sleep"}]
     # Laptop and music commands come first, so "turn off the keyboard light" isn't "turn off" = sleep.
     early = parse_laptop(t) or parse_music_or_web(t)
@@ -1002,6 +1025,8 @@ def parse_laptop(t: str):
     if re.search(r"\b(close|hide)\b.*\b(dashboard|monitor|stats|usage)\b", t):
         return {"type": "dashboard", "show": False}
     numbers = r"(usage|stats|statistics|percentages?)"
+    if re.fullmatch(r"(?:show|open)(?: me)? your (?:(?:old|all) )?interfaces?", t):
+        return {"type": "dashboard", "show": True}
     if re.fullmatch(r"(?:laptop|computer|pc|system) (?:status|health)|how(?:'s| is) my (?:laptop|computer|pc)(?: running| going)?", t):
         return {"type": "dashboard", "show": True}
     if re.search(rf"\b(dashboard|system (monitor|status|stats)|how('s| is) my (laptop|computer|pc) doing|"
@@ -1015,7 +1040,7 @@ def parse_laptop(t: str):
     modes = r"(turbo|game|gaming|silent|quiet|performance|balanced)"
     ask = r"(?:(?:hey|okay|ok|so|now) )?(?:(?:can|could) you |i want |give me )?"
     m = (re.fullmatch(rf"{ask}(?:(?:switch|set|put|turn on|activate|enable|go|change|use)\b.*?)??(?: ?the )? ?"
-                      rf"{modes} (?:mode|profile)(?: on)?", t)
+                      rf"({modes[1:-1]}|windows) (?:mode|profile)(?: on)?", t)
          or re.fullmatch(rf"{ask}(?:set|switch|change|put)(?: the| my)?(?: laptop| pc)? (?:mode|profile)(?: to| into)? {modes}", t)
          or re.search(rf"\b(?:switch|set|put|go)(?: (?:my |the )?(?:laptop|computer|pc|it))?(?: (?:to|into|in|on))?"
                       rf"(?: the)? {modes}$", t))

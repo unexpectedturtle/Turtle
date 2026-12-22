@@ -371,7 +371,8 @@ class Assistant(threading.Thread):
 
     def conversation(self, before=()):
         """One wake-up: keep answering until you stop talking for a few seconds. `before` is the sound of "Hey Turtle"."""
-        from listener import Replay, one_breath, record_utterance
+        import numpy as np
+        from listener import Replay, one_breath, record_utterance, unfinished
         from study import THINKING_TIME
         from voice import play_chime
 
@@ -421,7 +422,19 @@ class Assistant(threading.Thread):
             self.bridge.level.emit(0.0)
             started = time.time()
             # No "Hey Turtle." hint for follow-ups: the hint must not make Whisper "hear" the name.
-            raw = self.transcriber.transcribe(audio, prompt=None if follow_ups else f"Hey {config.NAME}.")
+            hint = None if follow_ups else f"Hey {config.NAME}."
+            raw = self.transcriber.transcribe(audio, prompt=hint)
+            for _ in range(2):                   # "Remind me to...": you are thinking, so wait for the rest
+                if not unfinished(raw) or FILLERS.fullmatch(raw):
+                    break
+                self.bridge.state.emit("listening")
+                rest = record_utterance(ears, timeout=config.REST_SECONDS, on_level=self.bridge.level.emit,
+                                        should_stop=lambda: not self.running or self.reminders.any_due())
+                self.bridge.state.emit("thinking")
+                if rest is None:
+                    break
+                audio = np.concatenate([audio, rest])
+                raw = self.transcriber.transcribe(audio, prompt=hint) or raw
             text = after_the_name(raw) if begun else strip_wake_words(raw)
             if begun and not text and not ears.more_to_come():
                 ears.frames.clear()

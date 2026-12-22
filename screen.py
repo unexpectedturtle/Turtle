@@ -75,6 +75,11 @@ def window_in_front(at=None):
         user.GetWindowThreadProcessId(wintypes.HWND(handle), ctypes.byref(owner))
         user.GetClassNameW(wintypes.HWND(handle), kind, 128)
         user.GetWindowTextW(wintypes.HWND(handle), title, 256)
+        if at and kind.value in ("Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Windows.UI.Core.CoreWindow") and user.IsWindowVisible(wintypes.HWND(handle)) \
+                and not _hidden_by_windows(handle):
+            left, top, right, bottom = corner_of(handle)
+            if left <= at[0] < right and top <= at[1] < bottom:
+                return None, ""                      # the mouse is on the taskbar or the Start menu, not on the window behind it
         if owner.value != os.getpid() and user.IsWindowVisible(wintypes.HWND(handle)) and not user.IsIconic(wintypes.HWND(handle)) \
                 and title.value and kind.value not in ("Progman", "WorkerW", "Shell_TrayWnd", "Windows.UI.Core.CoreWindow") and not _hidden_by_windows(handle):
             left, top, right, bottom = corner_of(handle) if at else (0, 0, 0, 0)
@@ -140,6 +145,9 @@ SECRETS = re.compile(r"1password|bitwarden|keepass|lastpass|dashlane|nordpass|ro
                      r"\bparol(?!e)|\bsifr[ae]|\bşifr[əe]|passwort|kennwort|passord|losenord|lösenord|adgangskode|wachtwoord|mot de passe|contrase[nñ]|senhas?\b|пароль|пароли", re.I)
 
 
+NO_PICTURE = "That window may show passwords, so I don't take a picture of it."
+
+
 def keeps_secrets(title: str) -> bool:
     return bool(SECRETS.search(title))
 
@@ -177,7 +185,8 @@ def pictures(picture: bytes, spot) -> list:
 
 
 def see(point: bool):
-    """(window title, its pictures, whether the mouse is marked in them, problem). point: the window under the mouse, even behind Turtle."""
+    """(window title, its pictures, whether the mouse is marked in them, problem, words). point: the window under the mouse, even behind Turtle.
+    words() reads the text in the same picture, for when Claude can't look."""
     at = mouse() if point else None
     handle, title = window_in_front(at) if at else (None, "")
     spot = None
@@ -185,25 +194,29 @@ def see(point: bool):
         left, top, _, _ = corner_of(handle)
         spot = at[0] - left, at[1] - top
     elif at:                                 # over the desktop or the taskbar: don't send another window you didn't mean
-        return "", [], False, "I don't see a window under your mouse. Point at what you mean and ask me again."
+        return "", [], False, "I don't see a window under your mouse. Point at what you mean and ask me again.", None
     else:
         handle, title = window_in_front()
     if not handle:
-        return "", [], False, "I don't see an open window."
+        return "", [], False, "I don't see an open window.", None
     if keeps_secrets(title):
-        return title, [], False, "That window may show passwords, so I don't take a picture of it."
+        return title, [], False, NO_PICTURE, None
+    whole = b""
     try:
-        found = pictures(picture_of(handle), spot)
+        whole = picture_of(handle)
+        found = pictures(whole, spot)
     except OSError:
         found = []
-    return title, found, bool(spot and found), "" if found else "I couldn't get a picture of that window."
+    return title, found, bool(spot and found), "" if found else "I couldn't get a picture of that window.", lambda: words_in(whole)
 
 
-def read_front(point=False):
-    """(window title, its text, problem). point: of the window under the mouse."""
-    handle, title = window_in_front(mouse() if point else None)
+def read_front():
+    """(window title, its text, problem)."""
+    handle, title = window_in_front()
     if not handle:
         return "", "", "I don't see an open window."
+    if keeps_secrets(title):
+        return title, "", NO_PICTURE
     try:
         picture = picture_of(handle)
         text = words_in(picture) if picture else ""
@@ -218,9 +231,12 @@ _ASK = r"(?:(?:please|okay|ok|so|and|now|hey) |(?:can|could|would) you |(?:tell 
 _WHERE = r"(?: (?:here|(?:on|in) (?:my|the|this) (?:screen|window|picture|photo|image)))?"
 _THING = r"(?:thing|object|item|part|piece|device|gadget|tool|machine|picture|photo|image|one)"
 # "what song is this" is a question for your ears, "what day is this" one for the calendar
-_NOT_SEEN = r"(?:songs?|music|track|tune|band|singer|artist|rapper|albums?|playlists?|genre|podcast|melody|beat|lyrics|voice|noise|sound|day|date|time|hour|year|month|week|version|release|update|files?|folder|for|about|if|when|that|is)"
-# more about the same thing: "and what can it do", but not "and what is the weather"
-_MORE = r"(?: (?=.*\b(?:it|its|it's|this|that|these|they|features?)\b)(?:and )?(?:also )?(?:tell me|explain|describe|say|what (?:can|does|do|are|is)|how (?:does|do|is)|where is) .{1,90})?"
+_NOT_SEEN = r"(?:songs?|music|track|tune|band|singer|artist|rapper|albums?|playlists?|genre|podcast|melody|beat|lyrics|voice|noise|sound|day|date|time|hour|year|month|week|version|release|update|files?|folder|joke|answer|question|story|weather|idea|language|word|sentence|text|message|e-?mail|error|warning|news|name|number|problem|plan|reminder|alarm|poem|quote|advice|job|work|life|feeling|nonsense|for|about|if|when|that|is)"
+# more about the same thing: "and what can it do", but not "and what is the weather this week" or "tell me what time it is"
+_IT = r"(?:it|its|it's|this|that|these|they)\b(?! (?:week|weekend|month|year|morning|afternoon|evening|day|time)\b)"
+_MORE = (r"(?: (?!.*\b(?:set|open|play|remind|add|turn|send|close|start|stop|take|search|time|weather|news)\b)(?:and )?(?:also )?(?:"
+         r"(?:tell me|explain|describe|say)(?: to me)?(?: (?:more|everything|something|a bit|a little))?(?: about)?(?: (?:what|how|where|why))? " + _IT
+         + r"|(?:what|where) (?:can|does|do|are|is) " + _IT + r"|how (?:does|do|is|much (?:does|is)) " + _IT + r"|(?:tell me |explain |what are )(?:about )?(?:the |all the )?features)(?: .{1,80})?)?")
 _POINT = re.compile(_ASK + r"(?:what(?:'s| is) this(?: " + _THING + r")?(?: called)?" + _WHERE + r"|what this(?: " + _THING + r")? is(?: called)?" + _WHERE
                     + r"|(?:what|which)(?: (?:kind|type|sort|brand|model) of)? (?:(?!" + _NOT_SEEN + r"\b)[\w-]+ ){1,3}(?:of (?:the |a |an |my )?(?!" + _NOT_SEEN + r"\b)[\w-]+(?: (?!" + _NOT_SEEN + r"\b)[\w-]+)? )?is this" + _WHERE
                     + r"|what am i pointing (?:at|to)|what(?:'s| is) (?:under|at|near) (?:my|the) (?:mouse|cursor|pointer)|what(?:'s| is) (?:my|the) (?:mouse|cursor|pointer) (?:on|over|pointing (?:at|to))"
@@ -242,7 +258,14 @@ def parse_look(t: str):
 
 def asks_to_look(text: str) -> bool:
     """The AI may only look when you asked for it, if only in a part of what you said."""
-    return any(map(parse_look, [text, *re.split(r"[.!?;:,]+|\b(?:and|then|but)\b", text[:1000], flags=re.I)]))
+    parts = [text, *re.split(r"[.!?;:,]+|\b(?:and|then|but)\b", text[:1000], flags=re.I)]
+    return any(parse_look(part) or _THIS_ONE.search(re.sub(r"\s+", " ", part.lower().replace("\u2019", "'")).strip()) for part in parts)
+
+
+# "what is this button?", "what's this little car?": the AI decides whether that is something to see
+_THIS_ONE = re.compile(r"\bwhat(?:'s| is) this(?: (?!" + _NOT_SEEN + r"\b)[\w-]+){1,2}$")
+# ... and it may only read the words of a window when you were talking about something on the screen
+ABOUT_WORDS = re.compile(r"\b(?:this|that|these|screen|window|page|picture|error|message|warning|problem|wrong|read|see|look(?:ing)?)\b", re.I)
 
 
 def look_question(title: str, marked: bool, asked: str) -> str:
