@@ -182,8 +182,8 @@ class Reminders:
             when = _parse_clock_time(at)
             if when is not None and day:
                 today = dt.date.today()
-                if day == "tomorrow":
-                    when = dt.datetime.combine(today + dt.timedelta(days=1), when.time())
+                if day in ("tomorrow", "day after tomorrow"):
+                    when = dt.datetime.combine(today + dt.timedelta(days=1 if day == "tomorrow" else 2), when.time())
                 elif str(day).split()[-1] in WEEKDAYS:
                     ahead = (WEEKDAYS.index(day.split()[-1]) - today.weekday()) % 7
                     if ahead == 0 and (day.startswith("next") or
@@ -781,7 +781,8 @@ def parse_music_or_web(t: str):
 
 NUMBER_WORDS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
                 "eight": 8, "nine": 9, "ten": 10, "fifteen": 15, "twenty": 20, "thirty": 30, "forty": 40,
-                "forty-five": 45, "sixty": 60}
+                "forty-five": 45, "sixty": 60, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
+                "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19, "fifty": 50, "ninety": 90}
 CLOCK = r"(\d{1,2}(?::\d{2})?\s*(?:am|pm|a m|p m)?|noon|midnight)"
 
 
@@ -1031,6 +1032,31 @@ def _plain_times(t: str) -> str:
         return f"{h}:{'30' if m.group(1) == 'half past' else '15'}"
 
     t = re.sub(rf"\b(half past|quarter past|quarter to) {hour}\b", clock, t)
+    # "twenty five minutes" -> "25 minutes"
+    small = "|".join(list(HOURS)[:9])
+    t = re.sub(rf"\b(twenty|thirty|forty|fifty)[ -]({small})(?=[ -]{UNIT})",
+               lambda m: str(NUMBER_WORDS[m.group(1)] + HOURS[m.group(2)]), t)
+    # "twenty past seven" -> "7:20", "ten to eight" -> "7:50"
+    fives = {"five": 5, "ten": 10, "twenty": 20, "twenty five": 25, "twenty-five": 25, "5": 5, "10": 10, "20": 20, "25": 25}
+    some = "|".join(sorted(fives, key=len, reverse=True))
+
+    def near(m):
+        h, minutes = HOURS.get(m.group(4)) or int(m.group(4)), fives[m.group(2)]
+        if not 1 <= h <= 23:
+            return m.group(0)
+        return f"{m.group(1)} {h}:{minutes:02}" if m.group(3) == "past" else f"{m.group(1)} {(h - 2) % 12 + 1 if h <= 12 else h - 1}:{60 - minutes}"
+
+    ends = r"(?= *$| to [a-z]| (?:am|pm|a m|p m|in the|at night|tonight|tomorrow|please)\b)"
+    t = re.sub(rf"\b(at|for|alarm) ({some})(?: minutes)? (past) {hour}\b", near, t)
+    t = re.sub(rf"\b(at|for|alarm) ({some})(?: minutes)? (to) {hour}{ends}", near, t)
+    # "at seven thirty" -> "at 7:30"
+    parts = {"oh five": 5, "ten": 10, "fifteen": 15, "twenty": 20, "twenty five": 25, "thirty": 30, "thirty five": 35,
+             "forty": 40, "forty five": 45, "fifty": 50, "fifty five": 55}
+    t = re.sub(rf"\b(at|for|alarm) {hour} ({'|'.join(sorted(parts, key=len, reverse=True))})\b(?! ?{UNIT})",
+               lambda m: f"{m.group(1)} {HOURS.get(m.group(2)) or m.group(2)}:{parts[m.group(3)]:02}", t)
+    # "an hour and a half" -> "1.5 hours"
+    t = re.sub(rf"\b(an?|\d+|{'|'.join(HOURS)}) (hour|minute)s? and a half\b",
+               lambda m: f"{(NUMBER_WORDS.get(m.group(1)) or int(m.group(1))) + 0.5} {m.group(2)}s", t)
     # "at five pm", "alarm seven in the morning", "wake me up at seven": hour words become digits
     suffix = r"(a m|p m|am|pm|o'?clock|in the morning|in the afternoon|in the evening|at night|tonight)"
     t = re.sub(rf"\b(at|for|alarm|by) ({'|'.join(HOURS)})(?: {suffix})?(?= *$| to\b| and\b| *{suffix}|\b)(?! ?{UNIT})",
@@ -1110,14 +1136,14 @@ def parse_reminder(t: str):
     daily = r"\b(every ?day|daily|every (morning|night|evening))\b"
     repeat = "daily" if re.search(daily, t) else None
     named = re.search(rf"\b(?:(next) |on |this )?({'|'.join(WEEKDAYS)})\b", t)
-    day = "tomorrow" if re.search(r"\btomorrow\b", t) else None
+    day = "day after tomorrow" if "day after tomorrow" in t else "tomorrow" if re.search(r"\btomorrow\b", t) else None
     if named and not repeat:
         day = ("next " if named.group(1) else "") + named.group(2)
         t = t.replace(named.group(0), "")
     t = _plain_times(t)
     late = re.search(r"\b(tonight|night|evening)\b", t)
     # Take the day words out, so they don't end up inside the reminder's text.
-    t = re.sub(rf"{daily}|\b(tomorrow( (morning|evening|night))?|tonight|today)\b", "", t)
+    t = re.sub(rf"{daily}|\b((?:(?:on )?the )?day after tomorrow( (morning|evening|night))?|tomorrow( (morning|evening|night))?|tonight|today)\b", "", t)
     t = re.sub(r"\s+", " ", t).strip()
     what = None
     m = re.search(r"\bto (?!\d)(.+?)(?= in \S+ (?:minute|min|hour|second)| at \d| for \d|$)", t)
