@@ -1177,8 +1177,8 @@ def run_actions(actions, reminders: Reminders):
                     notes.append(result)
                     replace = True
             elif kind == "set_reminder" and action.get("text"):
-                result = reminders.add(str(action["text"]), action.get("minutes"), action.get("at"),
-                                       action.get("repeat"), action.get("day"))
+                at, day = (str(action[k]) if action.get(k) else None for k in ("at", "day"))   # an AI may send numbers
+                result = reminders.add(str(action["text"]), action.get("minutes"), at, action.get("repeat"), day)
                 if action.get("timer") and action.get("minutes") and not result.startswith("Sorry"):
                     result = f"Timer set for {_say_duration(float(action['minutes']))}."
                 notes.append(result)
