@@ -95,6 +95,8 @@ next number and the date.
 - "Type hello and press enter" types only "hello", and Turtle says that you press Enter yourself
 - An alarm keeps its name: "set a gym alarm for 7" says "It's your gym alarm", and "cancel my gym alarm" finds it. "Half a minute" is thirty seconds, no longer a minute
 - "Play something else", "another song", "play the previous one", "music louder", "turn the music off", "turn it up to 50" and "play music at volume 20" do what they say
+- When Turtle asks "Tell me which one", you can simply answer "the 7 am one", "the second one", "both" or "never mind"; before, the answer went to the AI, which may not cancel anything. After "Which day is dentist?" you can answer "on Friday at 3"
+- "Cancel my dentist appointment" and "move my dentist appointment to 4" also find an event that is saved as "Dentist"
 - Two wishes typed on the phone in small letters are kept apart: "remember that i like tea. set a timer for 5 minutes" does both
 - The quiz no longer counts "asymmetric" as right for "symmetric", "decryption" for "encryption" or "HTTPS" for "HTTP"
 - More files stay on the laptop when you ask for them on the phone: backup codes, access codes, security questions, LastPass lists and some names in other languages

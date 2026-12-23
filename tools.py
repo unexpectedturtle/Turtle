@@ -257,6 +257,7 @@ class Reminders:
     def __init__(self, path=config.REMINDERS_FILE):
         self.path = path
         self.lock = threading.Lock()
+        self.choices = []                        # the ones read out in "There are 2: ... Tell me which one" (see followup.py)
         self.items = [r for r in store.read_json(path, list) if _is_reminder(r)]
         self.unread = store.locked(path)         # in use when Turtle started: what is in it is not known yet
         self.read_later = []                     # what was read in after the start: not new, only late
@@ -488,6 +489,7 @@ class Reminders:
         if not matches:
             return "I couldn't find that one."
         if len(matches) > 1 and not (everything or kind.endswith("s")):
+            self.choices = [dict(r) for r in matches]
             alike = len({r["text"] for r in matches[:4]}) < len(matches[:4])            # two alarms: only their times differ
             names = " ".join(map(_what_and_when, matches[:4])).rstrip(",") if alike else ", ".join(r["text"] for r in matches[:4])
             return f"There are {len(matches)}: {names}. Tell me which one, or say cancel all {kind.rstrip('s')}s."

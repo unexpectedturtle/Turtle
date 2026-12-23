@@ -129,6 +129,112 @@ def _cancel_it(m, words: str, it: Made, reminders):
     return " ".join(_cancel(kind, one, reminders) for kind, one in reversed(it.items)), Made()
 
 
+# ------------------------------------------------------------------ "Tell me which one."
+LONG_AGO = 120                                  # seconds: after that it is no answer any more
+_PLACES = {"first": 0, "1st": 0, "second": 1, "2nd": 1, "third": 2, "3rd": 2, "fourth": 3, "4th": 3, "last": -1}
+
+
+class Asked:
+    """What Turtle asked back: what you wanted, and the things it read out, in that order."""
+
+    def __init__(self, action: dict, choices: list):
+        self.action, self.choices, self.when = action, list(choices), time.monotonic()
+
+
+def nothing_asked(reminders):
+    """Before a new wish: nothing has been read out yet."""
+    import agenda
+    reminders.choices = []
+    agenda.choices.clear()
+
+
+def asked(actions: list, notes: list, reminders):
+    """The question in this answer that your next sentence may answer, or None."""
+    if len(actions) != 1 or not isinstance(actions[0], dict) or not notes:
+        return None
+    action, said = actions[0], notes[-1]
+    if action.get("type") == "reminders" and action.get("do") in ("cancel", "move") and "ell me which one" in said and " and " not in str(action.get("kind")):
+        return Asked(action, reminders.choices) if reminders.choices else None
+    if action.get("type") == "calendar":
+        import agenda
+        if action.get("do") in ("remove", "move") and "ell me which" in said and agenda.choices:
+            return Asked(action, agenda.choices)
+        if action.get("do") == "add" and said.startswith("Which day is"):
+            return Asked(action, [])
+    return None
+
+
+def choose(text: str, it: Asked, reminders):
+    """What to say when this answers the question, and what is still asked. None: it is about something else."""
+    words = _tidy(text)
+    if len(words.split()) > 9 or time.monotonic() - it.when > LONG_AGO:
+        return None
+    if re.fullmatch(rf"{_LEAD}(?:none|neither|nothing|never ?mind|forget it|no)(?: of (?:them|those|these))?(?: please| thanks| thank you)?", words) or words in ("no", "nope"):
+        return "Okay, I changed nothing.", None
+    calendar, do = it.action["type"] == "calendar", it.action["do"]
+    if not it.choices:
+        return _the_day(re.sub(rf"^{_LEAD}(?:it's |it is |that's )?", "", words), it, reminders)
+    verb = r"(?:cancel|delete|remove) " if do != "move" else r"(?:move|change) "
+    said = re.sub(rf"^{_LEAD}(?:{verb})?(?:it's |it is |that's )?", "", re.sub(r" please$", "", words))
+    many, named = len(it.choices), re.fullmatch(r"(?:the )?(both|all)(?: of)?(?: them| these| those)?(?: (two|three|four))?|(?:them|these|those) (both|all)", said)
+    if named:
+        if do == "move":
+            return "I move one at a time. Tell me which one.", Asked(it.action, it.choices)
+        if "both" in said and many != 2 or named[2] and {"two": 2, "three": 3, "four": 4}[named[2]] != many:
+            return f"There are {many}. Say all of them, or tell me which one.", Asked(it.action, it.choices)
+        for one in it.choices:
+            _cancel("calendar" if calendar else "reminder", one, reminders)
+        return f"Cancelled {many}.", None
+    said = re.sub(r"^(?:the |my )?(?:ones? )?(?:about |with |on |for |called |named |that says )?(?:the )?|(?: ones?| alarm| reminder| timer| event)$", "", said).strip()
+    one = _picked(said, it, reminders, calendar)
+    if one is None:
+        return None
+    action = it.action
+    if calendar:
+        import agenda
+        if do == "remove":
+            return _cancel("calendar", one, reminders), None
+        day, hour = str(action.get("date") or ""), str(action.get("at") or "")
+        return agenda.move("", dt.date.fromisoformat(day) if day else None, hour, action.get("bare") is True and bool(hour), only=one), None
+    if do == "move":
+        return reminders.move(str(action.get("kind") or "alarm"), at=str(action.get("at") or ""), day=action.get("day"), minutes=float(action.get("minutes") or 0), only=one), None
+    answer = reminders.cancel(only=one)
+    return (f"Cancelled the one {tools._say_when(dt.datetime.fromtimestamp(one['due']))}." if answer == "Cancelled." else answer), None
+
+
+def _picked(said: str, it: Asked, reminders, calendar: bool):
+    """The one of the choices that these words name, or None."""
+    many = len(it.choices)
+    if said in _PLACES:
+        place = _PLACES[said]
+        return it.choices[place] if place < many and (place >= 0 or many <= 4) else None      # four are read out
+    key = (lambda e: (e["date"], e["time"])) if calendar else (lambda r: r["due"])
+    if said in ("earlier", "later") and many == 2:
+        return (min if said == "earlier" else max)(it.choices, key=key)
+    if not said:
+        return None
+    said = str(tools.HOURS.get(re.sub(r"^at ", "", said), said))                  # "seven"
+    if calendar:
+        import agenda
+        day, hour, rest = agenda.when_in(f"at {said}" if re.fullmatch(r"\d{1,2}(?::\d\d)?(?: ?[ap]\.?m\.?)?", said) else said)
+        rest = {w for w in re.findall(r"\w+", rest.lower()) if w not in ("the", "my", "one", "on", "at", "with", "a", "an")}
+        fits = [e for e in it.choices if (day or hour or rest) and (day is None or e["date"] == day.isoformat()) and (not hour or e["time"] == hour) and rest <= set(re.findall(r"\w+", e["text"].lower()))]
+    else:
+        with reminders.lock:
+            found = reminders._meant(str(it.action.get("kind") or "reminder").rstrip("s"), tools._plain_times(said))
+        fits = [r for r in it.choices if not isinstance(found, str) and r in found[0]]
+    return fits[0] if len(fits) == 1 else None
+
+
+def _the_day(words: str, it: Asked, reminders):
+    """"Which day is dentist?" - "On Friday at 3"."""
+    import agenda
+    day, hour, rest = agenda.when_in(words)
+    if not day or re.sub(r"\b(?:on|at|the|in|for)\b", "", rest).strip():
+        return None
+    return agenda.run({**it.action, "date": day.isoformat(), "at": hour or it.action.get("at")}, reminders), None
+
+
 def _name(kind: str, one) -> str:
     if kind != "reminder":
         return {"note": "note", "todo": "task", "calendar": "event"}[kind]

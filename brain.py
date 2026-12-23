@@ -194,6 +194,7 @@ class Brain:
     about_sending = False        # the last answer was only about sending
     remote = False               # True for the Telegram bot's brain: only the safe jobs in from_phone()
     quiz = None                  # the quiz that is going on (see study.py)
+    asked = None                 # what Turtle asked back: "Tell me which one" (see followup.py)
     made = None                  # what your last wish made: "it" in "cancel it" and "make it 8" (see followup.py)
     pending = None               # (when asked, what to do on "yes"): a security check waiting for permission
 
@@ -248,6 +249,14 @@ class Brain:
                     tools.UI_HOOKS["trick"]("celebrate")
                 self._remember(text, answer, keep=False)
                 return answer, False
+        asked, self.asked = self.asked, None
+        if asked and not self.remote:
+            picked = followup.choose(text, asked, self.reminders)
+            if picked:
+                final, self.asked = (store.held(), asked) if store.held() else picked
+                self.last_source, self.private, self.made = "instant", False, None
+                self._remember(text, final)
+                return final, False
         made, self.made = self.made, None
         if made and not self.remote:
             self.made = made                      # if a file is in use, it can be said again
@@ -355,7 +364,9 @@ class Brain:
                            for a in actions):
             say_now("Okay, one second.")
         before, only_thanks = followup.look(actions, self.reminders), all(isinstance(a, dict) and a.get("type") == "sleep" for a in actions)
+        followup.nothing_asked(self.reminders)
         notes, sleep, replace = tools.run_actions(actions, self.reminders)
+        self.asked = None if self.remote else followup.asked(actions, notes, self.reminders)
         self.made = followup.made(actions, before, self.reminders, text) or (made if actions and only_thanks else None)          # "Thanks." - "Cancel it."
         if not self.remote:
             import habits

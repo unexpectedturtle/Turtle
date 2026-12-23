@@ -20,6 +20,7 @@ DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sun
 MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
           "november", "december"]
 _lock = threading.RLock()
+choices = []                                    # the ones read out in "There are 2: ... Tell me which one" (see followup.py)
 _said = set()                # events that were announced when that couldn't be saved
 log = logging.getLogger("turtle.agenda")
 
@@ -282,7 +283,10 @@ def find(words: str) -> list:
     """Coming events that match these words."""
     said = {w for w in re.findall(r"\w+", words.lower()) if w not in ("the", "my", "a", "an", "with", "to")}
     today = dt.date.today().isoformat()
-    return [e for e in events() if said and e["date"] >= today and said <= set(re.findall(r"\w+", e["text"].lower()))]
+    ahead = [e for e in events() if e["date"] >= today]
+    found = [e for e in ahead if said and said <= set(re.findall(r"\w+", e["text"].lower()))]
+    named = said - {"appointment", "event", "meeting", "class", "lesson"}                       # "my dentist appointment" is saved as "Dentist"
+    return found or [e for e in ahead if named and named <= set(re.findall(r"\w+", e["text"].lower()))]
 
 
 def remove(words: str, only=None) -> str:
@@ -293,6 +297,7 @@ def remove(words: str, only=None) -> str:
         if not matches:
             return f"I can't find {rest or 'that'} in your calendar."
         if len(matches) > 1:
+            choices[:] = matches
             return f"There are {len(matches)}: " + ". ".join(_describe(e, True) for e in matches[:4]) + ". Tell me which day."
         _save([e for e in events() if e != matches[0]])
     return f"I took {_describe(matches[0], True)} out of your calendar."
@@ -307,6 +312,7 @@ def move(words: str, new_day=None, new_hour="", bare=False, only=None) -> str:
         if not matches:
             return f"I can't find {rest or 'that'} in your calendar."
         if len(matches) > 1:
+            choices[:] = matches
             return f"There are {len(matches)}: " + ". ".join(_describe(e, True) for e in matches[:4]) + ". Tell me which one."
         old = matches[0]
         if bare and old["time"]:                       # "to 9": in the evening for a dinner, in the morning for a class
