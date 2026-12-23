@@ -189,6 +189,7 @@ class Guard:
         finally:
             locked = self._try(pc.lock, "")
         self.lock_failed = not locked.startswith("Locking")
+        self._try(lambda: __import__("alerts").note_guard(not self.lock_failed))          # for the record, once it is locked
         if self.lock_failed:
             problems.append("I couldn't lock the laptop.")
         if taking.ident:

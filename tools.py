@@ -1222,6 +1222,10 @@ def quick_reply(text: str, remote=False, _split=True):
     away = guard.parse(text)                              # "I'm going away, look after my laptop" is one wish
     if away:
         return "", [away]
+    import alerts
+    asked = alerts.parse(text)                            # "turn off the password alerts" is not "turn off"
+    if asked:
+        return "", [asked]
     if not remote:                                        # "What is this? Tell me about it." is one question
         import screen
         look = screen.parse_look(re.sub(rf"^\W*(?:hey )?{CALLED}\b", "", text, flags=re.I))
@@ -2704,6 +2708,10 @@ def run_actions(actions, reminders: Reminders):
             elif kind == "guard":
                 hook = UI_HOOKS.get("guard")
                 notes.append(hook(action) if hook else "The guard only works with my window open.")
+                replace = True
+            elif kind == "alerts":
+                hook = UI_HOOKS.get("alerts")
+                notes.append(hook(action) if hook else "The alerts only work with my window open.")
                 replace = True
             elif kind == "clear_reminders":
                 notes.append(reminders.clear())

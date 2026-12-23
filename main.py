@@ -834,6 +834,10 @@ def run_gui():
     tools.UI_HOOKS["guard"] = watchman.run                  # "guard my laptop"
     tools.UI_HOOKS["here"] = watchman.here
     watchman.start()
+    import alerts
+    watcher = alerts.Alerts(lambda: bot[0] if bot else None, watchman, notify=bridge.notify.emit)
+    tools.UI_HOOKS["alerts"] = watcher.run                 # "turn off the password alerts"
+    watcher.start()                                         # a wrong PIN or password: a message to your phone
 
     def health():
         import brain

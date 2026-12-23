@@ -198,7 +198,7 @@ def while_locked(action) -> bool:
     kind, do = action.get("type"), action.get("do")
     return (kind in WHILE_LOCKED or kind == "laptop" and do in PHONE_LAPTOP or kind == "media" and from_phone(action)
             or kind == "reminders" and do == "cancel" and action.get("just_quiet") is True          # "turn off the alarm"
-            or kind == "guard")                          # guard.py decides that itself
+            or kind in ("guard", "alerts"))              # guard.py and alerts.py decide that themselves
 
 
 def laptop_status() -> str:
@@ -209,7 +209,7 @@ def laptop_status() -> str:
 def allowed(action) -> bool:
     """Typing, clearing lists, security checks and timing routines only happen when you said so yourself, never on the AI's own idea."""
     kind, do = action.get("type"), action.get("do")
-    return kind not in ("click", "guard", "nudges", "dictate", "routine_timer", "webcheck", "pccheck", "telegram", "lab", "messages") and not (
+    return kind not in ("click", "guard", "alerts", "nudges", "dictate", "routine_timer", "webcheck", "pccheck", "telegram", "lab", "messages") and not (
         kind == "note" and do not in ("add", "read")
         or kind == "todo" and do not in ("add", "read", "done")
         or kind == "calendar" and do not in ("add", "read")
@@ -256,7 +256,7 @@ class Brain:
 
     def _may(self, action, own_words: bool) -> bool:
         """May your phone do this? own_words: you said it yourself; otherwise the AI thought of it, and may do no more than at the laptop."""
-        if action.get("type") == "guard":
+        if action.get("type") in ("guard", "alerts"):
             return own_words
         return from_phone(action) or self.control and with_control(action, self.files) and (own_words or allowed(action))
 
@@ -397,7 +397,7 @@ class Brain:
             if any(a.get("type") == "dashboard" and a.get("show", True) for a in actions):
                 actions = [a for a in actions if a.get("type") != "dashboard"] + [{"type": "answer", "text": laptop_status()}]
             refused = [a for a in actions if not self._may(a, quick is not None)]
-            actions = [{**a, "phone": True} if a.get("type") in ("guard", "file", "click") else a for a in actions if a not in refused]
+            actions = [{**a, "phone": True} if a.get("type") in ("guard", "alerts", "file", "click") else a for a in actions if a not in refused]
             if refused:
                 say = NOT_FROM_PHONE                  # whatever the AI claimed, it isn't happening
                 if not self.control and any(with_control(a) for a in refused):
