@@ -680,6 +680,40 @@ for words in ("Another one", "Something else", "Anything else", "Another one ple
     assert tools.quick_reply(words) is None, (words, tools.quick_reply(words))
 for words in ("Play Something Else Entirely by Bob", "Play Another Love", "Play Another One Bites the Dust", "Play Another Day in Paradise", "Play Last Christmas"):
     assert does(words)["type"] == "play_music", (words, does(words))
+# what the last review found: turning off never sets, and an end or a month is never dropped
+for words, what in (("Turn off my 10 minute timer", "10 minute"), ("Turn my 10 minute timer off", "10 minute"), ("Turn off my reminder at 6 pm", "6 pm"), ("Turn off the pasta timer", "pasta"), ("Switch the pasta timer off please", "pasta")):
+    action = tools.quick_reply(words)[1][0]
+    assert action["type"] == "reminders" and action["do"] == "cancel" and what in f"{action}", (words, action)
+for words in ("Send me a reminder at 6 pm", "Schedule a reminder for 6 pm", "Hey set a reminder for 6 pm", "Hey remind me at 6 pm", "Okay remind me at 6 pm"):
+    assert does(words)["text"] == "Your reminder", (words, does(words))
+for words, minutes in (("Two and a half minute timer", 2.5), ("I need a two and a half minute timer", 2.5), ("Set a two and a half minute timer", 2.5), ("Set a half minute timer", 0.5), ("Set a timer for one and a half minutes", 1.5)):
+    assert does(words)["minutes"] == minutes, (words, tools.quick_reply(words))
+for words in ("Set a timer for five to ten minutes", "Remind me in five to ten minutes to check the oven", "Set two alarms for seven", "Set three alarms for 7 tomorrow", "Set three alarms for 7 and 8", "In January remind me at 9 to renew my passport", "Remind me in January to renew my passport at 9",
+              "Remind me on the first Monday of January at 9 to pay rent"):
+    assert tools.quick_reply(words) is None, (words, tools.quick_reply(words))
+assert [a["at"] for a in tools.quick_reply("Set two alarms for 7 and 8")[1]] == ["7", "8"], tools.quick_reply("Set two alarms for 7 and 8")
+for end in ("until the 5th", "until 25 December", "until the 25th of December", "until Christmas", "for 2 weeks", "for five days"):
+    said = tools.quick_reply(f"Remind me every day at 8 am to take my pills {end}")
+    assert "can't end" in said[1][0]["text"], (end, said)
+assert "can't end" in tools.quick_reply("Remind me every day at 8 am for the next 5 days to take my pills")[1][0]["text"]
+for words, text in (("Remind me at 9 to book the trip in January", "book the trip in January"), ("Remind me every day at 8 am to study for 2 hours", "study for 2 hours"), ("Remind me at 5 to wait until the 3rd of May", "wait until the 3rd of May")):
+    assert does(words)["text"] == text, (words, does(words))
+late = tools.Reminders(config.DATA_DIR / "late.json")
+late.items = []
+late.add("water the plants", at="09:00", repeat="every monday")
+assert late.items[0]["repeat"] == "weekly" and dt.datetime.fromtimestamp(late.items[0]["due"]).weekday() == 0, late.items
+assert "only once" in late.add("feed the cat", at="09:00", repeat="every 3 days")
+assert "only once" not in late.add("feed the dog", at="09:00", repeat="none")
+before = len(late.items)
+assert "one day" in late.add("gym", at="09:00", day="monday and friday") and len(late.items) == before
+late.items = []
+late.add("print slides for the meeting", at="8 pm", day="tomorrow")
+due = late.items[0]["due"]
+agenda.run({"type": "calendar", "do": "move", "text": "my meeting", "day": "friday", "at": ""}, late)
+assert late.items[0]["due"] == due, late.items
+assert does("Schedule a dentist reminder for 5 pm")["type"] == "set_reminder" and "dentist" in does("Schedule a dentist reminder for 5 pm")["text"], does("Schedule a dentist reminder for 5 pm")
+print("last review: ok")
+
 # typed on the phone in small letters: a full stop ends a wish there too
 for written in ("Take a note: buy paint. Set a timer for 5 minutes", "Text Anna I'm late. Take a screenshot and send it to me", "Remember that I like tea. Set a timer for 5 minutes.",
                 "Remind me at 5 to call Bob. Add milk to my list", "Text Anna I met Dr. Smith today", "Take a note: ask Dr. Smith about it"):

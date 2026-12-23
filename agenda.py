@@ -436,7 +436,7 @@ def parse(raw: str):
     if m:
         day, hour, rest = when_in(f"{m.group(1)} {m.group(2)}")
     else:
-        m = re.fullmatch(rf"(?:(?:add|schedule|create|make|book|set up)|i(?:'ve got| have|'ve)(?: got)?|there(?:'s| is)) (.*\b{EVENT}s?\b.*)", raw, re.IGNORECASE)
+        m = not re.search(r"\breminder\b", raw, re.IGNORECASE) and re.fullmatch(rf"(?:(?:add|schedule|create|make|book|set up)|i(?:'ve got| have|'ve)(?: got)?|there(?:'s| is)) (.*\b{EVENT}s?\b.*)", raw, re.IGNORECASE)
         if not m or re.match(r"make sure\b", low) or re.search(r"\b(?:remind|alarm|timer|note|list|playlist|if|because|when|every|used to)\b", low):
             return None
         day, hour, rest = when_in(m.group(1))
@@ -485,7 +485,7 @@ def run(action, reminders=None) -> str:
     if do == "move":
         hour = str(action.get("at") or "")
         said = {w for w in re.findall(r"\w+", text.lower()) if w not in ("the", "my", "a", "an", "to")}
-        fits = [r for r in reminders.items if said <= set(re.findall(r"\w+", r["text"].lower()))] if reminders and said and not find(when_in(text)[2]) else []
+        fits = [r for r in reminders.items if said == set(re.findall(r"\w+", r["text"].lower())) - {"the", "my", "a", "an", "to"}] if reminders and said and not find(when_in(text)[2]) else []
         if len(fits) == 1:                                                         # no such event, but a reminder: "move call mom to 6"
             if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", hour) and action.get("bare") is True:
                 hour = f"{(int(hour[:2]) - 1) % 12 + 1}{hour[2:]}"                  # morning or evening: like the old time
