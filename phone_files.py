@@ -20,7 +20,7 @@ LIMIT = 49 * 1024 * 1024
 SECRET = re.compile(r"pass ?word|pass ?wd|pass ?code|pass ?phrase|secret(?!ar)|token|credential|seed ?phrase|mnemonic|keepass|bitwarden|"
                     r"\bparol(?!e)|\bsifr[ae]|\bgizli|passord|passwort|kennwort|geheim|hemmelig|losenord|adgangskode|wachtwoord|mots? ?de ?passe|contrasen|"      # other languages
                     r"\u043f\u0430\u0440\u043e\u043b|\u0441\u0435\u043a\u0440\u0435\u0442|"
-                    r"backup ?code|authenticator|security (?:question|answer)|service ?account|kodeord|salasana|\bhas[l\u0142][oa]\b|"
+                    r"pass ?keys?\b|pin ?[ck]ode|ssh ?key|\b(?:creds?|pwds|psws?|mfa)\b|backup ?code|authenticator|security (?:question|answer)|service ?account|kodeord|salasana|\bhas[l\u0142][oa]\b|"
                     r"\b(?:auth\w*|access|security|reset|login|sms|bank|door|alarm) ?codes?\b|"
                     r"\b(?:pass|pws?|pwd|last ?pass|private ?keys?|logins?|pins?|my ?pins?|seeds?|wallets?|vaults?|keys?|api ?keys?|private|ssh|id rsa|id ed ?25519|env|2 ?fa|otp|recovery|"
                     r"nokkel|nokler|acar(?:lar)?|senhas?)\b")

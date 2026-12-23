@@ -139,6 +139,7 @@ def when_in(text: str):
     """Take the day and time out of a sentence: (date or None, "15:00" or "", the rest of the words)."""
     from tools import HOURS, _plain_times
     text = re.sub(r"(?<=\d)(?=[ap]\.?m\b)", " ", re.sub(r"\s+", " ", text), flags=re.IGNORECASE)                       # "9am to 11am"
+    text = re.sub(r"(?<!from )(?<!between )(?<!at )(?<![\w:.,/-])(\d{1,2}(?::[0-5]\d)?(?: ?[ap]\.?m\.?)?) ?(?:to|until|till|-|\u2013) ?(\d{1,2}(?::[0-5]\d)? ?[ap]\.?m\b)", r"from \1 to \2", text, flags=re.IGNORECASE)
     text = re.sub(rf"\b(from|between|at) ({'|'.join(HOURS)}) (to|until|till|and) ({'|'.join(HOURS)})\b(?! (?:days?|weeks?|people|minutes?|hours?)\b)",
                   lambda m: f"{m[1]} {HOURS[m[2].lower()]} {m[3]} {HOURS[m[4].lower()]}", text, flags=re.IGNORECASE)
     low = _plain_times(text.lower())

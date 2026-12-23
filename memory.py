@@ -150,11 +150,21 @@ def forget_last() -> bool:
         data = load()
         if before < data["named"] <= at + 1:
             data["name"], data["named"] = "", 0
-        data["facts"] = [f for f in data["facts"] if not before < data["when"].get(f, 0) <= at + 1]
+        gone = [f for f in data["facts"] if before < data["when"].get(f, 0) <= at + 1]
+        data["facts"] = [f for f in data["facts"] if f not in gone]
         data["when"] = {f: t for f, t in data["when"].items() if f in data["facts"]}
         _save(data)                                      # first: if this file is in use, nothing is forgotten by halves
         wiped += 1
-    return diary.forget_last() if talks else True
+    done = diary.forget_last() if talks else True
+    for copy in (*store.copies(FILE), diary.FILE.with_suffix(".bad")):           # a file damaged and set aside after this talk may hold it too
+        try:
+            newer = copy.stat().st_mtime >= at - 1
+        except OSError:
+            continue
+        for words in map(diary.subject_words, [*gone, *([talks[-1][1]] if talks else [])]):
+            if newer and words:
+                diary.remove_if_it_holds(copy, words)
+    return done
 
 
 def _dated(fact, when) -> str:

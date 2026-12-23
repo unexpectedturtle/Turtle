@@ -253,9 +253,9 @@ time.sleep(0.1)
 assert not posts                                     # asked from the phone, only the bot's own locked way counts
 # more names that mean a secret, and harmless ones that look a bit like them
 for name in ("PWs.txt", "privatekey.txt", "backup codes github.txt", "GitHub-Backup-Codes.txt", "lastpass.csv", "mots de passe.txt", "auth codes.txt", "authenticator backup.txt",
-             "security questions.docx", "access codes.xlsx", "service-account.json", "kodeord.txt", "has\u0142a.txt", "salasanat.txt"):
+             "security questions.docx", "access codes.xlsx", "service-account.json", "creds.txt", "pwds.txt", "psw.txt", "pincode.txt", "pinkode.txt", "passkeys.txt", "sshkey.txt", "mfa codes.txt", "kodeord.txt", "has\u0142a.txt", "salasanat.txt"):
     assert phone_files.looks_secret(name), name
-for name in ("code of conduct.pdf", "zip code map.png", "backup plan.pdf", "source code.pdf", "questions for the exam.docx", "authentic pizza.pdf", "bank account opening hours.pdf",
+for name in ("sacred music.pdf", "pinball codex.pdf", "code of conduct.pdf", "zip code map.png", "backup plan.pdf", "source code.pdf", "questions for the exam.docx", "authentic pizza.pdf", "bank account opening hours.pdf",
              "network security.pptx", "accessories.pdf", "hassle.txt", "customer service.pdf"):
     assert not phone_files.looks_secret(name), name
 print("phone files, voice messages and self-check: ok")

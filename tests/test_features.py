@@ -304,7 +304,8 @@ for said, right, ok in (("It's Paris.", "Paris", True), ("I think the router", "
     assert study.same(said, right) is ok, (said, right)
 # the opposite often sounds almost the same: never counted without asking the AI
 for wrong, right in (("asymmetric encryption", "symmetric encryption"), ("decryption", "encryption"), ("HTTPS", "HTTP"), ("Mars or Venus", "Venus"), ("private key or public key", "public key"),
-                     ("outbound traffic", "inbound traffic"), ("SFTP", "FTP")):
+                     ("outbound traffic", "inbound traffic"), ("SFTP", "FTP"), ("non-volatile memory", "volatile memory"), ("intranet", "internet"), ("hypertension", "hypotension"), ("hyperglycemia", "hypoglycemia"),
+                     ("macroeconomics", "microeconomics"), ("adsorption", "absorption")):
     assert not study.same(wrong, right), (wrong, right)
 for said, right in (("photo synthesis", "photosynthesis"), ("authentification", "authentication"), ("ransomwear", "ransomware"), ("SQL injections", "SQL injection")):
     assert study.same(said, right), (said, right)

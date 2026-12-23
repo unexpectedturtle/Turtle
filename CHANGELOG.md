@@ -54,6 +54,11 @@ next number and the date.
 - Times written as "9am", "quarter past 8pm", "twelve at night" and "from seven to eight" are read right. "One at night" is 1 AM, not 1 PM
 - Dates in words and short months are understood: "on May ninth", "the ninth of May", "6 Feb". Before, such a reminder rang today
 - Typing on the phone is more forgiving: "pls", "tmrw", "5min", "whats", "dont", double spaces, a smiley or "thanks" at the end no longer send a simple wish to the slower AI
+- "Ten to seven on Friday" is 6:50 again, not 10:00, and "my alarm from five to seven" is understood
+- A wish after a short word with a full stop is no longer lost: "set a timer for 5 min. Open Spotify." does both
+- "Thanks" at the end of a message to somebody is sent along, and "Jan" and "April" can be people
+- More names of secret files stay on the laptop: "creds", "pincode", "passkeys", "ssh key"
+- "Forget that" also removes a damaged copy of the memory that was set aside after that talk
 - Two wishes typed on the phone in small letters are kept apart: "remember that i like tea. set a timer for 5 minutes" does both
 - The quiz no longer counts "asymmetric" as right for "symmetric", "decryption" for "encryption" or "HTTPS" for "HTTP"
 - More files stay on the laptop when you ask for them on the phone: backup codes, access codes, security questions, LastPass lists and some names in other languages

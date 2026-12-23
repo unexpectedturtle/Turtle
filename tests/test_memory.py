@@ -1,6 +1,7 @@
 """Tests for the long-term memory. No microphone or AI needed:  python tests/test_memory.py"""
 
 import datetime as dt
+import os
 import sqlite3
 import sys
 import threading
@@ -191,6 +192,12 @@ aside[0].write_text('{"facts": ["Lives at 12 Rose Lane", ', "utf-8"), aside[1].w
 aside[2].write_bytes(b"\x00\xffI live at 12 Rose Lane\x00")
 assert memory.forget_facts("rose lane") and [p.exists() for p in aside] == [False, True, False]
 aside[1].unlink(), aside[2].write_bytes(b"nothing about it")
+# "forget that": a copy set aside after that talk goes too when it holds it; an older copy stays
+diary.keep("my locker number is 4711", "Okay.")
+aside[0].write_text('{"facts": ["locker number 4711", ', "utf-8"), aside[1].write_text('{"facts": ["locker number 4711", ', "utf-8")
+os.utime(aside[1], (time.time() - 9000,) * 2)
+assert memory.forget_last() and [p.exists() for p in aside] == [False, True, True]
+aside[1].unlink()
 diary.FILE.write_bytes(b"broken again" * 500)
 diary.keep("starting fresh", "Yes.")
 assert diary.count() == 1

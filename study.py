@@ -46,6 +46,14 @@ def _plain(text) -> str:
     return re.sub(r"\b([a-z]) (?=[a-z]\b)", r"\1", " ".join(text.split()))                  # "x s s" -> "xss"
 
 
+# opposites that differ in only a letter or two
+_OPPOSITES = [("intra", "inter"), ("hyper", "hypo"), ("macro", "micro"), ("adsor", "absor"), ("endo", "exo"), ("intro", "extro"), ("pre", "post"), ("over", "under"), ("mono", "poly")]
+
+
+def _opposite(said, answer) -> bool:
+    return any(one in a and other in b and other not in a and one not in b for one, other in _OPPOSITES for a, b in ((said, answer), (answer, said)))
+
+
 def same(said, answer) -> bool:
     """Clearly the right answer, without asking the AI."""
     said, answer = _plain(said), _plain(answer)
@@ -54,7 +62,7 @@ def same(said, answer) -> bool:
     said = re.sub(r"(?<!\d)\d(?: \d)+(?!\d)", lambda m: m.group().replace(" ", ""), said)                    # "four four three" is 443
     if re.search(r"\d", answer) or re.search(r"\d", said):          # 80 is not 8080
         return bool(re.search(rf"(?<![\d.]){re.escape(answer)}(?![\d.])", said))
-    if re.search(r"\b(?:not|never|no)\b", said) and not re.search(r"\b(?:not|never|no)\b", answer):
+    if re.search(r"\b(?:not|never|no|non)\b", said) and not re.search(r"\b(?:not|never|no|non)\b", answer):
         return False
     if re.search(r"\bor\b", said) and not re.search(r"\bor\b", answer):
         return False                                                # "Mars or Venus" is a guess
@@ -62,7 +70,7 @@ def same(said, answer) -> bool:
         return True
     pairs = list(zip(said.split(), answer.split())) if len(said.split()) == len(answer.split()) else [(said, answer)]
     return (len(answer) > 6 and all(one[0] == other[0] for one, other in pairs)                       # not "asymmetric" for "symmetric", or HTTPS for HTTP
-            and difflib.SequenceMatcher(None, said, answer).ratio() > 0.86)
+            and difflib.SequenceMatcher(None, said, answer).ratio() > 0.86 and not _opposite(said, answer))
 
 
 SKIP = re.compile(r"(?:skip(?: it| this(?: one)?| the question)?|pass(?: (?:it|(?:the|this|that)(?: question| one)?))?|passive question|next(?: question| one)?|(?:i )?(?:don't|do not) know(?: it| that)?|"

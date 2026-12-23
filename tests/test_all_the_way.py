@@ -249,6 +249,25 @@ assert does("No thanks") == does("No, thanks.") == {"type": "sleep"} and does("A
 for words, part in (("Remid me at 5 pm to say thanks", "say thanks"), ("Text Anna many thanks", "many thanks"), ("Text Anna see you \U0001F600", "see you \U0001F600"), ("Take a note: say thanks", "say thanks"), ("Take a note: he said \"no\"", "he said \"no\"")):
     action = does(words)
     assert (action.get("say") or action.get("text")) == part, (words, action)
+# found by the third review
+for words, at in (("Set an alarm for ten to seven on Friday", "6:50"), ("Wake me up at ten to seven on weekdays", "6:50"), ("Remind me at ten to three on Friday to call Bob", "2:50 pm"), ("Wake me up at five to eight every day", "7:55"),
+                  ("I have a dentist appointment at ten to three on Friday", "14:50")):
+    assert does(words)["at"] == at, (words, does(words))
+for words, first, second in (("Remind me at 9 am on 6 Feb. Open Spotify.", "set_reminder", "open_app"), ("Set a timer for 5 min. Open Spotify.", "set_reminder", "open_app"), ("Set a timer for 5 min. open spotify", "set_reminder", "open_app"),
+                             ("remind me on 6 feb at 5 pm to call bob. add milk to my list", "set_reminder", "todo")):
+    _, actions = tools.quick_reply(words)
+    assert [a["type"] for a in actions] == [first, second], (words, actions)
+for words, part in (("Hey Turtle, text Anna I got it, thank you", "I got it, thank you"), ("Hey Turtle, take a note: tell Bob thanks", "tell Bob thanks"), ("Send Anna a message saying I lost my phone, thanks", "I lost my phone, thanks"),
+                    ("Take a note: animals for the play: fox, owl, turtle", "animals for the play: fox, owl, turtle"), ("Text Anna I am late, Turtle.", "I am late"), ("Take a note: the well, not the river, Turtle.", "the well, not the river"),
+                    ("Text Jan 10 minutes late", "10 minutes late"), ("Remind me at 5 pm to pay Jan 20 euros", "pay Jan 20 euros"), ("Remind me at 9 to call April first", "call April first")):
+    action = does(words)
+    assert (action.get("say") or action.get("text")).lower() == part.lower() and action.get("name", "x") in ("x", "anna", "jan"), (words, action)
+assert does("Remind me on Jan 7 at 9 am to pay rent")["day"].endswith("-01-07") and does("I have a meeting Jan 7 at 3 pm")["date"].endswith("-01-07")
+for words in ("Move my alarm from five to seven", "Move my alarm from ten to eight"):
+    action = does(words)
+    assert action["type"] == "reminders" and action["do"] == "move", (words, action)
+for words in ("I have a class tomorrow 9am to 11am", "I have a class tomorrow 9 to 11 am", "I have a class tomorrow 9am - 11am"):
+    assert (does(words)["text"], does(words)["at"]) == ("class", "09:00"), (words, does(words))
 # typed on the phone in small letters: a full stop ends a wish there too
 for written in ("Take a note: buy paint. Set a timer for 5 minutes", "Text Anna I'm late. Take a screenshot and send it to me", "Remember that I like tea. Set a timer for 5 minutes.",
                 "Remind me at 5 to call Bob. Add milk to my list", "Text Anna I met Dr. Smith today", "Take a note: ask Dr. Smith about it"):

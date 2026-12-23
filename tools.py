@@ -753,7 +753,10 @@ def fix_misheard(text: str) -> str:
 _STEP = re.compile(r"\b(?:up|down|next|previous|back|skip|louder|quieter|softer|brighter|darker|dimmer|more|less|no|yes)\b", re.I)
 
 
-_FOR_OTHERS = re.compile(r"\W*(?:(?:please|can you|could you|okay|so),? )*(?:text|tell|message|write|type|dictate|say|remember|remind|note|(?:take|make|add) (?:a |this )?note|add|send (?!me\b|it\b|the\b))", re.I)
+_FOR_OTHERS = re.compile(r"\b(?:text|tell (?!me\b)|message|write|type|dictate|say|remember|remind|note|add|send (?!me\b|it\b|the\b))", re.I)
+# the full stop of "5 min." and "6 Feb.", but not the one that ends the sentence
+_SHORT_DOT = r"(?:\.(?!\s+(?:(?-i:[A-Z])|(?:open|play|set|add|remind|take|send|text|turn|make|show|start|stop|wake|call|delete|cancel|what|how|note|put|close|mute|lock|type|search|tell|say)\b)))?"
+_TO_SOMEBODY = re.compile(r"\b(?:text|tell|message|write|call|ask|pay|give|send|owe|owes|meet|with|to|from|email|mail|phone|invite|thank|visit|help|see) $", re.I)
 
 
 def without_sounds(text: str) -> str:
@@ -762,17 +765,20 @@ def without_sounds(text: str) -> str:
     text = re.sub(r"^\s*[\"\u201c\u201d]([^\"\u201c\u201d]+)[\"\u201c\u201d]\s*$", r"\1", text)
     text = re.sub(r"\b(?:pls|plz)\b", "please", text, flags=re.I)
     text = re.sub(r"\b(?:tmrw|tmr|tom+or+ow)\b", "tomorrow", text, flags=re.I)
-    text = re.sub(rf"\b(\d+|{'|'.join(HOURS)}) ?(min|hr|sec)s?\b\.?(?!\w)",
+    text = re.sub(rf"\b(\d+|{'|'.join(HOURS)}) ?(min|hr|sec)s?\b{_SHORT_DOT}(?!\w)",
                   lambda m: f"{m[1]} {dict(min='minute', hr='hour', sec='second')[m[2].lower()]}{'' if m[1].lower() in ('1', 'one') else 's'}", text, flags=re.I)
     text = re.sub(r"^(\W*(?:please )?)(what|who|how|where|when)s\b", r"\1\2's", text, flags=re.I)
     text = re.sub(r"^(\W*(?:please )?)dont\b", r"\1don't", text, flags=re.I)
     text = re.sub(r"\b(can|could|would|will|do|did|are) u\b", r"\1 you", text, flags=re.I)
     text = re.sub(r"^((?:please )?)(?:remid|remnid|remaind|rmind|remimd) me\b", r"\1remind me", text, flags=re.I)
-    if not _FOR_OTHERS.match(text) or re.search(r"\b(?:list|calendar|telegram|phone)\W*(?:thanks|thank you|thx|[\u2600-\u27bf\U0001F300-\U0001FAFF])\W*$", text, re.I):       # a smiley or "thanks" at the end says nothing, except in a message or a note
+    text = re.sub(rf"^\W*(?:(?:(?:u+m+|u+h+|e+r+m*|h+m+),?|(?:so|okay|ok|alright|all right|well|hey|{CALLED}),|hey {CALLED},?)\s+)+(?=\w)", "", text, flags=re.I)
+    own = _FOR_OTHERS.search(text)
+    if not own or re.search(r"^\W*(?:please )?(?:add|put|send (?:my|the|a|an|me|it|this)) (?:(?!\bsay).)*\b(?:to|on|in|via|by) (?:my |the )?(?:[\w-]+ )?(?:list|calendar|telegram|phone)\W*(?:thanks|thank you|thx|[\u2600-\u27bf\U0001F300-\U0001FAFF])\W*$", text, re.I):       # a smiley or "thanks" at the end says nothing, except in a message or a note
         text = re.sub(r"(?<=[\w%.!?])\s*[\u2600-\u27bf\ufe0f\U0001F300-\U0001FAFF]+\s*$", "", text)
         text = text if re.match(r"\W*(?:please )?play\b", text, re.I) else re.sub(r"(?<=[\w%.!?])(?<!\bno)(?<!\bok)(?<!\bokay)(?<!\byes)(?<!\bsay)(?<!\bbut),? (?:many )?(?:thanks|thank you|thx)[ .!]*$", "", text, flags=re.I)
-    text = re.sub(rf"^\W*(?:(?:(?:u+m+|u+h+|e+r+m*|h+m+),?|(?:so|okay|ok|alright|all right|well|hey|{CALLED}),|hey {CALLED},?)\s+)+(?=\w)", "", text, flags=re.I)
     text = re.sub(r"^\W*please,? (?=\w+ )", "", text, flags=re.I)
+    if own and text.rstrip(" .!?").endswith("turtle"):         # "a note: fox, owl, turtle"
+        return text
     return re.sub(rf"(?<=[\w%)'\"])[.!?]?,\s*(?:hey )?{CALLED}\W*$", "", text, flags=re.I)
 
 
@@ -784,15 +790,16 @@ _SHORT_MONTHS = {name[:3]: name for name in "january february march april june j
 
 def dates_in_digits(text: str) -> str:
     """"on May ninth", "the ninth of May" -> "May 9", "9 May"; "6 Feb" -> "6 February". The words "may" and "march" alone mean no month."""
-    short = rf"({'|'.join(sorted(_SHORT_MONTHS, key=len, reverse=True))})\b\.?"
-    full = lambda m: _SHORT_MONTHS[m.lower()].title()  # noqa: E731
-    text = re.sub(rf"\b(\d{{1,2}}(?:st|nd|rd|th)?(?: of)?) {short}", lambda m: f"{m[1]} {full(m[2])}", text, flags=re.I)
-    text = re.sub(rf"\b{short} (?=\d{{1,2}}(?:st|nd|rd|th)?\b(?!:))", lambda m: f"{full(m[1])} ", text, flags=re.I)
+    short = rf"({'|'.join(sorted(_SHORT_MONTHS, key=len, reverse=True))})\b"
+    full = lambda m: _SHORT_MONTHS[m.lower()] if m.islower() else _SHORT_MONTHS[m.lower()].title()  # noqa: E731
+    name = lambda m: _TO_SOMEBODY.search(m.string[:m.start()])  # noqa: E731          "pay Jan 20 euros", "call April first"
+    text = re.sub(rf"\b(\d{{1,2}}(?:st|nd|rd|th)?(?: of)?) {short}{_SHORT_DOT}", lambda m: f"{m[1]} {full(m[2])}", text, flags=re.I)
+    text = re.sub(rf"\b{short}\.? (?=\d{{1,2}}(?:st|nd|rd|th)?\b(?!:))", lambda m: m[0] if name(m) else f"{full(m[1])} ", text, flags=re.I)
     ordinal = "(" + "|".join(word.replace("-", "[- ]") for word in sorted(_ORDINALS, key=len, reverse=True)) + ")"
     number = lambda word: _ORDINALS[word.lower().replace(" ", "-")]  # noqa: E731
     months = "January|February|April|June|July|August|September|October|November|December"
     text = re.sub(rf"\b(?:the )?{ordinal} of ({months}|May|March)\b", lambda m: f"{number(m[1])} {m[2]}", text, flags=re.I)
-    return re.sub(rf"\b({months}|(?<=\bon )(?:May|March)) (?:the )?{ordinal}\b", lambda m: f"{m[1]} {number(m[2])}", text, flags=re.I)
+    return re.sub(rf"\b({months}|(?<=\bon )(?:May|March)) (?:the )?{ordinal}\b", lambda m: m[0] if name(m) else f"{m[1]} {number(m[2])}", text, flags=re.I)
 
 
 def said_once(text: str) -> str:
@@ -1739,7 +1746,7 @@ def _plain_times(t: str) -> str:
             return m.group(0)
         return f"{m.group(1)} {h}:{minutes:02}" if m.group(3) == "past" else f"{m.group(1)} {(h - 2) % 12 + 1 if h <= 12 else h - 1}:{60 - minutes}"
 
-    ends = r"(?= *$| to [a-z]| (?:am|pm|a m|p m|in the|at night|tonight|tomorrow|please)\b)"
+    ends = rf"(?= *$|[.?!]| to [a-z]| (?:am|pm|a m|p m|in the|at night|tonight|tomorrow|today|please|on|every|each|daily|this|next|{'|'.join(WEEKDAYS)})\b)"
     t = re.sub(rf"\b(at|for|alarm) ({some})(?: minutes)? (past) {hour}\b", near, t)
     t = re.sub(rf"\b(at|for|alarm) ({some})(?: minutes)? (to) {hour}{ends}", near, t)
     # "at seven thirty" -> "at 7:30"
@@ -1793,6 +1800,8 @@ def parse_reminder_control(t: str):
     if re.fullmatch(r"(what are|what's|list|read|show( me)?|tell me)( all)?( of)?( my| the)? (reminders|alarms|timers)|"
                     r"(do i have|have i got) (any )?(reminders|alarms|timers)( set)?", t):
         return {"type": "reminders", "do": "list"}
+    if _MOVES.match(t):                           # "from five to seven" is no 6:55
+        t = re.sub(rf"\bfrom ({'|'.join(HOURS)}) to ({'|'.join(HOURS)})\b(?! to\b)", lambda m: f"from {HOURS[m[1]]} to {HOURS[m[2]]}", t)
     digits = _in_digits(t)
     if _MOVES.match(digits):                      # "to 7 o'clock in the morning" -> "to 7 am"
         digits = _in_digits(re.sub(rf"(?<!quarter )(?<!ten )(?<!five )(?<!twenty )\bto (?=(?:{'|'.join(HOURS)})\b)", "at ", t))               # "to seven thirty"
