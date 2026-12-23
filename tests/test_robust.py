@@ -290,6 +290,9 @@ import isolate, re, config, main, tools, brain, train_wake_word as tw
 assert config.WAKE_MODEL.name == "hey_shelby.onnx" and tw.POSITIVE.name == "positive_shelby"
 assert tw.CACHE.name == "training_cache_shelby.npz" and "Hey Shelby" in tw.POSITIVE_TEXTS
 assert not any("shelby" in c.lower() and c.lower().startswith("hey") for c in tw.CONFUSABLE)
+turtles = config._SOUNDS["turtle"]
+for yes in ("hey, tardle!", "hey terdle", "hey turtle", "hey tuttle"): assert re.search(turtles, yes), yes
+for no in ("hey, tardy", "hey turner", "hey tartar", "hey hurdle", "hey total", "hey tyler", "a lovely girdle"): assert not re.search(turtles, no), no
 for yes in ("hey shelby", "hey, shelbie.", "hey shelvy"): assert re.search(main.WAKE_SOUNDS, yes), yes
 for no in ("hey sheldon", "hey shelly", "on the shelf", "it shall begin", "she'll be late"): assert not re.search(main.WAKE_SOUNDS, no), no
 assert main.strip_wake_words("Hey Shelby, what time is it?") == "what time is it?"

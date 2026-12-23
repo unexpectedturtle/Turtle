@@ -814,7 +814,7 @@ def said_once(text: str) -> str:
     return text
 
 
-CALLED = f"(?:turtle|{config.NAME.lower()})"       # it always answers to Turtle too
+CALLED = "turtle" if config.NAME.lower() == "turtle" else f"(?:turtle|{re.escape(config.NAME.lower())})"       # it always answers to Turtle too
 
 
 # ------------------------------------------------------------------ is it an order at all?

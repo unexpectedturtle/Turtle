@@ -33,7 +33,7 @@ MIC_NAME = ""              # the name of the one you picked
 NAME = os.environ.get("TURTLE_NAME") or "Turtle"
 WAKE_MODEL = MODELS_DIR / "openwakeword" / f"hey_{NAME.lower()}.onnx"
 # Ways speech recognition might write the name (accents and quick speech included).
-_SOUNDS = {"turtle": r"t[eiu]r+t+l|tur?d+le|tuttle|tottle|turtel|turt|hurtle|myrtle|\btart[ou]\b",
+_SOUNDS = {"turtle": r"t[eiu]r+t+l|tur?d+le|t[ae]rd+le|tuttle|tottle|turtel|turt|hurtle|myrtle|\btart[ou]\b",
            "shelby": r"\bshel+[bv](y|ie|ey|i)\b|\bshell? ?be+\b|\bchelb(y|ie)\b",
            "sheldon": r"\bshel+[dt][aeo]n\b", "nori": r"\bnor+(i|y|ie|ey|ee)\b", "bubbles": r"\bbub+[le]+s?\b"}
 WAKE_SOUNDS = _SOUNDS.get(NAME.lower(), rf"\b{NAME.lower()}\b")

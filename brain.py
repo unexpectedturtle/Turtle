@@ -192,7 +192,7 @@ class Brain:
     about_sending = False        # the last answer was only about sending
     remote = False               # True for the Telegram bot's brain: only the safe jobs in from_phone()
     quiz = None                  # the quiz that is going on (see study.py)
-    made = ()                    # what your last wish made: "it" in "cancel it" and "make it 8" (see followup.py)
+    made = None                  # what your last wish made: "it" in "cancel it" and "make it 8" (see followup.py)
     pending = None               # (when asked, what to do on "yes"): a security check waiting for permission
 
     def __init__(self, reminders: tools.Reminders):
@@ -219,7 +219,7 @@ class Brain:
         Returns (final_text_to_say, should_go_to_sleep).
         """
         if time.time() - self.last_talk > config.FORGET_AFTER_MINUTES * 60:
-            self.history, self.to_send, self.made = [], ("", False), ()        # long pause: start a fresh conversation
+            self.history, self.to_send, self.made = [], ("", False), None      # long pause: start a fresh conversation
         self.last_talk = time.time()
 
         store.start_watching()
@@ -246,11 +246,11 @@ class Brain:
                     tools.UI_HOOKS["trick"]("celebrate")
                 self._remember(text, answer, keep=False)
                 return answer, False
-        made, self.made = self.made, ()
+        made, self.made = self.made, None
         if made and not self.remote:
             about_it = followup.answer(text, made, self.reminders)
             if about_it:
-                final, self.made = store.held() or about_it[0], about_it[1]
+                final, self.made = (store.held(), made) if store.held() else about_it          # in use: it can be tried again
                 self.last_source, self.private = "instant", False
                 self._remember(text, final)
                 return final, False
@@ -350,10 +350,9 @@ class Brain:
         if say_now and any(isinstance(a, dict) and a.get("type") == "play_music" and a.get("query")
                            for a in actions):
             say_now("Okay, one second.")
-        making = any(isinstance(a, dict) and a.get("type") in followup.MAKERS for a in actions)
-        before = followup.look(self.reminders) if making else []
+        before, only_thanks = followup.look(actions, self.reminders), all(isinstance(a, dict) and a.get("type") == "sleep" for a in actions)
         notes, sleep, replace = tools.run_actions(actions, self.reminders)
-        self.made = followup.new(before, followup.look(self.reminders)) if making else made if sleep else ()        # "Thanks." - "Cancel it."
+        self.made = followup.made(actions, before, self.reminders) or (made if actions and only_thanks else None)          # "Thanks." - "Cancel it."
         if not self.remote:
             import habits
             habits.note(actions)

@@ -3,65 +3,120 @@ import datetime as dt
 import re
 import time
 
+import store
 import tools
 
-MAKERS = {"set_reminder", "note", "todo", "calendar", "focus", "pomodoro"}
-_LEAD = rf"(?:(?:no|nope|wait|oh|oops|sorry|actually|okay|ok|please|hey|and|but|i mean|i meant|or rather|rather|{tools.CALLED}|(?:can|could|would|will) you) )*"
-_IT = r"(?:it|that|this|(?:that|this) one|(?:that|this|the last) (?P<named>timer|alarm|reminder|note|task|event)|what you just (?:did|made|set|added))"
+MAKERS = {"set_reminder": "reminder", "focus": "reminder", "pomodoro": "reminder", "note": "note", "todo": "todo", "calendar": "calendar"}
+_LEAD = rf"(?:(?:no|nope|wait|oh|oops|sorry|actually|okay|ok|please|hey|and|but|i mean|i meant|or rather|rather|{tools.CALLED}|(?:can|could|would|will) you) )*+"
+_IT = r"(?:it|(?:that|this) one|(?:that|this|the last) (?P<named>timer|alarm|reminder|note|task|event)|what you just (?:did|made|set|added)|that|this)"
 _ALL = r"(?:them|both|both of them|all of them|those|these|them both|them all)"
-_FROM = r"(?: (?:from|off|out of|on) (?:my |the )?(?:to-?do list|list|calendar|notes))?"
+_FROM = r"(?: (?:from|off|out of|on) (?:my |the )?(?P<place>(?:to-?do |shopping )?list|to-?do|calendar|notes))?"
 CANCEL = re.compile(rf"{_LEAD}(?:cancel|delete|remove|undo|scrap|erase|take)(?: (?:{_IT}|(?P<all>{_ALL})))?{_FROM}(?: again| back)?(?P<both> (?:both|all)(?: of them)?)?(?: please)?")
 CHANGE = re.compile(rf"(?P<lead>{_LEAD})(?P<verb>(?:make|change|move|set|put|push|shift|switch|reschedule|postpone|delay) (?:it|that|this|that one|this one|the time) )?(?P<rest>.+?)(?: (?:please|instead))*")
 _CORRECTS = re.compile(r"\b(?:no|nope|wait|oops|sorry|actually|mean|meant|rather)\b")
-_SHIFT = re.compile(rf"(?:back |by )?(?P<span>{tools._SPAN}) (?P<way>later|longer|more|earlier|sooner|shorter|less)")
+_A_MOMENT = re.compile(r"(?:for )?(?:just )?(?:a|one) (?:minute|min|second|sec|moment)s?")
+_SHIFT = re.compile(rf"(?:back |by )?(?P<span>{tools._SPAN}) (?P<way>later|longer|more|earlier|sooner|shorter|less)|back (?:by )?(?P<back>{tools._SPAN})")
 WHICH = "Which one should I cancel? Say, for example: cancel my alarm at seven, or cancel all my reminders."
 GONE = "That one isn't there any more."
-# The AI knows only "clear all reminders", so your own words must speak of all of them.
-EVERYTHING = re.compile(r"\b(?:all|every|everything|each|any|both|them|clear|reset)\b|\b(?:reminders|alarms|timers)\b", re.I)
+# The AI knows only "clear all reminders", so your own words must speak of all of them ("I don't need it any more, that's all" does not).
+EVERYTHING = re.compile(r"\b(?:reminders|alarms|timers|them|both|everything)\b|\ball (?:of (?!it\b|that\b|this\b)|my\b|the\b)|\b(?:every|each)(?: single)? (?:one|alarm|reminder|timer)\b", re.I)
 
 
-def look(reminders) -> list:
-    """Everything that "it" could be, right now."""
+class Made:
+    """The things your last wish made, and how you said it."""
+
+    def __init__(self, items=(), day=False, relative=False):
+        self.items = list(items)            # (kind, the thing itself)
+        self.day = day                      # you named a day
+        self.relative = relative            # you said "in 10 minutes"
+        self.at = time.time()
+
+    def __bool__(self):
+        return bool(self.items)
+
+
+def _look(kind: str, reminders) -> list:
+    if kind == "reminder":
+        with reminders.lock:
+            return [dict(r) for r in reminders.items]
+    if kind == "note":
+        import extras
+        return extras.notes()
+    if kind == "todo":
+        import todo
+        return todo.open_tasks()
     import agenda
-    import extras
-    import todo
-    with reminders.lock:
-        items = [("reminder", dict(r)) for r in reminders.items]
-    return items + [("note", n) for n in extras.notes()] + [("todo", t) for t in todo.open_tasks()] + [("calendar", e) for e in agenda.events()]
+    return agenda.events()
 
 
-def new(before: list, after: list) -> list:
-    left, found = list(before), []
-    for one in after:
-        if one in left:
-            left.remove(one)
-        else:
-            found.append(one)
-    return found
+def look(actions: list, reminders):
+    """What there is before these actions, of the kinds they make. None: nothing is made, or a list is in use and can't be compared."""
+    kinds = {MAKERS[a["type"]] for a in actions if isinstance(a, dict) and isinstance(a.get("type"), str) and a["type"] in MAKERS}
+    before, held = {}, store.held()
+    for kind in kinds:
+        before[kind] = _look(kind, reminders)
+    if not held and store.held():
+        store.start_watching()                  # only this look failed: the action itself may still work
+        return None
+    return before or None
+
+
+def made(actions: list, before, reminders) -> Made:
+    """What is new since that look."""
+    if not before:
+        return Made()
+    held, found = store.held(), []
+    for kind, old in before.items():
+        for one in _look(kind, reminders):
+            if one in old:
+                old.remove(one)
+            else:
+                found.append((kind, one))
+    if not held and store.held():
+        store.start_watching()
+        return Made()
+    times = [a for a in actions if isinstance(a, dict) and a.get("type") == "set_reminder"]
+    return Made(found, any(a.get("day") for a in times), any(a.get("minutes") for a in times))
 
 
 def _tidy(text: str) -> str:
     return " ".join(re.sub(r"[,!?;]|\.(?!\d)", " ", tools.without_sounds(text).lower().replace("\u2019", "'")).split())
 
 
-def answer(text: str, made: list, reminders):
+def answer(text: str, it: Made, reminders):
     """What to say when this was about what was just made, and what "it" is from now on. None: it was about something else."""
+    if len(text) > 200:
+        return None
     words = _tidy(text)
     m = CANCEL.fullmatch(words)
-    if m and m["named"] and not all(_is_a(m["named"], *one, exact="the last" in words) for one in made):
-        return None                                             # "delete the last note" after a task was added
     if m and not (words.split()[-1] == "take" or re.search(r"\btake (?!.*\b(?:back|off|out of)\b)", words)):
-        if len(made) > 1 and not (m["all"] or m["both"]):
-            return f"You just gave me {len(made)}. Say cancel {'both' if len(made) == 2 else 'all of them'}, or tell me which one.", made
-        return " ".join(_cancel(kind, one, reminders) for kind, one in made), []
-    if len(made) != 1:
+        return _cancel_it(m, words, it, reminders)
+    if len(it.items) != 1:
         return None
-    m, (kind, one) = CHANGE.fullmatch(words), made[0]
-    if not m or not (m["verb"] or _CORRECTS.search(m["lead"])) or kind not in ("reminder", "calendar"):
+    m, (kind, one) = CHANGE.fullmatch(words), it.items[0]
+    if not m or kind not in ("reminder", "calendar") or _A_MOMENT.fullmatch(m["rest"]) and not m["verb"]:
         return None
-    before = look(reminders)
-    said = _change_event(one, m["rest"]) if kind == "calendar" else _change_reminder(one, m["rest"], bool(m["verb"]), reminders)
-    return said and (said, new(before, look(reminders)) or made)
+    if not (m["verb"] or _CORRECTS.search(m["lead"]) or _SHIFT.fullmatch(m["rest"])):
+        return None
+    before = {kind: _look(kind, reminders)}
+    said, day = _change_event(one, m["rest"]) if kind == "calendar" else _change_reminder(one, m["rest"], it, reminders)
+    if not said:
+        return None
+    after = made([], before, reminders)
+    after.day, after.relative = it.day or day, it.relative
+    return said, after or it
+
+
+def _cancel_it(m, words: str, it: Made, reminders):
+    place = {"calendar": "calendar", "notes": "note"}.get(m["place"], "todo") if m["place"] else None
+    if place and any(kind != place for kind, _ in it.items) or m["named"] and not all(_is_a(m["named"], *one, exact="the last" in words) for one in it.items):
+        return None                                             # "delete the last note" after a task was added
+    several = m["all"] or m["both"]
+    if several and len(it.items) == 1:
+        return None                                             # "all of them" is more than the one that was just made
+    if len(it.items) > 1 and not several:
+        return f"You just gave me {len(it.items)}. Say cancel {'both' if len(it.items) == 2 else 'all of them'}, or tell me which one.", it
+    return " ".join(_cancel(kind, one, reminders) for kind, one in reversed(it.items)), Made()
 
 
 def _is_a(name: str, kind: str, one, exact: bool) -> bool:
@@ -81,14 +136,15 @@ def _cancel(kind, one, reminders) -> str:
         return "Cancelled, the note is gone." if extras.notes()[-1:] == [one] and extras.delete_notes(last_only=True) else GONE
     if kind == "todo":
         import todo
-        return "Cancelled. " + todo.remove(one) if one in todo.open_tasks() else GONE
+        return "Cancelled. " + todo.remove(one, exactly=True) if one in todo.open_tasks() else GONE
     import agenda
     return "Cancelled. " + agenda.remove("", only=one) if one in agenda.events() else GONE
 
 
+# ------------------------------------------------------------------ another time
 def _only_a_time(words: str) -> bool:
-    names = {*tools.WEEKDAYS, *tools.HOURS, *tools.NUMBER_WORDS, *tools._ORDINALS, *(name for month in tools._SHORT_MONTHS.items() for name in month)}
-    return all(w in names or re.fullmatch(r"\d{1,2}(?::\d\d)?(?:am|pm|st|nd|rd|th)?|20\d\d|am|pm|[ap]\.m\.?|[amp]|at|on|in|the|of|for|to|past|half|quarter|oh|o'?clock|noon|midnight|midday|next|this|day|after|"
+    names = {*tools.WEEKDAYS, *tools.HOURS, *tools.NUMBER_WORDS}
+    return all(w in names or re.fullmatch(r"\d{1,2}(?::\d\d)?(?:am|pm)?|am|pm|[ap]\.m\.?|[amp]|at|on|in|the|of|for|to|past|half|quarter|oh|o'?clock|noon|midnight|midday|next|this|day|after|"
                                           r"today|tomorrow|tonight|morning|afternoon|evening|night|around|about|exactly|and|a|minutes", w) for w in words.replace("-", " ").split())
 
 
@@ -105,41 +161,72 @@ def _minutes(span: str):
     return found.get("minutes") if found else None
 
 
-def _change_reminder(one, rest: str, verb: bool, reminders):
+def _shift(rest: str):
+    """"ten minutes later" -> 10, "an hour earlier" -> -60."""
+    m = _SHIFT.fullmatch(rest)
+    minutes = m and _minutes(m["span"] or m["back"])
+    return minutes and (-minutes if m["way"] in ("earlier", "sooner", "shorter", "less") else minutes)
+
+
+def _date(rest: str):
+    """The date in it ("the 25th", "May ninth") and the other words."""
+    import agenda
+    low = re.sub(r"^on ", "", tools.dates_in_digits(f"on {rest}").lower())
+    low = re.sub(r"^the (?=\d+(?:st|nd|rd|th)\b)", "on the ", low)
+    day, m = agenda.date_in(low)
+    return (day, " ".join(f"{low[:m.start()]} {low[m.end():]}".split())) if day else (None, rest)
+
+
+def _change_reminder(one, rest: str, it: Made, reminders):
+    """(what to say or None, whether you named a day)"""
     if "pomodoro" in one or "focus" in one or one.get("routine"):
-        return None
-    timer = re.search(r"\btimer\b", one["text"].lower())
-    shift = _SHIFT.fullmatch(rest) or verb and re.fullmatch(rf"back (?:by )?(?P<span>{tools._SPAN})(?P<way>)", rest)
-    if shift:
-        minutes = _minutes(shift["span"])
-        return minutes and reminders.move("reminder", minutes=-minutes if shift["way"] in ("earlier", "sooner", "shorter", "less") else minutes, only=one)
+        return None, False
+    now, timer = time.time(), re.search(r"\btimer\b", one["text"].lower())
+    if _SHIFT.fullmatch(rest):
+        minutes = _shift(rest)
+        return minutes and reminders.move("reminder", minutes=minutes, only=one), False
     span = re.fullmatch(rf"(?P<how>in |to |for )?(?P<span>{tools._SPAN})", rest)
-    if timer and not span:
-        span = re.fullmatch(rf"(?P<how>to |for )?(?P<span>{tools._NUMBER})", rest)
-    if span and (timer or span["how"] == "in "):
-        minutes = _minutes(span["span"])
-        if not minutes:
-            return None
-        said = reminders.move("reminder", minutes=minutes - (one["due"] - time.time()) / 60, only=one)
-        return f"Timer set for {tools._say_duration(minutes)} instead." if timer and said.startswith("Okay") else said
+    if timer and not span:                                      # "make it 10": in the unit you used before
+        number, whole = re.fullmatch(rf"(?:to |for )?({tools._NUMBER})", rest), (one["due"] - it.at) / 60
+        unit = "hours" if whole > 59 and abs(whole / 60 - round(whole / 60)) < 0.01 else "seconds" if whole < 0.99 else "minutes"
+        span = number and re.fullmatch(r"(?P<how>)(?P<span>.+)", f"{number[1]} {unit}")
     if span:
-        return None
-    rest = re.sub(r"^(?:to|for|at|until|till) (?=\S)", "", rest)
+        minutes = _minutes(span["span"]) if timer or it.relative or span["how"] == "in " else None
+        said = minutes and reminders.move("reminder", minutes=minutes - (one["due"] - now) / 60, only=one)
+        return (f"Timer set for {tools._say_duration(minutes)} instead." if said and timer and said.startswith("Okay") else said), False
+    date, rest = _date(re.sub(r"^(?:to|for|until|till) (?=\S)", "", rest))
+    if date and not rest:
+        return reminders.move("reminder", day=date.isoformat(), only=one), True
+    rest = re.sub(r"^at (?=\S)", "", rest)
     found = _alarm(f"for {rest}") or _alarm(rest)
-    if found and found.get("at"):
-        clock = found["at"]
-        if re.fullmatch(r"\d{1,2}(?::\d\d)? am", clock) and not re.search(r"\b(?:am|a m|morning|night|a\.m)\b|\d ?am\b", rest):
-            clock = clock[:-3]                                  # not said: the same half of the day as before
-        return reminders.move("reminder", at=clock, day=found.get("day"), only=one)
-    found = _alarm(f"{rest} at 12:34")                          # only a day
-    return reminders.move("reminder", day=found["day"], only=one) if found and found.get("at", "").startswith("12:34") and found.get("day") else None
+    if not (found and found.get("at")):
+        found = _alarm(f"{rest} at 12:34")                      # only a day
+        only_day = found and found.get("at", "").startswith("12:34") and found.get("day") and not date
+        return (reminders.move("reminder", day=found["day"], only=one), True) if only_day else (None, False)
+    clock, day = found["at"], date.isoformat() if date else found.get("day")
+    if re.fullmatch(r"\d{1,2}(?::\d\d)? am", clock) and not re.search(r"\b(?:am|a m|morning|night|midnight|a\.m)\b|\d ?am\b", rest):
+        clock = clock[:-3]                                      # not said: the same half of the day as before
+    if day or it.day or one.get("repeat"):
+        return reminders.move("reminder", at=clock, day=day, only=one), bool(day)
+    old = dt.datetime.fromtimestamp(one["due"])                 # no day was ever named: the next time the clock shows it
+    both = [tools._parse_clock_time(c) for c in ((f"{clock} am", f"{clock} pm") if re.fullmatch(r"(?:[1-9]|1[0-2])(?::\d\d)?", clock) else (clock,))]
+    if None in both:
+        return None, False
+    when = min(both, key=lambda w: abs(dt.datetime.combine(old.date(), w.time()) - old))
+    return reminders.move("reminder", at=f"{when:%H:%M}", day=when.date().isoformat(), only=one), False
 
 
 def _change_event(one, rest: str):
     import agenda
+    if _SHIFT.fullmatch(rest):
+        minutes = _shift(rest)
+        if not (minutes and one["time"]):
+            return None, False
+        when = dt.datetime.fromisoformat(f"{one['date']}T{one['time']}") + dt.timedelta(minutes=minutes)
+        return agenda.move("", when.date(), f"{when:%H:%M}", only=one), False
     rest = re.sub(r"^(?:to|for|until|till) (?=\S)", "", rest)
     bare = re.fullmatch(rf"(?:at )?(?:\d{{1,2}}(?::\d\d)?|{'|'.join(tools.HOURS)})(?: o'?clock)?", rest)
     day, hour, left = agenda.when_in(rest if re.match(r"at\b", rest) or not bare else f"at {rest}")
     if left.strip(" .") or not (day or hour):
-        return None
-    return agenda.move("", day, hour, bool(bare), only=one)
+        return None, False
+    return agenda.move("", day, hour, bool(bare), only=one), bool(day)

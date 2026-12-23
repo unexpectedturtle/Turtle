@@ -8,6 +8,8 @@ import agenda
 import brain
 import config
 import extras
+import followup
+import store
 import todo
 import tools
 
@@ -73,7 +75,7 @@ def at(new):
 
 for first, then, clock in (("Set an alarm for 7 am.", "Make it 8.", "08:00"), ("Set an alarm for 7 am.", "No, at 8.", "08:00"), ("Set an alarm for 7 am.", "Sorry, I meant 7:30.", "07:30"), ("Set an alarm for 7 am.", "Change it to 9 pm.", "21:00"),
                            ("Set an alarm for 7 am.", "Actually make that half past six.", "06:30"), ("Set an alarm for 7 am.", "Move it to Saturday.", "07:00"), ("Set an alarm for 7 am.", "Make it Saturday at 9.", "09:00"),
-                           ("Set an alarm for 7 am.", "Make it ten minutes later.", "07:10"), ("Set an alarm for 7 am.", "make it an hour earlier", "06:00"), ("Remind me tomorrow at 6 pm to call Bob.", "Make it 7.", "19:00"),
+                           ("Set an alarm for 7 am.", "Make it ten minutes later.", "07:10"), ("Set an alarm for 7 am tomorrow.", "make it an hour earlier", "06:00"), ("Remind me tomorrow at 6 pm to call Bob.", "Make it 7.", "19:00"),
                            ("Remind me tomorrow at 6 pm to call Bob.", "No, at eight.", "20:00"), ("Set an alarm for 7 am every day.", "Make it 8.", "08:00")):
     answer, b, new = talk(first, then, ai='[{"type": "set_reminder", "text": "Wake up!", "at": "03:00"}]')
     assert at(new) == clock and not asked and ("call Bob" in new[0]["text"]) == ("Bob" in first), (first, then, answer, new)
@@ -101,6 +103,74 @@ for first, then in (("Set a timer for 5 minutes.", "Cancel that timer."), ("Set 
     answer, b, new = talk(first, then)
     assert not new and not asked, (first, then, answer)
 todo.remove("milk")
+# found by the review
+for first, then in (("Set an alarm for 7 am.", "Take that off my to-do list."), ("Set an alarm for 7 am.", "Delete that note."), ("Set an alarm for 7 am.", "Cancel all of them."), ("Set a timer for 10 minutes.", "Wait a minute."),
+                    ("Set a timer for 10 minutes.", "Wait a second."), ("Set an alarm for 7 am.", "Clear it, I don't need it any more."), ("Set an alarm for 7 am.", "Cancel it, that's all.")):
+    answer, b, new = talk(first, then, ai=CLEAR if "all of" not in then else None)
+    assert len(new) == 1 and (at(new) == "07:00" if "alarm" in first else new[0]["due"] - time.time() > 590), (first, then, answer)
+answer, b, new = talk("Set a timer for 2 hours.", "Make it 3.")
+assert abs(new[0]["due"] - time.time() - 3 * 3600) < 5, answer
+christmas = dt.date.today() + dt.timedelta(days=9)
+for then, day, clock in ((f"Move it to the {christmas.day}th at 8.", christmas, "08:00"), (f"Make it {christmas:%B} {christmas.day} at 8.", christmas, "08:00"), (f"Move it to {christmas:%b} {christmas.day}.", christmas, "07:00"), ("Make it May ninth at 8.", None, "08:00")):
+    then = then.replace("1th", "1st").replace("2th", "2nd").replace("3th", "3rd")
+    answer, b, new = talk("Set an alarm for 7 am.", then)
+    ring = dt.datetime.fromtimestamp(new[0]["due"])
+    assert at(new) == clock and (ring.date() == day if day else (ring.month, ring.day) == (5, 9)) and not asked, (then, answer, ring)
+answer, b, new = talk("Set an alarm for 7 am.", "Make it midnight.")
+assert at(new) == "00:00", answer
+real = dt.datetime
+class Ten(real):                                       # it is ten in the morning
+    @classmethod
+    def now(cls, tz=None):
+        return cls.combine(real.now().date(), dt.time(10))
+tools.dt.datetime, ticking = Ten, time.time
+time.time = lambda: Ten.now().timestamp()
+for first, then, days, clock in (("Set an alarm for 7 am.", "No, at 9 pm.", 0, "21:00"), ("Set an alarm for 7 am.", "No, at 8.", 1, "08:00"), ("Set an alarm for 7 am tomorrow.", "No, at 9 pm.", 1, "21:00"), ("Remind me at 6 pm to call Bob.", "Make it 9 am.", 1, "09:00")):
+    answer, b, new = talk(first, then)
+    assert at(new) == clock and (real.fromtimestamp(new[0]["due"]).date() - real.now().date()).days == days, (first, then, answer)
+tools.dt.datetime, time.time = real, ticking
+answer, b, new = talk("Set an alarm for 7 am.", "Ten minutes later.")
+assert at(new) == "07:10" and not asked
+answer, b, new = talk("Remind me in 10 minutes to call Bob.", "Make it 20 minutes.")
+assert abs(new[0]["due"] - time.time() - 1200) < 5 and not asked, answer
+answer, b, new = talk("Add dentist to my calendar tomorrow at 3 pm.", "Make it an hour later.")
+assert next(e for e in agenda.events() if e["text"] == "Dentist")["time"] == "16:00", answer
+agenda.remove("dentist")
+todo.add("Buy milk")
+answer, b, new = talk("Add buy some milk to my to-do list.", "Undo that.")
+assert "Buy milk" in todo.open_tasks() and "Buy some milk" not in todo.open_tasks(), (answer, todo.open_tasks())
+todo.remove("buy milk")
+kept = extras.notes()
+answer, b, new = talk("Take a note: owls are blue. Take a note: cars are red.", "Cancel both.")
+assert extras.notes() == kept, (answer, extras.notes())
+tools.run_actions, run = lambda actions, reminders: ([], True, False) if actions and actions[0]["type"] == "play_music" else run(actions, reminders), tools.run_actions
+answer, b, new = talk("Set an alarm for 7 am.", "Play Despacito.", "No, cancel that.")
+assert len(new) == 1, answer
+tools.run_actions = run
+# a list that another program holds: the answer is about the right thing, and nothing old counts as new
+holding = {"on": False}
+read = store.read_json
+def busy(path, kind, *a, **k):
+    if holding["on"] and path.name == holding["on"]:
+        store._in_use(path)
+        return kind()
+    return read(path, kind, *a, **k)
+store.read_json = busy
+answer, b, new = talk("Set an alarm for 7 am.")
+holding["on"] = "todo.json"
+assert "7:10" in b.handle("Make it ten minutes later.")[0]
+holding["on"] = False
+extras.add_note("fresh")
+b.handle("Take a note: the owl is late.")
+holding["on"] = "notes.json"
+assert "nother program" in b.handle("Undo that.")[0]
+holding["on"] = False
+assert "gone" in b.handle("Undo that.")[0] and "The owl is late" not in extras.notes()
+store.read_json = read
+long = time.time()
+for words in ("turtle " * 40 + "x", "no " * 60 + "x", "cancel it " * 40, "make it " + "one " * 60, "no wait sorry " * 30):
+    followup.answer(words, followup.Made([("reminder", {"text": "Your timer is done", "due": time.time() + 99})]), tools.Reminders())
+assert time.time() - long < 2, time.time() - long
 # other wishes that only look like it
 for then in ("Make it louder.", "Make it a good day.", "Cancel it at the end of the month and buy a new one.", "No, I like owls.", "Make it 8 people.", "Make it 8 and call Bob.", "No, the blue one at 8."):
     answer, b, new = talk("Set an alarm for 7 am.", then)

@@ -65,6 +65,7 @@ next number and the date.
 - The AI can clear all reminders only when your own words speak of all of them. Otherwise Turtle asks which one
 - When the AI says "I've cancelled your alarm" but did nothing, Turtle no longer repeats it
 - "How many tasks do I have?" is answered at once
+- "Hey Turtle" also counts when the hearing model writes "hey tardle"
 - Two wishes typed on the phone in small letters are kept apart: "remember that i like tea. set a timer for 5 minutes" does both
 - The quiz no longer counts "asymmetric" as right for "symmetric", "decryption" for "encryption" or "HTTPS" for "HTTP"
 - More files stay on the laptop when you ask for them on the phone: backup codes, access codes, security questions, LastPass lists and some names in other languages

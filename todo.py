@@ -113,9 +113,9 @@ def finish(spoken) -> str:
     return f"Well done! {task} is finished. " + ("That was the last one." if not left else f"{left} left.")
 
 
-def remove(spoken) -> str:
+def remove(spoken, exactly=False) -> str:
     with _lock:
-        task, done = find(spoken), False
+        task, done = spoken if exactly else find(spoken), False
         if not task:
             task, done = find(spoken, done=True), True
         if not task:
