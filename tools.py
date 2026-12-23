@@ -780,7 +780,17 @@ _MISHEARD = [(re.compile(wrong, re.I), right) for wrong, right in (
     (rf"^((?:(?:set|switch|go|put|change)(?: it)? (?:to|on|into) |turn on )?)(?:triple|turtle|terrible) mode{_ENDS}", r"\1turbo mode"),
     (rf"^((?:(?:set|switch|go|put|change)(?: it)? (?:to|on|into) |turn on )?)silence mode{_ENDS}", r"\1silent mode"),
     (rf"^((?:(?:set|switch|go|put|change)(?: it)? (?:to|on|into) |turn on )?)(?:bounce|bounced|balance) mode{_ENDS}", r"\1balanced mode"),
-    (rf"^(?:luck|lack) (my|the) (laptop|computer|pc){_ENDS}", r"lock \1 \2"),
+    (r"\blap top\b", "laptop"),
+    (rf"^(?:luck|lack|look|log) (my|the) (laptop|computer|pc){_ENDS}", r"lock \1 \2"),
+    (r"^(?:said|sad) (?=(?:an? |the |my )?(?:alarm|timer|reminder)\b)", "set "),
+    (r"^(?:reminds|remained|remains) me (?=(?:to|at|in|on|tomorrow)\b)", "remind me "),
+    (r"^((?:set|make|put) (?:an?|the|my) (?:alarm|timer)) four (?=\d|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b)", r"\1 for "),
+    (r"^((?:set|turn|put|change|make) (?:the |my )?(?:volume|brightness)) 2 (?=\d)", r"\1 to "),
+    (r"(?<=\d) per cent\b", " percent"),
+    (r"\b(my|the) (?:2|to)-do[- ]list\b", r"\1 to-do list"),
+    (r"^open up (?=\w)", "open "),
+    (r"^play: ", "play "),
+    ('^((?:play|open|close|add) )["\u201c]([^"\u201c\u201d]+)["\u201d]', r"\1\2"),
     (rf"^(?:f?rightness|lightness) (maximum|minimum|up|down|\d+(?: percent|%)?){_ENDS}", r"brightness \1"),
     (rf"^(?:it was|who's|quit|quits) me on (?!discord|whatsapp|telegram|instagram|tiktok|spotify|youtube|teams|zoom|the\b|my\b|your\b|that\b|a\b)([\w ]+?){_ENDS}", r"quiz me on \1"),
     (r"\bkeyword,? (?=lights?\b)", "keyboard "),
@@ -800,6 +810,10 @@ def fix_misheard(text: str) -> str:
     text = re.sub(r"\b(voice (?:message|note) to (?:my|the) )(?:television|delegate|telegraph|telegramme)\b", r"\1telegram", text, flags=re.IGNORECASE)
     if _ABOUT_TIME.search(text):
         text = _DOT_TIME.sub(r"\1 \2:\3", text)
+        # "seven-thirty", "7-30", "7, 30", "730" and "half-past five"
+        text = re.sub(r"\bhalf-past\b", "half past", text, flags=re.I)
+        text = re.sub(rf"\b((?:at|for|until) (?:{'|'.join(HOURS)}))-(?=(?:five|ten|fifteen|twenty|thirty|forty|fifty)\b)", r"\1 ", text, flags=re.I)
+        text = re.sub(r"\b(alarm (?:for|at|to)|wake me up at) (0?\d|1\d|2[0-3])(?:-|, |(?=[0-5]\d\b))([0-5]\d)(?=(?: ?[ap]\.? ?m\b\.?)?(?: tomorrow| today| please)?[\s.!?]*$)", r"\1 \2:\3", text, flags=re.I)
     for wrong, right in _MISHEARD:
         text = wrong.sub(right, text)
     text = re.sub(r"^((?:please )?(?:(?:switch|set|go|put|turn on|change)(?: (?:it|my laptop|the laptop))?(?: (?:to|on|in|into))?(?: the)? )?(?:windows|silent|turbo|performance|balanced|game|sleep|focus)) mod(?=[\s.!?]*$)", r"\1 mode", text, flags=re.IGNORECASE)

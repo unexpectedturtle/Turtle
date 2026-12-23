@@ -88,6 +88,7 @@ next number and the date.
 - A long text full of days could keep Turtle busy for minutes; it can't any more
 - When the AI writes a day in words ("25 December", "christmas", "every friday"), the reminder or the event gets that day; before, an event could land on today. For "monthly" Turtle says that it reminds you only once
 - "Cancel the 7 am alarm and set one for 8" does both, and "cancel my alarm and my reminder" cancels both
+- More of what the hearing model writes is understood: "7-30", "7, 30", "730", "five-thirty", "half-past five", "said an alarm", "remained me", "look the laptop", "2-do list" and words in quotation marks
 - Two wishes typed on the phone in small letters are kept apart: "remember that i like tea. set a timer for 5 minutes" does both
 - The quiz no longer counts "asymmetric" as right for "symmetric", "decryption" for "encryption" or "HTTPS" for "HTTP"
 - More files stay on the laptop when you ask for them on the phone: backup codes, access codes, security questions, LastPass lists and some names in other languages

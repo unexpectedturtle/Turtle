@@ -603,6 +603,18 @@ for words, left in (("Cancel my alarm and my reminder", ["Your timer is done"]),
     notes = tools.run_actions(tools.quick_reply(words)[1], several)[0]
     assert [r["text"] for r in several.items] == left, (words, notes, several.items)
 assert does("Open Notion and start focus mode for 45 minutes") == {"type": "open_app", "name": "notion"} and tools.quick_reply("Open Notion and start focus mode for 45 minutes")[1][1]["minutes"] == 45
+# how the hearing model may write it
+for words, at in (("Remind me at five-thirty to call Bob", "5:30"), ("Set an alarm for seven-fifteen", "7:15"), ("Set an alarm for seven-thirty a.m.", "7:30 am"), ("Set an alarm for 7-30.", "7:30"), ("Set an alarm for 7, 30.", "7:30"), ("Set an alarm for 730.", "7:30"),
+                  ("Set an alarm for 0700", "07:00"), ("Wake me up at 645", "6:45"), ("Remind me at half-past five to call Bob", "5:30"), ("Said an alarm for 7", "7"), ("Set an alarm four 7.", "7"), ("Reminds me at 5 p.m. to call Bob.", "5 pm"), ("Remained me at 5 p.m. to call Bob.", "5 pm")):
+    action = does(words)
+    assert action["type"] == "set_reminder" and action["at"].replace(" pm", "") == at.replace(" pm", "") and action["text"] in ("call Bob", "call bob", ALARM), (words, action)
+for words, action in (("Open up Spotify.", {"type": "open_app", "name": "spotify"}), ("Volume to 30 per cent.", {"type": "laptop", "do": "volume", "value": 30}), ("Set the volume 2 30.", {"type": "laptop", "do": "volume", "value": 30}), ("Lock my lap top.", {"type": "laptop", "do": "lock"}),
+                      ("Look the laptop.", {"type": "laptop", "do": "lock"}), ("Add milk to my to-do-list.", {"type": "todo", "do": "add", "text": "milk"}), ("Add milk to my 2-do list.", {"type": "todo", "do": "add", "text": "milk"}), ('Add "milk" to my list.', {"type": "todo", "do": "add", "text": "milk"}),
+                      ('Play "Bohemian Rhapsody".', {"type": "play_music", "query": "bohemian rhapsody", "app": "spotify"}), ("Play: Bohemian Rhapsody.", {"type": "play_music", "query": "bohemian rhapsody", "app": "spotify"})):
+    assert does(words) == action, (words, does(words))
+for words in ("Set an alarm for 7, 30 minutes before school", "Look at the laptop", "Set a timer for 730 seconds", "Remind me to take 2-3 pills at 5 pm", "Remind me at 5 pm to pay 730 dollars", "Remind me at 5 pm to read pages 7-30"):
+    said = tools.quick_reply(words)
+    assert not said or "7:30" not in str(said) and "lock" not in str(said), (words, said)
 # typed on the phone in small letters: a full stop ends a wish there too
 for written in ("Take a note: buy paint. Set a timer for 5 minutes", "Text Anna I'm late. Take a screenshot and send it to me", "Remember that I like tea. Set a timer for 5 minutes.",
                 "Remind me at 5 to call Bob. Add milk to my list", "Text Anna I met Dr. Smith today", "Take a note: ask Dr. Smith about it"):
