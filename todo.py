@@ -94,7 +94,8 @@ def find(spoken, done=False):
 
 
 _NTH = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"]
-_WHICH = (rf"(?:(?:the |my )?(?P<nth>{'|'.join(_NTH)}|last)(?: (?:one|task|thing|item|to[- ]?do))|(?:the |my )?(?:task|number|item|thing)(?: number)? (?P<number>\d{{1,3}}))")
+_NUMBERS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
+_WHICH = (rf"(?:(?:the |my )?(?P<nth>{'|'.join(_NTH)}|last)(?: (?:one|task|thing|item|to[- ]?do))|(?:the |my )?(?:task|number|item|thing)s?(?: number)? (?P<number>\d{{1,3}}|{'|'.join(_NUMBERS)}))")
 
 
 def which(spoken) -> tuple:
@@ -102,17 +103,22 @@ def which(spoken) -> tuple:
     left, said = open_tasks(), " ".join(str(spoken).split()).lower()
     m = re.fullmatch(_WHICH, said)
     if m:
-        place = int(m["number"]) - 1 if m["number"] else len(left) - 1 if m["nth"] == "last" else _NTH.index(m["nth"])
+        place = (_NUMBERS.index(m["number"]) if m["number"] in _NUMBERS else int(m["number"]) - 1) if m["number"] else len(left) - 1 if m["nth"] == "last" else _NTH.index(m["nth"])
         return ([left[place]], []) if 0 <= place < len(left) else ([], [spoken])
     m = re.fullmatch(r"(?:everything|all(?: of them| (?:the |my )?(?:tasks|things|items))?)(?: (?:except|but)(?: for)? (?P<keep>.+))?", said)
     if m:
         kept, unknown = which(m["keep"]) if m["keep"] else ([], [])
+        kept += [t for t in left if m["keep"] and _words(m["keep"]) and _words(m["keep"]) <= _words(t)]      # there may be two with "milk"
         return ([], unknown) if unknown else ([t for t in left if t not in kept], [])
     task = find(spoken)
     parts = [p for p in re.split(r",? and |, ", str(spoken)) if p.strip()]
     if task and (len(parts) < 2 or _words(spoken) <= _words(task)) or len(parts) < 2:                    # "salt and pepper" may be one task
         return ([task], []) if task else ([], [spoken])
     found, unknown = [], []
+    if re.match(r"(?:the |my )?(?:task|number|item|thing)s?\b", said):             # "task 1 and 2"
+        parts = [f"task {p}" if re.fullmatch(rf"\d{{1,3}}|{'|'.join(_NUMBERS)}", p.lower()) else p for p in parts]
+    if re.fullmatch(_WHICH, parts[-1].lower()):                                      # "the first and the last task"
+        parts = [f"{p} task" if re.fullmatch(rf"(?:the |my )?(?:{'|'.join(_NTH)}|last)", p.lower()) else p for p in parts]
     for part in parts:
         tasks_of_it, missing = which(part)
         found += [t for t in tasks_of_it if t not in found]

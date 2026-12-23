@@ -94,7 +94,7 @@ def date_in(low: str):
     m, today, day = re.search(_DATE, low), dt.date.today(), None
     if not m:
         m = re.search(_HOLIDAY, low)
-        if not m or m["how"] == "for " and (not re.search(r"\balarms?\b|\bwake me\b", low) or re.search(rf"\b{_DAY}\b", low)):
+        if not m or m["how"] == "for " and (not re.search(r"\balarms?\b|\bwake me\b", low) or re.search(rf"\b{_DAY}\b", low) or re.search(r"\bto [a-z]", low[:m.start()])):
             return None, None                   # "buy gifts for Christmas" is no date
         month, number = next(date for words, date in HOLIDAYS if re.fullmatch(words, m["holiday"]))
         day = dt.date(today.year, month, number)
@@ -436,7 +436,7 @@ def parse(raw: str):
     rest = re.sub(r"^(?:an?|the|my|that|that i have) ", "", rest, flags=re.IGNORECASE)
     if not rest or len(rest.split()) > 8 or re.search(r"[,;?]|\b(?:can|could|would) you\b", rest):
         return None                                 # a long story: the AI works out what you mean
-    if re.fullmatch(r"(?:08|09):\d\d", hour) and re.fullmatch(r"(?:[\w']+ ){0,2}(?:party|dinner|concert|movie|cinema|show)(?: (?:with|at|in|for|by) .+)?", rest, re.IGNORECASE) \
+    if re.fullmatch(r"(?:08|09):\d\d", hour) and re.fullmatch(r"(?:(?!meeting|call|class|exam|test|talk|about|plan|school)[\w']+ ){0,2}(?:party|dinner|concert|movie|cinema)(?: (?:with|at|in|for|by) .+)?", rest, re.IGNORECASE) \
             and not re.search(r"\d ?[ap]\.?m\b|\bmorning\b|\b0\d:", low):
         hour = f"{int(hour[:2]) + 12}{hour[2:]}"        # nobody has a party at 8 in the morning
     return {"type": "calendar", "do": "add", "text": rest, "date": day.isoformat() if day else "", "at": hour}

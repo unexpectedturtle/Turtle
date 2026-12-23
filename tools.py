@@ -433,7 +433,7 @@ class Reminders:
             if word in words and not any(_has_word(r["text"], word) for r in matches):  # "my morning alarm"
                 words.remove(word)
                 matches = [r for r in matches if dt.datetime.fromtimestamp(r["due"]).hour in hours]
-        if "both" in words or kind.endswith("s") and re.search(r"(?<!at )\btwo\b", what):
+        if re.match(r"\s*(?:(?:the|my|of|all) )*both\b", what) or kind.endswith("s") and re.match(r"\s*(?:(?:the|my|all|these|those|next|first) )*two\b(?! ?(?:o'?clock|[ap]\.? ?m\b))", what):
             if "next" in said or "first" in said:
                 return "Which two do you mean? Tell me their times, for example: seven and eight."
             words = [w for w in words if w not in ("both", "two")]
@@ -522,8 +522,8 @@ class Reminders:
             return "Do you mean only your alarms, or your reminders too? Say, for example: cancel all alarms except the 7 am one."
         found = self._meant(kind, m["these"] or "all")
         if isinstance(found, str) or not kind.endswith("s") and not re.search(r"\b(?:all|every|each)\b", m["these"]):
-            return found
-        named = re.search(r"\b(alarm|timer|reminder)s?$", m["keep"])                     # "all reminders except my alarm"
+            return "I can't leave out one day or one time of it, so I cancelled nothing." if re.search(r"\b(?:except|apart from)\b", what.lower()) else found
+        named = re.search(r"\b((?:alarm|timer|reminder)s?)$", m["keep"])                     # "all reminders except my alarm"
         keep = self._meant(named[1] if named else kind.rstrip("s"), re.sub(r" ?\b(?:ones?|alarms?|timers?|reminders?)$", "", m["keep"]))
         if isinstance(keep, str):
             return "I couldn't find the one you want to keep, so I cancelled nothing."
@@ -1158,8 +1158,9 @@ def quick_reply(text: str, remote=False, _split=True):
     elif re.match(rf"\W*{_POLITE}play (?:the |my |some )", text, re.I):
         text = re.sub(r",? right now[ .!?]*$", "", text, flags=re.I)                              # "play the next song right now"
     day = rf"(?:{'|'.join(WEEKDAYS)}|today|tomorrow)s?"
-    days = re.search(rf"\b(?:on|every|each|for|remind me|wake me(?: up)?) ({day}(?:(?:, ?(?:and )?| and )(?:on |every )?{day})+)\b", text, re.I) if re.search(r"\b(?:remind|alarm|wake me)", text, re.I) and (
+    days = list(re.finditer(rf"\b(?:on|every|each|for|remind me|wake me(?: up)?) ({day}(?:(?:, ?(?:and )?| and )(?:on |every )?{day})+)\b", text, re.I)) if re.search(r"\b(?:remind|alarm|wake me)", text, re.I) and (
         not _REMEMBERS.match(_tidy(text)) or re.match(r"(?:please )?(?:don't|do not) (?:let me forget|forget to remind me)\b", _tidy(text))) else None
+    days = days[0] if days and len(days) == 1 else None      # with many, each would be split again and again
     if days:                                              # "an alarm for 7 on Monday and Tuesday": one for each day
         each = [quick_reply(text[:days.start(1)] + name + text[days.end(1):], remote, _split=False) for name in re.findall(rf"\b{day}\b", days[1], re.I)]
         if all(one and [a["type"] for a in one[1]] == ["set_reminder"] for one in each) \
@@ -1218,11 +1219,12 @@ def quick_reply(text: str, remote=False, _split=True):
             or re.fullmatch(rf"(?:please )?(?:text|message) {name}(?:, ?| |(?=:))(?P<voice>){sep}?(?P<say>.{{1,500}})", own, re.I | re.S))
     if send and re.fullmatch(r"(?:(?:please|now|for me|again|right now|too|back)\b[ ,.!]*)+", send["say"].strip(), re.I):
         return None                                   # "text mom please": there is no message yet
-    if send and (re.match(r"(?:and|&) (?!(?:say|tell|ask|then|also|please|i|i'm|we|you|he|she|they|it|the|a|my)\b)[a-z]+(?:,? (?:that|saying|i|i'm|i'll|we|we're|you|hi|hello|happy|good|thanks|the|my)\b|:)|[a-z]+,? (?:and|&) [a-z]+,? (?:that|saying)\b", send["say"], re.I)
+    if send and (re.match(r"(?:and|&) (?!(?:say|tell|ask)\b)", send["say"], re.I) or re.match(r"[A-Z][a-z]+,? (?:and|&) [A-Z][a-z]+\b", send["say"])
+                 or re.match(r"(?:and|&) (?!(?:say|tell|ask|then|also|please|i|i'm|we|you|he|she|they|it|the|a|my)\b)[a-z]+(?:,? (?:that|saying|i|i'm|i'll|we|we're|you|hi|hello|happy|good|thanks|the|my)\b|:)|[a-z]+,? (?:and|&) [a-z]+,? (?:that|saying)\b", send["say"], re.I)
                  or re.match(r"(?:and|&) (?!(?:say|tell|ask)\b)(?:[A-Z][a-z]+\b(?!')|(?i:[a-z]+,? (?:that|saying)\b))", send["say"])
                  or re.fullmatch(rf"(?:please )?send [a-z]+ and [a-z]+ an? .*", own, re.I)):
         return "", [{"type": "answer", "text": "I can send a message to one person at a time. Please say it once for each."}]
-    if send and re.match(rf"(?:(?:today|tonight|tomorrow|(?:on |next )?(?:{'|'.join(WEEKDAYS)})) )?(?:at \d{{1,2}}(?::\d\d)?(?: ?[ap]\.?m\b\.?)?|in (?:about )?(?:{_SPAN}|half an hour|an hour))[ ,]", send["say"], re.I) \
+    if send and re.match(rf"(?:(?:today|tonight|tomorrow|(?:on |next )?(?:{'|'.join(WEEKDAYS)})) )?(?:at (?:\d{{1,2}}(?::\d\d)?(?: ?[ap]\.?m\b\.?)?|{'|'.join(HOURS)}|noon|midnight)|in (?:about )?(?:{_SPAN}|half an hour|an hour))[ ,]", send["say"], re.I) \
             and re.search(rf"\b{send['name']},? ?{re.escape(send['say'])}$", own.strip(), re.I):
         return "", [{"type": "answer", "text": f"I send messages right away, never later, so I sent nothing. If those words are the message, say: text {send['name'].title()} that, and then the message."}]
     if send:
@@ -1350,7 +1352,7 @@ def parse_laptop(t: str):
     """
     t = re.sub(r"\b(please|for me|on my laptop|of my laptop|my laptop's|the laptop's)\b", "", t)
     t = re.sub(r"\s+", " ", t).strip()
-    if re.search(rf"\b(?:in (?:about )?(?:{_SPAN}|half an hour|an hour)|(?:at|until|till) \d{{1,2}}(?::\d\d)? ?[ap]\.?m\b|for {_SPAN})", t):
+    if re.search(rf"\b(?:in (?:about )?(?:{_SPAN}|half an hour|an hour)|(?:at|until|till) \d{{1,2}}(?::\d\d)? ?[ap]\.?m\b|for {_SPAN})|\bto \d+(?: ?%| percent)? at \d", t) or re.search(r" at \d{1,2}(?::\d\d)?$", t) and not re.search(r"\b(?:brightness|volume|sound|keyboard)\b", t):
         return None                                  # "dim the screen in 5 minutes": later, and 5 is no brightness
     if re.search(r"\b(?:volume|sound|brightness)\b", t):
         t = _level_in_digits(t)
@@ -1492,9 +1494,9 @@ def parse_music_or_web(t: str):
     if re.search(r"\b(?:volume|sound)\b", t):
         t = re.sub(r" (?:by )?(?:an?|one|two|three|four|five|\d) (?:levels?|notch(?:es)?|steps?)$", "", t)
     # --- not now, but later: that isn't possible, and starting it now would be wrong
-    late = rf"(?:in (?:about )?(?:{_SPAN}|half an hour|an hour)|at \d{{1,2}}(?::\d\d)?(?: ?[ap]\.?m\.?)?|at (?:{'|'.join(HOURS)})|(?<=\bmusic )(?:tomorrow|later(?: on| today)?|at (?:noon|midnight))|(?<=\bjazz )(?:tomorrow|later)|(?:when|once|after|as soon as) (?:(?:the|my) (?:\w+ )?(?:timer|alarm)\b.*|i (?:wake up|get up|get home|am home|come home|finish)))"
+    late = rf"(?:in (?:about )?(?:{_SPAN}|half an hour|an hour)|at \d{{1,2}}(?::\d\d)?(?: ?[ap]\.?m\.?)?|at (?:{'|'.join(HOURS)})|(?<=\bmusic )(?:(?:tomorrow|tonight|this)(?: (?:morning|afternoon|evening|night))?|later(?: on| today)?|at (?:noon|midnight))|(?<=\bjazz )(?:tomorrow|later|tonight)|(?:when|once|after|as soon as) (?:(?:the|my) (?:\w+ )?(?:timer|alarm)\b.*|i (?:wake up|get up|get home|am home|come home|finish)))"
     play = r"(?:play\b|(?:put on|turn on|start) (?=.*\b(?:some|music|songs?|playlist|spotify)\b))"
-    if re.fullmatch(rf"(?:(?:can|could) you )?{play}.*? {late}|{late},? {play}.*", t):
+    if re.fullmatch(rf"(?:(?:can|could) you )?{play}.*? {late}|(?:{late}|(?:tomorrow|tonight|later)(?: (?:morning|afternoon|evening|night))?),? {play}.*", _plain_times(t)):
         return {"type": "answer", "text": "I can't start music later, only right away. I can remind you then, if you like."}
     # --- music controls
     if re.fullmatch(r"(?:(?:can|could) you )?(?:please )?(?:(pause|stop|turn off|mute)( the| my)? (music|song|spotify|video)|pause( it)?|stop playing(?: (?:the |my )?(?:music|songs?|spotify))?)", t):
@@ -1912,11 +1914,11 @@ def parse_reminder_control(t: str):
         old = m["old"] or (re.search(rf"instead of ({_AT})", digits) or [None, ""])[1]
         return {"type": "reminders", "do": "move", "kind": m["kind"], "what": old or m["text"] or m["what"], "at": m["new"] or "", **({"day": day} if day else {})}
     m = re.fullmatch(rf"{_POLITE}(?:(?P<verb>push|move|delay|postpone|extend|shift|bring)(?: back| forward)? (?:the |my )?(?P<kind>alarm|reminder|timer)(?: back| forward)?(?: by| for)? {_LONG}(?P<early> earlier)?(?: later| more| longer)?|"
-                     rf"(?:add|give me) (?P<more>{_SPAN})(?: more)? (?:to|on|for) (?:the |my )?(?P<name>(?!new |an? )[a-z]+ )?(?P<kind2>alarm|reminder|timer))(?: please)?", digits)
+                     rf"(?:add|give me) (?P<more>{_SPAN})(?: more)? (?:to|on|for) (?:the |my )?(?P<name>(?!new |an? )(?:[a-z]+ ){{1,3}})?(?P<kind2>alarm|reminder|timer))(?: please)?", digits)
     if m:
         minutes = _minutes(m["long"] or m["more"])
         return {"type": "reminders", "do": "move", "kind": m["kind"] or m["kind2"], **({"what": m["name"].strip()} if m["name"] else {}), "minutes": -minutes if m["early"] or " forward" in digits else minutes}
-    m = re.fullmatch(rf"{_POLITE}(?:take|remove|cut) {_LONG} (?:off|from|off of) (?:the |my )?(?P<name>[a-z]+ )?(?P<kind>alarm|reminder|timer)(?: please)?", digits)
+    m = re.fullmatch(rf"{_POLITE}(?:take|remove|cut) {_LONG} (?:off|from|off of) (?:the |my )?(?P<name>(?:[a-z]+ ){{1,3}})?(?P<kind>alarm|reminder|timer)(?: please)?", digits)
     if m:
         return {"type": "reminders", "do": "move", "kind": m["kind"], **({"what": m["name"].strip()} if m["name"] else {}), "minutes": -_minutes(m["long"])}
     if re.fullmatch(r"how (long|much time|much longer)( is| do i have)?( (left|remaining))?"
@@ -2072,11 +2074,13 @@ def parse_reminder(t: str):
     when, about = _when_and_what(rest, kind)
     if not when and before:                      # "in 10 minutes remind me to eat"
         (when, before), about = _when_and_what(before, kind), rest
+        if re.match(r"(?:please )?(?:on|in|for|after|before|next|this|the|every|each|until|by)\b", before):
+            return None                          # "on my birthday at 9 remind me ...": a day that was not understood
     if not when:
         return None
     if first.group(1) != "remind me" and (_HAPPENED.match(about) or re.search(rf"^(?!to ).*\b{_TIME}", about)):
         return None                              # "the alarm at 7 was too loud"; and a second time is not dropped silently
-    far = r"(?:(?:the |over the )?(?:next|this|coming) (?:week|weekend|month|year)|(?:on )?the weekend|the day (?:after|before) \w+)"
+    far = r"(?:(?:the |over the )?(?:next|this|coming) (?:week|weekend|month|year)|(?:on )?the weekend|the day (?:after|before) \w+|on (?:\w+|\w+'s) birthday|on (?:easter|thanksgiving|eid)(?: day)?|(?:at |by |on )?the (?:end|start|beginning|last day|first day) of (?:the |this |next )?\w+)"
     if re.search(rf"\b{far},? (?:at|by|around) {_AT}|^{far},? (?:please )?(?:remind|wake) me\b|\b{_AT} (?:in |on )?{far}\b", t):
         return None                              # "next week at 7": not understood, so never simply today
     unknown = rf"\b(?:next|weekend|week|month|day|days|today|tomorrow|{'|'.join(WEEKDAYS)}|\d+)s?\b"
