@@ -86,6 +86,7 @@ next number and the date.
 - "Start work mode every weekday at 8 am" works, also at weekends. "Start focus mode for 45 minutes" starts at once
 - "On my birthday at 9 remind me ..." and "at the end of the month at 9" are no longer set for today. "Text mom and dad dinner is ready" is never sent to one of them with the other's name in it
 - A long text full of days could keep Turtle busy for minutes; it can't any more
+- When the AI writes a day in words ("25 December", "christmas", "every friday"), the reminder or the event gets that day; before, an event could land on today. For "monthly" Turtle says that it reminds you only once
 - Two wishes typed on the phone in small letters are kept apart: "remember that i like tea. set a timer for 5 minutes" does both
 - The quiz no longer counts "asymmetric" as right for "symmetric", "decryption" for "encryption" or "HTTPS" for "HTTP"
 - More files stay on the laptop when you ask for them on the phone: backup codes, access codes, security questions, LastPass lists and some names in other languages

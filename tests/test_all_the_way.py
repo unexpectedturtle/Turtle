@@ -561,6 +561,36 @@ import time
 begin = time.time()
 tools.quick_reply("Cancel my reminder " + "cancel my reminder for monday and every monday " * 80)
 assert time.time() - begin < 5
+# what an AI may write as a day or a repeat
+def by_ai(**when):
+    several.items = []
+    note = tools.run_actions([{"type": "set_reminder", "text": "eat", **when}], several)[0][0]
+    return [(dt.date.fromtimestamp(r["due"]), r.get("repeat")) for r in several.items], note
+xmas = dt.date.fromisoformat(next_date(12, 25))
+for day in ("christmas", "Christmas Day", "on christmas"):
+    assert by_ai(at="09:00", day=day)[0] == [(xmas, None)] or dt.date.today() == xmas, day
+for day, number in (("fri", 4), ("Mon", 0), ("Friday", 4)):
+    assert by_ai(at="09:00", day=day)[0][0][0].weekday() == number, day
+made, note = by_ai(at="09:00", day="every friday")
+assert made[0][0].weekday() == 4 and made[0][1] == "weekly", (made, note)
+for repeat, kept in (("every weekday", "weekdays"), ("every day", "daily"), ("everyday", "daily"), ("weekday", "weekdays"), ("weekend", "weekends"), ("every week", "weekly"), ("Daily", "daily"), ("none", None), ("no", None), ("once", None), ("false", None)):
+    made, note = by_ai(at="09:00", repeat=repeat)
+    assert made[0][1] == kept and "only once" not in note, (repeat, made, note)
+for repeat in ("monthly", "hourly", "yearly"):
+    assert "only once" in by_ai(at="09:00", repeat=repeat)[1], repeat
+assert by_ai(at="09:00", day="weekdays")[0][0][1] == "weekdays" and by_ai(at="09:00", day="daily")[0][0][1] == "daily"
+assert not by_ai(at="09:00", day="next week")[0]
+def event_by_ai(**when):
+    for event in agenda.events():
+        agenda.remove("", only=event)
+    note = tools.run_actions([{"type": "calendar", "do": "add", "text": "Dentist", **when}], several)[0][0]
+    return [(e["date"], e["time"]) for e in agenda.events()], note
+tomorrow = (dt.date.today() + dt.timedelta(days=1)).isoformat()
+for when, saved in (({"date": "25 December", "at": "23:58"}, (next_date(12, 25), "23:58")), ({"date": "christmas"}, (next_date(12, 25), "")), ({"date": "tomorrow", "at": "9 am"}, (tomorrow, "09:00")), ({"date": tomorrow, "at": "3 pm"}, (tomorrow, "15:00")), ({"date": "tomorrow", "at": "noon"}, (tomorrow, "12:00"))):
+    assert event_by_ai(**when)[0] == [saved], (when, event_by_ai(**when))
+for when in ({"date": "next week", "at": "15:00"}, {"date": "2026-13-45", "at": "15:00"}, {"date": "soon"}, {"date": "next week"}):
+    assert event_by_ai(**when)[0] == [] and "Which day" in event_by_ai(**when)[1], (when, event_by_ai(**when))
+assert len(event_by_ai(at="15:00")[0]) == 1
 # typed on the phone in small letters: a full stop ends a wish there too
 for written in ("Take a note: buy paint. Set a timer for 5 minutes", "Text Anna I'm late. Take a screenshot and send it to me", "Remember that I like tea. Set a timer for 5 minutes.",
                 "Remind me at 5 to call Bob. Add milk to my list", "Text Anna I met Dr. Smith today", "Take a note: ask Dr. Smith about it"):

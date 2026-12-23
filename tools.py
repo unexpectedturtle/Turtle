@@ -209,7 +209,7 @@ def _on_day(day: str, clock: dt.time):
         date = dt.date.fromisoformat(day)
     except ValueError:                           # "december 25" or "friday morning", from an AI
         import agenda
-        date = agenda.when_in(day)[0]
+        date = agenda.when_in(day)[0] or agenda.date_in(f"on {day}")[0]                 # "christmas"
     return dt.datetime.combine(date, clock) if date else None
 
 
@@ -289,7 +289,18 @@ class Reminders:
 
     def add(self, text: str, minutes: float = None, at: str = None, repeat: str = None, day: str = None) -> str:
         """Add a reminder `minutes` from now, or at a clock time like '15:30' or '3:30 PM'."""
-        when, repeat = None, str(repeat or "").strip().lower()
+        when, repeat, once = None, str(repeat or "").strip().lower(), ""
+        same = {"every day": "daily", "everyday": "daily", "each day": "daily", "every weekday": "weekdays", "weekday": "weekdays", "every weekend": "weekends", "weekend": "weekends", "every week": "weekly"}
+        repeat = same.get(repeat, repeat)
+        named = str(day or "").strip().lower()                              # an AI may write the repeat here
+        if named in REPEATS or named.startswith("every") and named in same:
+            repeat, day = same.get(named, named), None
+        elif re.fullmatch(rf"(?:every|each) (?:{'|'.join(WEEKDAYS)})", named):
+            repeat, day = "weekly", named.split()[1]
+        elif len(named) >= 3 and re.fullmatch(r"(?:mon|tues?|wed|thu|thurs?|fri|sat|sun)\.?", named):
+            day = next(d for d in WEEKDAYS if d.startswith(named[:3]))
+        if re.search(r"month|year|hour|minute|other|second|third|fortnight", repeat):
+            once = " But only once: I can repeat something every day, on weekdays, at weekends or once a week."
         if at:
             when = _parse_clock_time(at)
             if when is not None and day and str(day).lower() not in ("today", "tonight"):
@@ -316,7 +327,7 @@ class Reminders:
         if repeat in REPEATS:
             often = f"every {when:%A}" if repeat == "weekly" else REPEATS[repeat][1]
             return f"Okay, I'll {do} you {often} at {when.strftime('%I:%M %p').lstrip('0')}.{but}"
-        return f"Okay, I'll {do} you {_say_when(when)}.{but}"
+        return f"Okay, I'll {do} you {_say_when(when)}.{once}{but}"
 
     def pop_due(self):
         """Remove and return reminders whose time has come."""

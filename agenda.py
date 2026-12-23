@@ -448,8 +448,15 @@ def run(action, reminders=None) -> str:
         day = dt.date.fromisoformat(str(action.get("date") or "")[:10])
     except ValueError:
         day = None
+        named = str(action.get("date") or "").strip().lower()                       # an AI may write "25 December" or "friday"
+        if named and not re.match(r"\d{4}-", named):
+            day = when_in(named)[0] or date_in(f"on {named}")[0]
+        if named and day is None and do in ("add", "move"):
+            return f"Which day is {text or 'it'}? Say it again with the day."       # never simply today
     if do == "add":
-        hour = str(action.get("at") or "")
+        hour = str(action.get("at") or "").strip()
+        if hour and not re.fullmatch(r"\d\d:\d\d", hour):
+            hour = when_in(f"at {hour.lower()}")[1]                                  # "9 am", "noon"
         hour = hour if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", hour) else ""
         if not text.strip():
             return "What should I put in your calendar?"
