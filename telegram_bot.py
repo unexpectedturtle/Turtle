@@ -6,7 +6,9 @@ telegram_bot.py - write to Turtle from your phone, and get the answer on Telegra
   * A one-time code links YOUR account. Everyone else is ignored.
   * From far away only safe jobs work: questions, to-do list, calendar, reminders, notes, the weather,
     how the laptop is doing, and simple controls (volume, brightness, mode, keyboard light, music, lock).
-    Nothing opens, types or runs a program.
+    Nothing opens, types or runs a program, unless you allow it (next point).
+  * "Let my phone control my laptop", said AT THE LAPTOP, adds the rest: apps, websites, music, clicking, typing,
+    the camera. Even then nothing can be deleted from the phone, and the AI never clicks or types on its own idea.
   * Files and pictures of the screen are sent to your phone only after you said "let my phone get my
     files" AT THE LAPTOP, and never anything that looks like a password or key.
   * Voice messages you send are turned into words on the laptop, then treated like written ones.
@@ -70,6 +72,7 @@ LAPTOP = {"volume": ("set the volume to {}", "Write it like this: /volume 30"),
           "keys": ("keyboard light {}", "Write it like this: /keys off, /keys 50, /keys red or /keys rainbow"),
           "louder": ("volume up", None), "quieter": ("volume down", None), "previous": ("previous song", None),
           "mute": ("mute", None), "lock": ("lock the laptop", None), "screenshot": ("take a screenshot", None),
+          "open": ("open {}", "Write it like this: /open spotify"), "play": ("play {}", "Write it like this: /play Bohemian Rhapsody"),
           "pause": ("pause the music", None), "next": ("next song", None)}
 COMMANDS = [("today", "Morning briefing"), ("todo", "My to-do list"), ("add", "Add a task: /add buy milk"),
             ("done", "Finish a task: /done buy milk"),
@@ -78,6 +81,7 @@ COMMANDS = [("today", "Morning briefing"), ("todo", "My to-do list"), ("add", "A
             ("battery", "Battery level"), ("focus", "Focus time this week"), ("disk", "What fills the disk"), ("news", "Three security headlines"),
             ("volume", "Sound: /volume 30"), ("louder", "Sound a bit louder"), ("quieter", "Sound a bit quieter"), ("brightness", "Screen: /brightness 60"), ("mode", "Laptop mode: /mode turbo"),
             ("keys", "Keyboard light: /keys 50"), ("mute", "Mute (to undo it, write: unmute)"), ("lock", "Lock the laptop"),
+            ("open", "Open an app: /open spotify"), ("play", "Play a song: /play Bohemian Rhapsody"),
             ("screenshot", "A picture of the screen"), ("file", "Send me a file: /file my CV"), ("check", "Check Turtle is working"), ("pause", "Pause the music"), ("next", "Next song"), ("previous", "Previous song"), ("help", "What I can do"), ("off", "Switch the bot off")]
 HELP = "\n".join(f"/{name} - {what}" for name, what in COMMANDS) + "\n\nOr just write to me."
 LABELS = [*MENU, *ASK]
@@ -203,7 +207,7 @@ class Bot:
         """A new owner: the old one is forgotten until this code arrives."""
         code = f"{secrets.randbelow(1_000_000):06d}"
         self.code = (code, time.time(), CODE_TRIES)
-        change(owner=None, phone_files=False, copy_all=False)
+        change(owner=None, phone_files=False, phone_control=False, copy_all=False)
         return code
 
     def call(self, token, method, **values):
@@ -350,12 +354,13 @@ class Bot:
         if not text:
             return self.send(token, chat["id"], "I can only read written and voice messages.")
         write_log(f"you: {text}")
+        self.turtle.private = False
         # while a button waits for your words ("Add a task"), they are not a request for a file
         if time.time() - self.asked_at > ASK_LIFE:           # you did something else in between
             self.asking = None
         sent = None if self.asking and not text.startswith("/") else self.wants_file(token, chat["id"], text)
         reply = heard + (sent if sent is not None else self.answer(text))
-        write_log(f"turtle: {reply}")
+        write_log(f"turtle: {'(private)' if self.turtle.private else reply}")       # what is on your screen or in your messages
         self.send(token, chat["id"], reply)
 
     # -------------------------------------------------------- your voice messages
@@ -406,7 +411,7 @@ class Bot:
             return None
         self.asking = None
         do, query = found
-        if do in ("files_on", "files_off"):
+        if do in ("files_on", "files_off", "control_on", "control_off"):
             return "That only works at the laptop."
         if not settings().get("phone_files"):
             return 'For safety, say "let my phone get my files" at the laptop first.'
@@ -442,6 +447,12 @@ class Bot:
             change(phone_files=do == "files_on")
             return ("Okay. Your phone can now ask for documents, pictures and screenshots." if do == "files_on"
                     else "Okay. Your phone can no longer get files or screenshots.")
+        if do == "control_on":
+            change(phone_control=True, phone_files=True)
+            return "Okay. Your phone can now control this laptop: apps, music, typing, screenshots, files and the camera. It can't delete anything."
+        if do == "control_off":
+            change(phone_control=False)
+            return "Okay. Your phone can no longer control this laptop." + (" It can still get files and screenshots." if settings().get("phone_files") else "")
         token, saved = load_token(), settings()
         if not (self._stop and token and saved.get("owner")):
             return "The Telegram bot is not on, so I can't reach your phone."
@@ -596,7 +607,7 @@ class Bot:
                 text, own, asked = f"take a note {rest}", True, None
             elif name in LAPTOP:
                 sentence, usage = LAPTOP[name]
-                if usage and not re.fullmatch(r"[A-Za-z0-9 %.]{1,25}", rest or ""):
+                if usage and not re.fullmatch(r"[^\n]{1,100}" if name in ("open", "play") else r"[A-Za-z0-9 %.]{1,25}", rest or ""):
                     return usage
                 text, own, asked = sentence.format(rest), True, None
             elif name in SHORT:
@@ -616,6 +627,8 @@ class Bot:
             text = ASK[asked][1](text)
         if not own and MEMORY.search(text):
             return "Changing what I remember only works at the laptop."
+        saved = settings()
+        self.turtle.control, self.turtle.files = saved.get("phone_control") is True, bool(saved.get("phone_files"))
         try:
             before = list(self.reminders.items)
             reply = self.turtle.handle(text)[0] or "Done."

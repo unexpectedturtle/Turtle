@@ -25,6 +25,9 @@ class TelegramSetup(QDialog):
         self.files = QCheckBox("My phone can ask for files and pictures of the screen")
         self.files.clicked.connect(lambda on: telegram_bot.change(phone_files=bool(on)))
         layout.addWidget(self.files)
+        self.control = QCheckBox("My phone can control this laptop (apps, music, typing, camera)")
+        self.control.clicked.connect(lambda on: (telegram_bot.change(phone_control=bool(on), **({"phone_files": True} if on else {})), self.refresh()))
+        layout.addWidget(self.control)
         self.nudges = QCheckBox("Nudge me about tasks that have waited 3 days")
         self.nudges.clicked.connect(lambda on: proactive.switch(bool(on)))
         layout.addWidget(self.nudges)
@@ -47,6 +50,7 @@ class TelegramSetup(QDialog):
 
     def refresh(self):
         self.files.setChecked(bool(telegram_bot.settings().get("phone_files")))
+        self.control.setChecked(telegram_bot.settings().get("phone_control") is True)
         self.nudges.setChecked(not proactive._state().get("off"))
 
     def link(self):
@@ -71,6 +75,6 @@ class TelegramSetup(QDialog):
         if bot:
             bot.stop(for_good=True)
         telegram_bot.delete_token()
-        telegram_bot.change(owner=None, enabled=False, phone_files=False, copy_all=False)
+        telegram_bot.change(owner=None, enabled=False, phone_files=False, phone_control=False, copy_all=False)
         self.refresh()
         self.status.setText("Removed. The token is deleted from this laptop.")

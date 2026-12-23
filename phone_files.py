@@ -3,7 +3,8 @@ phone_files.py - "send my CV to my phone", "send me a screenshot".
 
 What may leave the laptop: documents, pictures, music and videos from your own folders (the same places
 files.py searches), never anything whose name looks like a password, key or secret, and nothing over
-Telegram's 49 MB. Asking FROM the phone only works after you said "let my phone get my files" at the laptop.
+Telegram's 49 MB. Asking FROM the phone only works after you said "let my phone get my files" (or "let my phone
+control my laptop") at the laptop.
 """
 
 import ctypes
@@ -136,9 +137,14 @@ def parse(t: str, remote=False):
         return "files_on", ""
     if re.fullmatch(r"(?:stop letting|don't let|do not let) my phone (?:to )?(?:get|getting|fetch|fetching|have|having) (?:my )?(?:files|files and screenshots)", t, re.I):
         return "files_off", ""
+    laptop = r"(?:(?:my|the|this) (?:laptop|computer|pc)|everything)"
+    if re.fullmatch(rf"(?:let|allow) my phone (?:to )?(?:control|use) {laptop}|(?:let|allow) me (?:to )?(?:control|use) {laptop} (?:from|with) my phone", t, re.I):
+        return "control_on", ""
+    if re.fullmatch(rf"(?:stop letting|don't let|do not let) my phone (?:to )?(?:control|controlling|use|using) {laptop}(?: any ?more)?", t, re.I):
+        return "control_off", ""
     screen = r"(?:screen ?shot(?: of (?:my |the )?(?:screen|laptop|computer|pc))?|(?:picture|photo|image) of (?:my |the )?(?:(?:laptop|computer|pc)(?:'s)? )?screen)"
     verbs = r"(?:send|take and send|get|give|show)" if remote else r"(?:send|take and send)"
-    if re.fullmatch(rf"{verbs}(?: me)? (?:an? |the )?{screen}(?:{to})?|{screen}{to}|take an? {screen},?(?: and| then)* send (?:it|me it|it to me|to me)(?:{to})?", t, re.I) \
+    if re.fullmatch(rf"{verbs}(?: me)? (?:an? |the )?{screen}(?:{to})?|{screen}{to}|take (?:an? |the )?{screen}(?: (?:from|of|on) (?:my |the )?(?:laptop|computer|pc))?,?(?: and| then)* send (?:it|me it|it to me|to me|me)(?:{to})?", t, re.I) \
             or remote and re.fullmatch(r"show me (?:my|the) (?:(?:laptop|computer|pc)(?:'s)? )?screen", t, re.I):
         return "screenshot", ""
     shot = r"(?:the |my |this |that )?(?:(?:last|latest|newest) )?screen ?shot"          # "the screenshot, the last screenshot,"

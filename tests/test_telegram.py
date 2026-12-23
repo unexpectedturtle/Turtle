@@ -152,7 +152,7 @@ try:
                   "is my laptop safe", "what devices are on my network",
                   "set up the telegram bot", "start study mode", "start study mode every day at 7 pm",
                   "delete all my notes", "cancel all reminders", "play some music", "something only the AI understands"):
-        assert message(words) == brain.NOT_FROM_PHONE, (words, sent[-1])
+        assert message(words).startswith(brain.NOT_FROM_PHONE), (words, sent[-1])
     # two wishes in one message: the refused one never runs, and you are told so, also when the other one is done
     for good, answer in (("set a timer for 5 minutes", "Timer set for 5 minutes."), ("what time is it", "It's ")):
         for bad in ("open notion", "play some music", "cancel my alarms", "send me a screenshot", "open the dashboard and open notion"):
@@ -163,7 +163,7 @@ try:
         assert "only works at the laptop" in message(words), words
     assert memory.load()["facts"] == ["You study IT"] and memory.name() != "Bob"
     assert not opened and bot.turtle.pending is None, opened
-    assert message("yes") == brain.NOT_FROM_PHONE
+    assert message("yes").startswith(brain.NOT_FROM_PHONE)
 
     # Saved facts stay on the laptop: Telegram can read bot chats.
     assert "You study IT" not in bot.turtle._build_prompt("what do I study")
@@ -201,7 +201,7 @@ try:
             ai["actions"] = [{"type": kind, "do": do, "name": "x", "url": "https://example.com", "text": "x",
                               "value": 1, "show": True, "query": "x"}]
             said = message("something only the AI understands")
-            assert said in (brain.NOT_FROM_PHONE, "Processor at 3 percent."), (kind, do, said)
+            assert said.startswith(brain.NOT_FROM_PHONE) or said == "Processor at 3 percent.", (kind, do, said)
     assert not opened, opened
 
     # ------------------------------------------------------------ a long message is taken whole or not at all, never cut without a word

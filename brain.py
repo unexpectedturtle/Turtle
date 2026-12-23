@@ -106,6 +106,7 @@ OFFERS = re.compile(r"[^.!?]*\b(anything else|something else|what else|what can 
 NO_REQUEST = re.compile(r"\W*(?:(?:no|nope|nah|nothing|cool|nice|great|good|not now|not really|it's fine|that's fine)\b\W*)+",
                         re.IGNORECASE)
 NOT_FROM_PHONE = "I can't do that from Telegram."
+ASK_FOR_CONTROL = 'If you want that, say "let my phone control my laptop" at the laptop.'
 HISTORY_LETTERS = 4500           # how much earlier talk is sent along with a question
 SPARE_SECONDS = 5                # on top of CLAUDE_TIMEOUT, for a Claude program that doesn't end cleanly
 offline_until = 0.0              # "no internet" is remembered for a moment: not every question has to find out again
@@ -162,6 +163,23 @@ def from_phone(action) -> bool:
             or kind == "media" and action.get("key") in ("play_pause", "play_pause_off", "next", "previous", "volume_up", "volume_down", "mute"))
 
 
+# With "let my phone control my laptop", said at the laptop, your phone may do these too. Still never: clearing or deleting your lists
+# and notes, security checks, the lab, your contacts, and the switches of the Telegram bot itself. Turtle can't delete files at all.
+PHONE_CONTROL = ("open_app", "open_website", "play_music", "media", "google_search", "youtube_search", "close_app", "click", "dictate", "focus", "pomodoro", "routine",
+                 "briefing", "widget", "dashboard", "mascot", "own_windows", "voice", "translate", "screen", "copied", "messages")
+
+
+def with_control(action, files=False) -> bool:
+    """What your phone may do on top of from_phone(), once it may control the laptop. files: it may also get files and screenshots."""
+    kind, do = action.get("type"), action.get("do")
+    return (kind in PHONE_CONTROL
+            or kind == "laptop" and do in ("show_desktop", "open_screenshot", "settings")
+            or kind == "reminders" and do in ("cancel", "move")
+            or kind == "calendar" and do == "move"
+            or kind == "file" and do in ("find", "open", "open_found", "downloads", "last_download")
+            or kind == "telegram" and do in ("send_file", "screenshot") and files)
+
+
 def laptop_status() -> str:
     import sysstats
     return sysstats.quick_summary()
@@ -170,7 +188,7 @@ def laptop_status() -> str:
 def allowed(action) -> bool:
     """Typing, clearing lists, security checks and timing routines only happen when you said so yourself, never on the AI's own idea."""
     kind, do = action.get("type"), action.get("do")
-    return kind not in ("click", "nudges", "dictate", "routine_timer", "webcheck", "pccheck", "telegram", "lab", "messages") and not (
+    return kind not in ("click", "guard", "nudges", "dictate", "routine_timer", "webcheck", "pccheck", "telegram", "lab", "messages") and not (
         kind == "note" and do not in ("add", "read")
         or kind == "todo" and do not in ("add", "read", "done")
         or kind == "calendar" and do not in ("add", "read")
@@ -193,6 +211,7 @@ class Brain:
     to_send = ("", False)        # what "it" is in "send it to my phone": the last answer that was not about sending, and whether it is private
     about_sending = False        # the last answer was only about sending
     remote = False               # True for the Telegram bot's brain: only the safe jobs in from_phone()
+    control = files = False      # from the phone: you allowed it, at the laptop, to control the laptop, to get files
     quiz = None                  # the quiz that is going on (see study.py)
     asked = None                 # what Turtle asked back: "Tell me which one" (see followup.py)
     made = None                  # what your last wish made: "it" in "cancel it" and "make it 8" (see followup.py)
@@ -205,6 +224,17 @@ class Brain:
         self.claude_skip_until = 0.0  # after a Claude failure, use Ollama for a while
         self.last_source = ""
         self.wiped = 0
+
+    @property
+    def limited(self) -> bool:
+        """From the phone, without "let my phone control my laptop"."""
+        return self.remote and not self.control
+
+    def _may(self, action, own_words: bool) -> bool:
+        """May your phone do this? own_words: you said it yourself; otherwise the AI thought of it, and may do no more than at the laptop."""
+        if action.get("type") == "guard":
+            return own_words
+        return from_phone(action) or self.control and with_control(action, self.files) and (own_words or allowed(action))
 
     def resume(self):
         """After a restart, carry on where you stopped a moment ago."""
@@ -250,7 +280,7 @@ class Brain:
                 self._remember(text, answer, keep=False)
                 return answer, False
         asked, self.asked = self.asked, None
-        if asked and not self.remote:
+        if asked and not self.limited:
             self.asked = asked                    # if a file is in use, it can be said again
             picked = followup.choose(text, asked, self.reminders)
             self.asked = None
@@ -260,7 +290,7 @@ class Brain:
                 self._remember(text, final)
                 return final, False
         made, self.made = self.made, None
-        if made and not self.remote:
+        if made and not self.limited:
             self.made = made                      # if a file is in use, it can be said again
             about_it = followup.answer(text, made, self.reminders)
             self.made = None
@@ -323,17 +353,19 @@ class Brain:
                 actions = []
 
         refused = []
-        if self.remote and any(a.get("type") == "screen" for a in actions if isinstance(a, dict)):
+        if self.limited and any(a.get("type") == "screen" for a in actions if isinstance(a, dict)):
             after_looking = []
         if self.remote:
             actions = [{**a, "do": "read"} if a.get("type") == "todo" and a.get("do") == "show" else a for a in actions]     # in words
             # Filtered here, before any job can run. "How's my laptop" answers in words: no window opens.
             if any(a.get("type") == "dashboard" and a.get("show", True) for a in actions):
                 actions = [a for a in actions if a.get("type") != "dashboard"] + [{"type": "answer", "text": laptop_status()}]
-            refused = [a for a in actions if not from_phone(a)]
-            actions = [a for a in actions if from_phone(a)]
+            refused = [a for a in actions if not self._may(a, quick is not None)]
+            actions = [a for a in actions if a not in refused]
             if refused:
                 say = NOT_FROM_PHONE                  # whatever the AI claimed, it isn't happening
+                if not self.control and any(with_control(a) for a in refused):
+                    say += " " + ASK_FOR_CONTROL
                 if not actions:
                     self._remember(text, say, keep=False)
                     return say, False
@@ -342,7 +374,7 @@ class Brain:
         for kind, job in (("copied", self._copied), ("screen", self._screen), ("messages", self._messages), ("quiz", self._start_quiz), ("translate", self._translate),
                           ("webcheck", self._webcheck), ("pccheck", self._pccheck)):
             special = next((a for a in actions if isinstance(a, dict) and a.get("type") == kind), None)
-            if special and kind == "screen" and not self.remote:          # "what is this, and set a timer": the timer too
+            if special and kind == "screen" and not self.limited:          # "what is this, and set a timer": the timer too
                 said, rest = job(text, special, say_now), [a for a in actions if isinstance(a, dict) and a.get("type") not in ("screen", "copied", "quiz", "translate")]
                 notes, sleep, _ = tools.run_actions(rest, self.reminders) if rest else ([], False, False)
                 if after_looking:                 # "what is this, and what is the weather?"
@@ -368,7 +400,7 @@ class Brain:
         before, only_thanks = followup.look(actions, self.reminders), all(isinstance(a, dict) and a.get("type") == "sleep" for a in actions)
         followup.nothing_asked(self.reminders)
         notes, sleep, replace = tools.run_actions(actions, self.reminders)
-        self.asked = None if self.remote else followup.asked(actions, notes, self.reminders)
+        self.asked = None if self.limited else followup.asked(actions, notes, self.reminders)
         self.made = followup.made(actions, before, self.reminders, text) or (made if actions and only_thanks else None)          # "Thanks." - "Cancel it."
         if not self.remote:
             import habits
@@ -624,7 +656,11 @@ class Brain:
         if talk:
             lines += ["Conversation so far:"] + talk[::-1]
         lines.append(f"\nUser says: {text}")
-        if self.remote:
+        if self.remote and self.control:
+            lines.append("(Sent from the user's phone, which may control this laptop: apps, websites, music, windows, sound, screen and the other actions all work. "
+                         "Nothing can be deleted from there. For a screenshot, a camera photo or a file on their phone, tell them to write: send me a screenshot, "
+                         "take a photo with my camera, or send me and the file's name.)")
+        elif self.remote:
             lines.append("(Sent from the user's phone. Only questions, to-do, calendar, reminders, notes, weather, the "
                          "battery and these laptop controls work from there: volume, mute, screen brightness, mode, "
                          "keyboard light, lock, screenshot, and play/pause/next/previous song. Do those with their action. "

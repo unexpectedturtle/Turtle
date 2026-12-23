@@ -2701,7 +2701,7 @@ def run_actions(actions, reminders: Reminders):
                 hook = UI_HOOKS.get("contact")
                 notes.append(hook(dict(action)) if hook else "The Telegram bot only works with my window open.")
                 replace = True
-            elif kind == "telegram" and action.get("do") in ("send_file", "screenshot", "files_on", "files_off"):
+            elif kind == "telegram" and action.get("do") in ("send_file", "screenshot", "files_on", "files_off", "control_on", "control_off"):
                 hook = UI_HOOKS.get("phone_file")
                 notes.append(hook(str(action["do"]), str(action.get("query") or "")) if hook else "The Telegram bot only works with my window open.")
                 replace = True
