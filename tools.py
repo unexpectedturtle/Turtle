@@ -700,6 +700,8 @@ def memory_reply(t: str, text=""):
         name = memory.name()
         return (f"Your name is {name}." if name else "I don't know your name yet. Tell me: my name is..."), []
     m = re.fullmatch(r"(?:please )?(?:remember (?:that )?|(?:don't|do not|never) forget that )(.{3,200})", t)
+    if m and re.fullmatch(r"(?:this|that|it|them|these|those|please|one|too|forever|for (?:me|later)|everything|all(?: of)? (?:this|that|it)|what (?:i|you) (?:just )?(?:said|told you|say))(?: one| too| for me| please| forever| for later)*", m.group(1).strip()):
+        return None                          # "remember this": the AI knows what was said before
     if m and not re.match(r"(?:to|me to|when|how|if|whether|the time|that time) ", m.group(1)):        # "remind me to..." style goes to reminders
         swap = {"i": "you", "i'm": "you're", "am": "are", "my": "your", "me": "you", "mine": "yours", "myself": "yourself"}
         said, at = " ".join(text.split()), " ".join(text.split()).lower().find(m.group(1))
@@ -1613,7 +1615,10 @@ def parse_extras(text: str):
     m = re.fullmatch(r"(?:take|make|add|write)(?: down)?(?: a)? note(?: (?:that|which) says| that| saying| to)?[\s,:]+(.+)|note (?:down|to self)(?: that)?[\s,:]+(.+)|note\s*[:,]\s*(.+)|(?:jot|write) down(?: that)?[\s,:]+(.+)",
                      raw, re.IGNORECASE)
     if m:
-        return {"type": "note", "do": "add", "text": next(g for g in m.groups() if g)}
+        note = next(g for g in m.groups() if g)
+        if re.fullmatch(r"(?:of |about )?(?:this|that|it|them)|(?:in|on|with) (?:notion|word|notepad|onenote|my phone)", note.strip(" .!?"), re.I):
+            return None                          # "make a note of this": of what?
+        return {"type": "note", "do": "add", "text": note}
     if re.fullmatch(r"(read|show|tell me|what are)( me)?( all)?( my| the)? notes|(read|show)( me)?( my| the)? note", low):
         return {"type": "note", "do": "read"}
     if re.fullmatch(r"(delete|remove)( my| the)? last note|(delete|remove) (that|this|the)( last)? note", low):
@@ -1648,7 +1653,8 @@ def parse_extras(text: str):
     m = re.fullmatch(rf"(?:(?:hey )?{CALLED}[\s,.!]+)?(?:please |(?:can|could) you )*(?:type|dictate)(?: this| the words)?[\s,:]+"
                      r"(?!(?:of|checking|safety|hints?|errors?|inference|systems?|one|two|1|2)\b)(.+)", text.strip(), re.IGNORECASE)
     if m:
-        return {"type": "dictate", "text": m.group(1)}
+        typed = re.fullmatch(r"(.+?),? (?:and |then |and then )(?:press|hit|tap|push) (?:the )?(?:enter|return)(?: key)?[ .!]*", m.group(1), re.I | re.S)
+        return {"type": "dictate", "text": typed.group(1), "enter": True} if typed else {"type": "dictate", "text": m.group(1)}
     m = re.fullmatch(r"(?:talk|speak)(?: a bit| a little)? (slower|faster|louder|quieter|softer)", low)
     if m:
         return {"type": "voice", "change": m.group(1)}
@@ -2082,6 +2088,7 @@ def parse_reminder(t: str):
         t = re.sub(r"\s+", " ", t[:part.start()] + ("every day" if part.group(0).startswith("every") else "") + t[part.end():])       # "ten to nine  tomorrow"
         part = part.group(1) or "night"
     t = re.sub(r"\bhalf an hour\b", "30 minutes", _plain_times(re.sub(r" ?\bo'?clock\b(?! (?:news|show|train|bus|flight|movie|film|meeting|class)\b)", "", t)))
+    said = t
     # Take the day words out, so they don't end up inside the reminder's text.
     repeat, day, t = _which_day(re.sub(r"\s+", " ", t).strip())
     if part == "night" and day == "tomorrow" and re.search(r"\b(?:12|[1-4])(?::\d\d)?\b(?! ?[ap]m)", t):
@@ -2096,7 +2103,9 @@ def parse_reminder(t: str):
     clause = re.split(r"\b(?:so|and|then|but|please|therefore|(?:can|could|will|would) you)\b", before)[-1].strip()      # "I have an exam so set an"
     if _ABOUT_ONE.match(clause):
         return None
-    if _TOO_OFTEN.search(t):
+    if repeat and kind != "timer" and re.search(rf"\buntil (?:{'|'.join(WEEKDAYS)}|january|february|march|april|may|june|july|august|september|october|november|december|tomorrow|next|the (?:end|\d))\b", said):
+        return {"type": "answer", "text": "I can't end a repeating reminder by myself. Say it without the last day, and cancel it when it's over."}
+    if _TOO_OFTEN.search(t) or re.search(r"\bevery (?:first|second|third|fourth|last|1st|2nd|3rd|4th)\b", t):
         return {"type": "answer", "text": "I can repeat that every day, on weekdays, at weekends or once a week. "
                                           "Say, for example: remind me every day at 5 pm to drink water."}
     when, about = _when_and_what(rest, kind)
@@ -2263,6 +2272,10 @@ def _what_to_say(about: str, kind: str, before: str) -> str:
     about = re.sub(r"^(?:for |on |at )?(?:to|that|about|of|for|saying|called|named|labell?ed)\b\s*", "", about)
     if about in ("again", "it", "this", "that", "it again", "that again", "this again"):
         about = _last_rung(60)                   # "remind me again in 10 minutes", just after it rang
+    if not about:                                # "call mom reminder at 6", "set a homework reminder for 6"
+        name = re.fullmatch(r"(?:please )?(?:(?:set|add|make|create|put|give me)(?: me| up)? (?:an? |the |my )|(?:an? |the |my )?(?!(?:set|add|make|create|put|give|please|i|you|we|can|could|would|will|do|does|did|is|are|there|what|when|which|why|how|no|not|don't|cancel|delete|remove|change|move|show|read|snooze|push|stop|skip|turn)\b))"
+                            r"((?!(?:new|another|quick|short|small|little|daily|weekly|second|other|one|next|last|first|just|only|important)\b)[a-z][\w']*(?: [\w']+){0,3})", before.strip())
+        about = name.group(1) if name and name.group(1) not in ("a", "an", "the", "my") else ""
     return about or "Your reminder"
 
 
@@ -2380,6 +2393,8 @@ def run_actions(actions, reminders: Reminders):
                 problem = pc.type_text(action.get("text", ""))
                 if problem:
                     notes.append(problem)
+                elif action.get("enter"):
+                    notes.append("I typed it. Press Enter yourself: I leave sending to you.")
                 replace = True
             elif kind == "voice":
                 notes.append(change_voice(action))

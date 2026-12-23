@@ -241,7 +241,7 @@ def parse(t: str):
                      r"search (?:in |on )?my (?:files|computer|laptop|pc|documents|folders) for (.+)", t)
     if m:
         query = m.group(1) or m.group(2)
-        if not re.search(rf"\b(?:{NOT_FILES}|virus(?:es)?|malware|viruses and malware)$", query):
+        if not re.search(rf"\b(?:{NOT_FILES}|virus(?:es)?|malware|viruses and malware)$|^(?:notes?|reminders?|calendar|(?:to-?do |shopping )?list|tasks?|e?mails?|messages?|history) (?:for|about|with)\b", query):
             return {"type": "file", "do": "find", "query": query}
     m = re.fullmatch(r"(open|where(?:'s| is)) my (cv|resume|résumé)", t)
     if m:

@@ -615,6 +615,44 @@ for words, action in (("Open up Spotify.", {"type": "open_app", "name": "spotify
 for words in ("Set an alarm for 7, 30 minutes before school", "Look at the laptop", "Set a timer for 730 seconds", "Remind me to take 2-3 pills at 5 pm", "Remind me at 5 pm to pay 730 dollars", "Remind me at 5 pm to read pages 7-30"):
     said = tools.quick_reply(words)
     assert not said or "7:30" not in str(said) and "lock" not in str(said), (words, said)
+# the name before the word "reminder"; repeats that Turtle doesn't have
+for words, text in (("call mom reminder at 6 pm", "call mom"), ("Dentist reminder at 6 pm", "dentist"), ("Set a homework reminder for tomorrow at 6 pm", "homework"), ("Set a water the plants reminder for 6 pm", "water the plants"),
+                    ("Set a reminder at 6 pm", "Your reminder"), ("Set another reminder at 6 pm", "Your reminder"), ("Set a new reminder at 6 pm", "Your reminder"), ("I need a reminder at 6 pm", "Your reminder"), ("Reminder at 6 pm", "Your reminder"),
+                    ("Set a daily reminder at 6 pm", "Your reminder"), ("Set a reminder at 6 pm to call Bob", "call Bob"), ("Can you set a reminder at 6 pm", "Your reminder"), ("Give me a reminder at 6 pm", "Your reminder"), ("Please set me a quick reminder at 6 pm", "Your reminder")):
+    assert does(words)["text"].lower() == text.lower() and "6 pm" in does(words)["at"], (words, does(words))
+for words in ("Remind me every first Monday at 9 to pay", "Remind me every last Friday at 5 to pay", "Remind me every second Tuesday at 5 pm to swim", "Remind me every day at 8 am to take my pills until Friday", "Remind me every Monday until June at 5 to run"):
+    assert does(words)["type"] == "answer", (words, does(words))
+assert does("Remind me every day at 9 pm to read until I sleep")["repeat"] == "daily" and does("Remind me on Friday at 5 pm to work until Monday")["type"] == "set_reminder"
+# "move call mom to tomorrow" may mean the reminder
+def after_move(words, *start):
+    fresh(*start)
+    for event in agenda.events():
+        agenda.remove("", only=event)
+    note = tools.run_actions(tools.quick_reply(words)[1], several)[0][0]
+    return [(r["text"], dt.datetime.fromtimestamp(r["due"])) for r in several.items], note
+items, note = after_move("Move call mom to tomorrow", ("call mom", "1 pm"), (ALARM, "7 am"))
+assert dict(items)["call mom"].date() == dt.date.today() + dt.timedelta(days=1) and dict(items)["call mom"].hour == 13, (items, note)
+items, note = after_move("Change call mom to 6", ("call mom", "1 pm"), (ALARM, "7 am"))
+assert dict(items)["call mom"].hour in (6, 18) and "calendar" not in note, (items, note)
+for words in ("Move call dad to tomorrow", "Move the dentist to tomorrow"):
+    items, note = after_move(words, ("call mom", "1 pm"), (ALARM, "7 am"))
+    assert dict(items)["call mom"].hour == 13 and dict(items)[ALARM].hour == 7 and "can't find" in note, (words, items, note)
+# "this" is no note, "in Notion" is no note, "my notes" are no files
+for words in ("Make a note of this", "Make a note of that", "Take a note of it", "Take a note in Notion", "Search my notes for code"):
+    assert tools.quick_reply(words) is None, (words, tools.quick_reply(words))
+assert does("Take a note of the code 5512")["text"] and does("Take a note in Notion we plan the trip")["text"] and does("Search my files for notes")["type"] == "file"
+for words in ("Remember this", "Remember that", "Please remember it", "Don't forget that", "Remember this one", "Remember that please", "Remember everything", "Remember what I said"):
+    known = memory.describe()
+    assert tools.quick_reply(words) is None and memory.describe() == known, (words, memory.describe())
+# Turtle types, and leaves Enter to you
+import pc
+typed, kept = [], pc.type_text
+pc.type_text = lambda words: typed.append(words) or ""
+for words, text, told in (("Type hello and press enter", "hello", True), ("Type hello, then hit Enter.", "hello", True), ("Type I'm late and press enter", "I'm late", True), ("Type hello", "hello", False), ("Type I press enter", "I press enter", False)):
+    typed.clear()
+    note = tools.run_actions([does(words)], several)[0]
+    assert typed == [text] and bool(note) == told, (words, typed, note)
+pc.type_text = kept
 # typed on the phone in small letters: a full stop ends a wish there too
 for written in ("Take a note: buy paint. Set a timer for 5 minutes", "Text Anna I'm late. Take a screenshot and send it to me", "Remember that I like tea. Set a timer for 5 minutes.",
                 "Remind me at 5 to call Bob. Add milk to my list", "Text Anna I met Dr. Smith today", "Take a note: ask Dr. Smith about it"):

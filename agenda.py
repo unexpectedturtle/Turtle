@@ -475,6 +475,12 @@ def run(action, reminders=None) -> str:
         return remove(text)
     if do == "move":
         hour = str(action.get("at") or "")
+        said = {w for w in re.findall(r"\w+", text.lower()) if w not in ("the", "my", "a", "an", "to")}
+        fits = [r for r in reminders.items if said <= set(re.findall(r"\w+", r["text"].lower()))] if reminders and said and not find(when_in(text)[2]) else []
+        if len(fits) == 1:                                                         # no such event, but a reminder: "move call mom to 6"
+            if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", hour) and action.get("bare") is True:
+                hour = f"{(int(hour[:2]) - 1) % 12 + 1}{hour[2:]}"                  # morning or evening: like the old time
+            return reminders.move("reminder", at=hour, day=day.isoformat() if day else None, only=fits[0])
         return move(text, day, hour if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", hour) else "", action.get("bare") is True and bool(hour))
     if do == "when":
         found = find(re.sub(r"\bnext\b", "", text))

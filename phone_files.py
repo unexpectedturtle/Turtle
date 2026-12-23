@@ -58,8 +58,10 @@ def find(query: str):
         found = [files.newest_download()]
     elif re.fullmatch(r"(?:my |the )?(?:last|latest|newest) screen ?shot", query, re.I):
         found = pc.screenshots()[-1:]
-    elif query == "it":                          # "find my CV", then "send it to my phone"
+    elif re.fullmatch(r"it|this|that|(?:the|this|that) (?:file|document)", query, re.I):      # "find my CV", then "send it to my phone"
         found = [files.last_found]
+        if not files.last_found:
+            return None, "Which file do you mean? Say its name."
     else:
         found = files.search(re.sub(r"^(?:my|the) ", "", query, flags=re.I))
     for path in found:

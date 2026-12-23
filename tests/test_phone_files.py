@@ -195,6 +195,17 @@ def sent(*said, answer="Sure."):
     return [p[2]["document"][0] if p[0] == "sendDocument" else p[1]["text"] for p in posts]
 
 
+# "the file" is the one just found, never any file with "file" in its name
+import phone_files
+kept, searched = files.search, []
+files.search = lambda words: searched.append(words) or []
+for words in ("the file", "that file", "this document", "The document", "it", "that"):
+    files.last_found = shots / "Screenshot (1).png"
+    assert phone_files.find(words) == (files.last_found, None), words
+    files.last_found = None
+    assert phone_files.find(words) == (None, "Which file do you mean? Say its name."), (words, phone_files.find(words))
+assert not searched
+files.search = kept
 for first in ("Take a screenshot.", "Open my last screenshot."):
     for words in ("Send to my phone.", "Send it to my phone.", "Send that to me.", "Send to me.", "Send me to the Telegram.", "No, send it to my phone.", "Send me the screenshot.",
                   "Send this screenshot to me.", "Send that screenshot to my phone.", "Send the screenshot to my phone.", "Send me the last screenshot.",
