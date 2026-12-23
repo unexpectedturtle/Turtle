@@ -222,9 +222,19 @@ for plain, *others in (("Take a screenshot", "Take a screenshot, Turtle.", "Um, 
     for other in others:
         one, two = (json.dumps(tools.quick_reply(w), sort_keys=True).lower() for w in (plain, other))
         assert one == two and one != "null", (plain, other, one, two)
-for words, clock in (("one at night", "1 am"), ("ten at night", "10 pm"), ("twelve at night", "12 am"), ("seven in the evening", "7 pm"), ("two in the afternoon", "2 pm")):
+for words, clock in (("one at night", "1 am"), ("ten at night", "10 pm"), ("twelve at night", "12 am"), ("seven in the evening", "7 pm"), ("five to two at night", "1:55 am"), ("twenty to eleven in the morning", "10:40 am"), ("ten to nine at night", "8:50 pm"), ("two in the afternoon", "2 pm")):
     spoken_at, written_at = does(f"Remind me at {words} to call Bob")["at"], does(f"Remind me at {clock} to call Bob")["at"]
     assert spoken_at == written_at == clock, (words, spoken_at, written_at)
+# dates in words, and short names of months
+for plain, *others in (("remind me on May 9 at 3 pm to call Bob", "Remind me on May ninth at 3 pm to call Bob", "remind me on the ninth of May at 3 pm to call Bob", "Remind me on 9 May at 3 pm to call Bob"),
+                       ("I have a meeting on October 25 at 3 pm", "I have a meeting on October twenty-fifth at 3 pm", "I have a meeting on October twenty fifth at 3 pm", "I have a meeting on 25 Oct at 3 pm", "I have a meeting on Oct. 25th at 3 pm"),
+                       ("add dentist to my calendar on 6 February at 3 pm", "add dentist to my calendar on 6 Feb at 3 pm", "add dentist to my calendar on the sixth of February at 3 pm", "add dentist to my calendar on Feb 6 at 3 pm")):
+    for other in others:
+        one, two = (json.dumps(tools.quick_reply(w), sort_keys=True).lower() for w in (plain, other))
+        assert one == two and ("day" in one or "date\": \"20" in one), (plain, other, one, two)
+for words in ("Take a note: you may first ask Bob", "Take a note: the second may be better", "Take a note: we march first", "Take a note: the first of many", "Take a note: Jan 7 is not here"):
+    noted = does(words)["text"]
+    assert noted == words.split(": ")[1].replace("Jan 7", "January 7"), noted
 # typed on the phone in small letters: a full stop ends a wish there too
 for written in ("Take a note: buy paint. Set a timer for 5 minutes", "Text Anna I'm late. Take a screenshot and send it to me", "Remember that I like tea. Set a timer for 5 minutes.",
                 "Remind me at 5 to call Bob. Add milk to my list", "Text Anna I met Dr. Smith today", "Take a note: ask Dr. Smith about it"):

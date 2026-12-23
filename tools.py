@@ -759,6 +759,25 @@ def without_sounds(text: str) -> str:
     return re.sub(rf"(?<=[\w%)'\"])[.!?]?,\s*(?:hey )?{CALLED}\W*$", "", text, flags=re.I)
 
 
+_ORDINALS = {word: number for number, word in enumerate(
+    "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth "
+    "twenty-first twenty-second twenty-third twenty-fourth twenty-fifth twenty-sixth twenty-seventh twenty-eighth twenty-ninth thirtieth thirty-first".split(), 1)}
+_SHORT_MONTHS = {name[:3]: name for name in "january february march april june july august september october november december".split()} | {"sept": "september"}
+
+
+def dates_in_digits(text: str) -> str:
+    """"on May ninth", "the ninth of May" -> "May 9", "9 May"; "6 Feb" -> "6 February". The words "may" and "march" alone mean no month."""
+    short = rf"({'|'.join(sorted(_SHORT_MONTHS, key=len, reverse=True))})\b\.?"
+    full = lambda m: _SHORT_MONTHS[m.lower()].title()  # noqa: E731
+    text = re.sub(rf"\b(\d{{1,2}}(?:st|nd|rd|th)?(?: of)?) {short}", lambda m: f"{m[1]} {full(m[2])}", text, flags=re.I)
+    text = re.sub(rf"\b{short} (?=\d{{1,2}}(?:st|nd|rd|th)?\b(?!:))", lambda m: f"{full(m[1])} ", text, flags=re.I)
+    ordinal = "(" + "|".join(word.replace("-", "[- ]") for word in sorted(_ORDINALS, key=len, reverse=True)) + ")"
+    number = lambda word: _ORDINALS[word.lower().replace(" ", "-")]  # noqa: E731
+    months = "January|February|April|June|July|August|September|October|November|December"
+    text = re.sub(rf"\b(?:the )?{ordinal} of ({months}|May|March)\b", lambda m: f"{number(m[1])} {m[2]}", text, flags=re.I)
+    return re.sub(rf"\b({months}|(?<=\bon )(?:May|March)) (?:the )?{ordinal}\b", lambda m: f"{m[1]} {number(m[2])}", text, flags=re.I)
+
+
 def said_once(text: str) -> str:
     """"To-do list, to-do list, to-do list." is one wish. "Volume up, volume up" is two."""
     parts = [p.strip().lower() for p in re.split(r"[.,!?]+", text) if p.strip()]
@@ -1033,7 +1052,7 @@ def quick_reply(text: str, remote=False, _split=True):
     Answer the simplest requests instantly, without asking the AI (saves a few seconds).
     Returns (spoken_reply, actions) or None if the brain should handle it.
     """
-    text = said_once(fix_misheard(without_sounds(text.replace("\u2019", "'"))))      # phones write don\u2019t with a curly apostrophe
+    text = said_once(dates_in_digits(fix_misheard(without_sounds(text.replace("\u2019", "'")))))      # phones write don\u2019t with a curly apostrophe
     if _split:                                            # only the name of a list: you want to hear it
         name = LIST_NAME.fullmatch(text)
         if name:
@@ -1897,7 +1916,7 @@ def parse_reminder(t: str):
     t = re.sub(r"\b(?:on )?weekday (?=(?:morning|afternoon|evening|night)s?\b)", "weekdays in the ", t)
     part = _PART_OF_DAY.search(t)
     if part:
-        t = t[:part.start()] + ("every day" if part.group(0).startswith("every") else "") + t[part.end():]
+        t = re.sub(r"\s+", " ", t[:part.start()] + ("every day" if part.group(0).startswith("every") else "") + t[part.end():])       # "ten to nine  tomorrow"
         part = part.group(1) or "night"
     t = re.sub(r"\bhalf an hour\b", "30 minutes", _plain_times(re.sub(r" ?\bo'?clock\b", "", t)))
     # Take the day words out, so they don't end up inside the reminder's text.

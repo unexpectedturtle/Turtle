@@ -52,6 +52,7 @@ next number and the date.
 - "Turn off my alarm at 9 am" works, and "delete all my reminders" says how many alarms went with them
 - "Um", "so", "okay" before a wish and "Turtle" after it no longer change what happens: "Um, remind me at 6 to buy bread, Turtle" saves "buy bread"
 - Times written as "9am", "quarter past 8pm", "twelve at night" and "from seven to eight" are read right. "One at night" is 1 AM, not 1 PM
+- Dates in words and short months are understood: "on May ninth", "the ninth of May", "6 Feb". Before, such a reminder rang today
 - Two wishes typed on the phone in small letters are kept apart: "remember that i like tea. set a timer for 5 minutes" does both
 - The quiz no longer counts "asymmetric" as right for "symmetric", "decryption" for "encryption" or "HTTPS" for "HTTP"
 - More files stay on the laptop when you ask for them on the phone: backup codes, access codes, security questions, LastPass lists and some names in other languages
