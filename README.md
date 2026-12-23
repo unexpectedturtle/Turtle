@@ -136,8 +136,9 @@ never programs or anything named like a password or key, and nothing over 49 MB.
 *"open WhatsApp"*, *"play Despacito"*, *"close Discord"*, *"click Play"*, *"type hello"*, *"open Spotify, take a screenshot and send it to me"* work from the phone too,
 and so do `/open spotify`, `/play` and a song, and **`/photo`** or *"take a photo with my camera and send it to me"* (one photo; the camera's light goes on).
 It also switches files and screenshots on. *"Stop letting my phone control my laptop"* ends it, and a newly linked phone starts without it.
-What the phone can never do: delete anything, open system tools such as the Command Prompt, press buttons that delete, send or buy, write to other people,
-run security checks, or change the bot's own switches. The AI never clicks, types or takes a photo on its own idea. When the laptop is locked, apps start behind
+What the phone can never do: delete files, notes, tasks, events or what Turtle remembers (one reminder or timer can be cancelled, not all at once), open system
+tools such as the Command Prompt, open files that look like passwords, press buttons that delete, send or buy, press anything in Explorer or the Start menu,
+write to other people, run security checks, or change the bot's own switches. The AI never clicks, types or takes a photo on its own idea. When the laptop is locked, apps start behind
 the sign-in screen, there is no picture of the screen, and Turtle can't unlock it.
 
 ### The guard
@@ -148,13 +149,15 @@ Once your phone is linked, Turtle looks after the laptop while you are away.
 - **At once:** *"guard my laptop"*, *"guard my laptop for 2 hours"* or *"I'm going away, look after my laptop"*, at the laptop or on the phone (`/guard`, `/guard 2 hours`).
   It starts when nobody has touched the laptop for ten seconds, and after a minute at the latest.
 
-When someone touches it, you get a message, a picture of the screen and a photo from the camera on your phone, and then the laptop is locked. The pictures need
-*"let my phone control my laptop"*; without it you get only the message and the lock. They are not saved on the laptop.
+When someone touches it, you get a message, a picture of the screen and a photo from the camera on your phone, and then the laptop is locked. The photo needs
+*"let my phone control my laptop"*, and the picture of the screen at least *"let my phone get my files"*; without them you get only the message and the lock.
+They are not saved on the laptop. Without internet Turtle keeps trying for an hour.
 
 - Turtle can't know who it is: **if you come back yourself after 30 minutes, it does the same to you.** Sign in and go on. *"Set the guard to 60 minutes"* changes the time
   (up to 4 hours), *"turn off the guard"* switches it off, *"turn on the guard"* on. A film or a game in full screen doesn't count as being away.
-- *"I'm back"* or *"stop guarding"* ends "guard my laptop", and so does signing in. Once it is on, it only listens to that at the laptop if you taught it your voice
-  ("Only your voice"); from your phone it always does.
+- *"I'm back"* or *"stop guarding"* ends "guard my laptop", and so does signing in. Once it is on, or while the laptop is locked, nobody can switch it off, shorten it
+  or stop the Telegram bot by voice, unless you taught Turtle your voice ("Only your voice"); from your phone it always works.
+- While the laptop is locked and Turtle doesn't know your voice, it only does harmless things: the time, a timer, the music and the volume. It reads nothing of yours aloud.
 - It works only while the laptop is on and awake, Turtle is running and there is internet. The lock doesn't need internet.
 - Everyone who uses Turtle links their own bot, so your guard only ever writes to you.
 

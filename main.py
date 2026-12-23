@@ -133,6 +133,8 @@ class Assistant(threading.Thread):
             log.warning("Voice ID unavailable: %s", error)
         self.reminders = tools.Reminders()
         self.brain = brain.Brain(self.reminders)
+        import pc
+        self.brain.stranger = lambda: not self.knows_voice() and pc.locked()
         self.brain.resume()
         self.mic = Microphone()
         try:
@@ -790,6 +792,8 @@ def run_gui():
             return ("Okay. From now on every reminder and timer is also sent to your phone." if do == "copy_on"
                     else "Okay. Only reminders you set from your phone are sent to your phone.")
         if do == "stop":
+            if watchman.held():
+                return guard.NOT_BY_VOICE
             if the_bot():
                 the_bot().stop(for_good=True)
             return "The Telegram bot is off."
@@ -814,7 +818,8 @@ def run_gui():
     tools.UI_HOOKS["phone_message"] = lambda words, private=False: the_bot().message_me(words, private) if the_bot() else "The Telegram bot is not ready."
     tools.UI_HOOKS["phone_call"] = lambda words: (the_bot().voice_call(words, assistant.voice.render)
                                                   if the_bot() and assistant.voice else "The Telegram bot is not ready.")
-    tools.UI_HOOKS["phone_file"] = lambda do, query: the_bot().phone_file(do, query) if the_bot() else "The Telegram bot is not ready."
+    tools.UI_HOOKS["phone_file"] = lambda do, query: (guard.NOT_BY_VOICE if do in ("files_off", "control_off") and watchman.held()
+                                                      else the_bot().phone_file(do, query) if the_bot() else "The Telegram bot is not ready.")
 
     import guard
     watchman = guard.Guard(lambda: bot[0] if bot else None, knows_voice=assistant.knows_voice)

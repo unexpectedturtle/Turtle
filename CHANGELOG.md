@@ -9,12 +9,14 @@ next number and the date.
 
 **Added**
 - "Let my phone control my laptop", said once at the laptop, lets you open and close apps, play music, click, type and do several things in
-  one message from Telegram ("open Spotify, take a screenshot and send it to me"). It is off until you say so. Nothing can be deleted from the
+  one message from Telegram ("open Spotify, take a screenshot and send it to me"). It is off until you say so. No files, notes, tasks or events can be deleted from the
   phone, and the AI never clicks or types on its own idea
 - "Take a photo with my camera and send it to me", or /photo, sends one photo from the laptop's camera to your own phone
 - The guard: when nobody has touched the laptop for 30 minutes, the next touch sends you a message, a picture of the screen and a photo, and
   locks the laptop. "Guard my laptop", "guard my laptop for 2 hours" and "I'm going away, look after my laptop" start it at once. You can
   change the time or switch it off. It only works with your own linked phone
+- While the laptop is locked and Turtle doesn't know your voice, it no longer reads your notes, calendar or messages aloud, and sends nothing
+- Nothing can be forgotten from the phone any more: "play a song and wipe our conversations" did that before
 - "Open WhatsApp" opens the app if you installed it, and not the website any more. The same goes for other sites that have an app
 - "What is this?" names what your mouse points at in any picture or window, such as the wheel of a car or a gadget, and tells you
   about it. "What's on my screen?" now describes the pictures too, not only the words. For this, a picture of that one window goes to

@@ -44,10 +44,14 @@ def _inside(path: Path) -> list:
     return list(path.parts[-4:])
 
 
+def secret(path: Path) -> bool:
+    return path.suffix.lower() in KEY_FILES or any(looks_secret(part) for part in _inside(path))
+
+
 def sendable(path: Path) -> bool:
     try:
-        return (path.is_file() and not path.is_symlink() and path.suffix.lower() in files.SAFE and path.suffix.lower() not in KEY_FILES
-                and not any(looks_secret(part) for part in _inside(path)) and 0 < path.stat().st_size <= LIMIT)
+        return (path.is_file() and not path.is_symlink() and path.suffix.lower() in files.SAFE
+                and not secret(path) and 0 < path.stat().st_size <= LIMIT)
     except OSError:
         return False
 
@@ -71,6 +75,19 @@ def find(query: str):
     if any(found):
         return None, "I found it, but I don't send that kind of file: programs, secrets and very big files stay on the laptop."
     return None, f"I couldn't find a file called {query}."
+
+
+def screen_for_phone() -> tuple:
+    """(the picture, "") or (b"", why not)."""
+    import screen
+    try:
+        title = screen.window_in_front()[1]
+    except OSError:
+        title = ""
+    if screen.keeps_secrets(title):
+        return b"", "The window in front may show passwords, so I don't send a picture of the screen."
+    picture = whole_screen()
+    return picture, "" if picture else "I couldn't take a picture of the screen. It may be locked."
 
 
 def whole_screen() -> bytes:

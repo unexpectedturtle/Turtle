@@ -46,6 +46,8 @@ VOICE_LIMIT = 2 * 1024 * 1024            # a minute of voice is far smaller
 ASK_LIFE = 10 * 60                       # so long a button ("Add a task") waits for your words
 LONGEST = 1500                           # letters in one message to Turtle; a minute of talking is about a thousand
 SOON, PATIENT = (2, 10, 30), (5, 15, 30, 60, 120)     # seconds between tries without a connection: an answer to you, a reminder
+AN_HOUR = PATIENT + (300,) * 11           # what the guard saw
+TYPING = re.compile(r"\b(?:type|dictate)\b|^(?:please )?write\b", re.I)          # what you let Turtle type may be a password: not in the log
 NOT_FROM_HERE = "I can't do that from Telegram."
 # Forgetting and renaming happen while a sentence is being read, so they are stopped before that.
 MEMORY = re.compile(r"^(?:please )?(?:(?:can|could) you )?(?:forget|call me|my name is|my name's|i am called|i'm called|"
@@ -177,6 +179,7 @@ class Bot:
         self.voices = []                     # when voice messages were turned into words
         self.notify = notify
         self.turtle = brain.Brain(reminders)
+        self.turtle.recheck = self._rights
         self.turtle.remote = True            # its own brain: nothing is shared with what you say at the laptop
         self._stop = None
         self.asking, self.asked_at = None, 0.0     # the button that is waiting for your words, and since when
@@ -267,7 +270,7 @@ class Bot:
         def go():
             for name, content, kind in pictures:
                 try:
-                    self._keep_trying(PATIENT, lambda: self.send_file(token, owner, name, content, kind))
+                    self._keep_trying(AN_HOUR, lambda: self.send_file(token, owner, name, content, kind))
                     write_log(f"turtle: ({name})")
                 except Exception as error:
                     log.warning("Telegram picture: %s", scrub(error)[:200])
@@ -372,7 +375,7 @@ class Bot:
             heard = f"I heard: {text}\n"
         if not text:
             return self.send(token, chat["id"], "I can only read written and voice messages.")
-        write_log(f"you: {text}")
+        write_log(f"you: {'(something to type)' if TYPING.search(text) else text}")
         self.turtle.private = False
         # while a button waits for your words ("Add a task"), they are not a request for a file
         if time.time() - self.asked_at > ASK_LIFE:           # you did something else in between
@@ -443,9 +446,9 @@ class Bot:
     def _send_wanted(self, token, chat, do, query) -> str:
         try:
             if do == "screenshot":
-                picture = phone_files.whole_screen()
-                if not picture:
-                    return "I couldn't take a picture of the screen. It may be locked."
+                picture, problem = phone_files.screen_for_phone()
+                if problem:
+                    return problem
                 self.send_file(token, chat, "screen.png", picture)
                 return "Here's your screen."
             if do == "photo":
@@ -479,7 +482,7 @@ class Bot:
                     else "Okay. Your phone can no longer get files or screenshots.")
         if do == "control_on":
             change(phone_control=True, phone_files=True)
-            return "Okay. Your phone can now control this laptop: apps, music, typing, screenshots, files and the camera. It can't delete anything."
+            return "Okay. Your phone can now control this laptop: apps, music, typing, screenshots, files and the camera. It can never delete your files, notes, tasks or events."
         if do == "control_off":
             change(phone_control=False)
             return "Okay. Your phone can no longer control this laptop." + (" It can still get files and screenshots." if settings().get("phone_files") else "")
@@ -637,7 +640,13 @@ class Bot:
                     return "Write it like this: /note buy a cable"
                 text, own, asked = f"take a note {rest}", True, None
             elif name == "guard":
-                text, own, asked = ("stop guarding my laptop" if rest.lower() in ("off", "stop") else f"guard my laptop{f' for {rest}' if rest else ''}"), True, None
+                import guard
+                words = rest.lower().strip(" .!")
+                text = {"": "guard my laptop", "off": "stop guarding my laptop", "stop": "stop guarding my laptop", "on": "turn on the guard", "status": "is the guard on"}.get(
+                    words, f"guard my laptop for {re.sub(r'^for ', '', words)}{' minutes' if words.isdigit() else ''}")
+                own, asked = True, None
+                if not guard.parse(text):
+                    return "Write it like this: /guard, /guard 2 hours, /guard on or /guard off"
             elif name in LAPTOP:
                 sentence, usage = LAPTOP[name]
                 if usage and not re.fullmatch(r"[^\n]{1,100}" if name in ("open", "play") else r"[A-Za-z0-9 %.]{1,25}", rest or ""):
@@ -660,8 +669,6 @@ class Bot:
             text = ASK[asked][1](text)
         if not own and MEMORY.search(text):
             return "Changing what I remember only works at the laptop."
-        saved = settings()
-        self.turtle.control, self.turtle.files = saved.get("phone_control") is True, bool(saved.get("phone_files"))
         try:
             before = list(self.reminders.items)
             reply = self.turtle.handle(text)[0] or "Done."
@@ -671,16 +678,23 @@ class Bot:
             log.error("Telegram request failed: %s", scrub(error))
             return "Sorry, that didn't work."
 
+    def _rights(self):
+        saved = settings()
+        self.turtle.control, self.turtle.files = saved.get("phone_control") is True, bool(saved.get("phone_files"))
+
     def _mark_phone(self, before):
         """A reminder set from the phone must also reach the phone: you may not be at the laptop."""
         with self.reminders.lock:
             new = [r for r in self.reminders.items if r not in before and r not in self.reminders.read_later]
             if new:
+                for kind, one in self.turtle.made.items if self.turtle.made else ():          # "cancel it" must still find it
+                    if kind == "reminder" and one in new:
+                        one["phone"] = True
                 for item in new:
                     item["phone"] = True
                 self.reminders._save()
 
-    def tell(self, words: str, optional=False, lost="", private=False):
+    def tell(self, words: str, optional=False, lost="", private=False, waits=None):
         """Send you a message (a reminder that came due). Never holds up the caller.
         optional: only if you said "send my reminders to Telegram too". lost: what the laptop shows if it never got through.
         private: from your copied text or screen, so not written in the log."""
@@ -690,7 +704,7 @@ class Bot:
 
         def go():
             try:
-                self.send(token, saved["owner"], words, PATIENT)       # in a private chat, the chat is you
+                self.send(token, saved["owner"], words, waits or PATIENT)       # in a private chat, the chat is you
                 write_log(f"turtle: {'(private)' if private else words}")
             except Exception as error:
                 log.warning("Telegram: %s", scrub(error)[:200])

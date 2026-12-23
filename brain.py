@@ -106,6 +106,7 @@ OFFERS = re.compile(r"[^.!?]*\b(anything else|something else|what else|what can 
 # Words that ask for nothing: the small offline AI has answered them with random jobs.
 NO_REQUEST = re.compile(r"\W*(?:(?:no|nope|nah|nothing|cool|nice|great|good|not now|not really|it's fine|that's fine)\b\W*)+",
                         re.IGNORECASE)
+NOT_ALL = "I can't do all of that from Telegram."
 NOT_FROM_PHONE = "I can't do that from Telegram."
 ASK_FOR_CONTROL = 'If you want that, say "let my phone control my laptop" at the laptop.'
 HISTORY_LETTERS = 4500           # how much earlier talk is sent along with a question
@@ -170,16 +171,33 @@ PHONE_CONTROL = ("open_app", "open_website", "play_music", "media", "google_sear
                  "briefing", "widget", "dashboard", "mascot", "own_windows", "voice", "translate", "screen", "copied", "messages")
 
 
+def _all_of_them(action) -> bool:
+    """"Cancel all my alarms", "delete my reminders": not one, but every one."""
+    what, kind = str(action.get("what") or ""), str(action.get("kind") or "")
+    return bool(re.search(r"\b(?:all|every|each|both|everything)\b", what)) or kind.endswith("s") and set(what.split()) <= {"my", "the", "of"}
+
+
 def with_control(action, files=False) -> bool:
     """What your phone may do on top of from_phone(), once it may control the laptop. files: it may also get files and screenshots."""
     kind, do = action.get("type"), action.get("do")
     return (kind in PHONE_CONTROL
             or kind == "laptop" and do in ("show_desktop", "open_screenshot", "settings")
-            or kind == "reminders" and do in ("cancel", "move")
+            or kind == "reminders" and (do == "move" or do == "cancel" and not _all_of_them(action))
             or kind == "calendar" and do == "move"
             or kind == "file" and do in ("find", "open", "open_found", "downloads", "last_download")
             or kind == "telegram" and do in ("send_file", "screenshot") and files
             or kind == "telegram" and do == "photo")
+
+
+# What a voice Turtle doesn't know may still do while the laptop is locked: nothing that tells something about you, or that speaks for you.
+WHILE_LOCKED = ("answer", "set_reminder", "weather", "fun", "sleep", "news")
+LOCKED = "The laptop is locked, and I can't tell who you are. Sign in first, or teach me your voice."
+
+
+def while_locked(action) -> bool:
+    kind, do = action.get("type"), action.get("do")
+    return (kind in WHILE_LOCKED or kind == "laptop" and do in PHONE_LAPTOP or kind == "media" and from_phone(action) or kind == "reminders" and do == "left"
+            or kind == "guard")                          # guard.py decides that itself
 
 
 def laptop_status() -> str:
@@ -212,6 +230,9 @@ class Brain:
     last_said = ""
     to_send = ("", False)        # what "it" is in "send it to my phone": the last answer that was not about sending, and whether it is private
     about_sending = False        # the last answer was only about sending
+    last_private = False         # was last_said private?
+    stranger = None              # a function: is the laptop locked, and could anybody be speaking?
+    recheck = None               # a function that reads again what your phone may do: you can end that while an answer is being made
     remote = False               # True for the Telegram bot's brain: only the safe jobs in from_phone()
     control = files = False      # from the phone: you allowed it, at the laptop, to control the laptop, to get files
     quiz = None                  # the quiz that is going on (see study.py)
@@ -268,6 +289,15 @@ class Brain:
 
     def _answer(self, text, say_now):
         text = tools.fix_misheard(text)
+        if self.recheck:
+            self.recheck()
+        if self.stranger and self.stranger():
+            self.last_source, self.private = "instant", False
+            quick = tools.quick_reply(text, remote=True)               # remote: nothing about you is read or forgotten
+            if quick is None or not all(while_locked(a) for a in quick[1]):
+                return LOCKED, False
+            notes, sleep, replace = tools.run_actions(quick[1], self.reminders)
+            return " ".join(part for part in ([] if replace else [quick[0]]) + notes if part).strip() or "Done.", sleep
         if self.pending:
             answer = self._permission_answer(text, say_now)
             if answer:
@@ -283,7 +313,7 @@ class Brain:
                 return answer, False
         asked, self.asked = self.asked, None
         if asked and not self.limited:
-            self.asked = asked                    # if a file is in use, it can be said again
+            self.asked, asked.phone = asked, self.remote                    # if a file is in use, it can be said again
             picked = followup.choose(text, asked, self.reminders)
             self.asked = None
             if picked:
@@ -293,7 +323,7 @@ class Brain:
                 return final, False
         made, self.made = self.made, None
         if made and not self.limited:
-            self.made = made                      # if a file is in use, it can be said again
+            self.made, made.phone = made, self.remote                      # if a file is in use, it can be said again
             about_it = followup.answer(text, made, self.reminders)
             self.made = None
             if about_it:
@@ -311,7 +341,7 @@ class Brain:
             quick = None                              # "Your calendar or your to-do list?" - "My calendar.": that is your answer
         self._drop_forgotten()
         if quick is not None and any(a.get("type") == "repeat" for a in quick[1]):
-            self.last_source = "instant"
+            self.last_source, self.private = "instant", self.last_private
             return (self.history and self.last_said or "I haven't said anything yet."), False
         if quick is None and not self.remote and SEND_THAT.fullmatch(words):
             quick, sending = self._send_that(), True
@@ -358,12 +388,14 @@ class Brain:
         if self.limited and any(a.get("type") == "screen" for a in actions if isinstance(a, dict)):
             after_looking = []
         if self.remote:
+            if self.recheck:
+                self.recheck()
             actions = [{**a, "do": "read"} if a.get("type") == "todo" and a.get("do") == "show" else a for a in actions]     # in words
             # Filtered here, before any job can run. "How's my laptop" answers in words: no window opens.
             if any(a.get("type") == "dashboard" and a.get("show", True) for a in actions):
                 actions = [a for a in actions if a.get("type") != "dashboard"] + [{"type": "answer", "text": laptop_status()}]
             refused = [a for a in actions if not self._may(a, quick is not None)]
-            actions = [{**a, "phone": True} if a.get("type") == "guard" else a for a in actions if a not in refused]
+            actions = [{**a, "phone": True} if a.get("type") in ("guard", "file", "click") else a for a in actions if a not in refused]
             if refused:
                 say = NOT_FROM_PHONE                  # whatever the AI claimed, it isn't happening
                 if not self.control and any(with_control(a) for a in refused):
@@ -371,7 +403,7 @@ class Brain:
                 if not actions:
                     self._remember(text, say, keep=False)
                     return say, False
-                say = "I can't do all of that from Telegram."
+                say = NOT_ALL
 
         for kind, job in (("copied", self._copied), ("screen", self._screen), ("messages", self._messages), ("quiz", self._start_quiz), ("translate", self._translate),
                           ("webcheck", self._webcheck), ("pccheck", self._pccheck)):
@@ -391,9 +423,10 @@ class Brain:
                     said = self.last_said = f"{said} {more}"
                     self.to_send = said, self.private
                     self.history[-1] = (self.history[-1][0], f"{self.history[-1][1]} {more}")
-                return said, sleep
+                return (f"{said} {NOT_ALL}" if refused else said), sleep
             if special:
-                return job(text, special, say_now), False
+                said = job(text, special, say_now)
+                return (f"{said} {NOT_ALL}" if refused else said), False
 
         # Finding a song takes a few seconds: say something first so Turtle doesn't seem frozen.
         if say_now and any(isinstance(a, dict) and a.get("type") == "play_music" and a.get("query")
@@ -442,11 +475,11 @@ class Brain:
             self.wiped, self.history, self.last_said, self.to_send = memory.wiped, [], "", ("", False)
 
     def _remember(self, text, final, short=None, keep=True, about_sending=False):
-        if keep:
+        if keep and not self.remote:                   # what you do on your phone is not in the laptop's diary
             import diary
             answer = "" if self.last_source == "none" else final        # "I can't think right now" is no answer
             diary.keep(text, diary.NOT_KEPT if self.private else answer, self.last_source)
-        self.last_said = final
+        self.last_said, self.last_private = final, self.private
         self.about_sending = about_sending
         if not about_sending:
             self.to_send = final, self.private

@@ -12,7 +12,14 @@ import subprocess
 import time
 
 RISKY = re.compile(r"delete|remove|erase|format|uninstall|reset|send|submit|post|publish|buy|purchase|pay|order|checkout|transfer|"
-                   r"confirm|accept|agree|allow|approve|continue|proceed|share|donate|bid|place|unsubscribe|replace|block|grant|clear|trash|close without saving|authori[sz]e|yes|ok|shut ?down|restart|sign ?out|log ?out|discard|empty|don't save|don’t save|install|run", re.I)
+                   r"confirm|accept|agree|allow|approve|continue|proceed|share|donate|bid|place|unsubscribe|replace|block|grant|clear|trash|close without saving|authori[sz]e|yes|ok|shut ?down|restart|sign ?out|log ?out|discard|empty|don't save|don’t save|install|run|"
+                   # the same in other languages, as the buttons have the language of the program
+                   r"slett|slet|fjern|send inn|kjøp|køb|betal|bestill|bestil|godta|godkjenn|godkend|bekreft|bekræft|accepter|installer|ta bort|radera|skicka|köp|betala|beställ|godkänn|bekräfta|"
+                   r"löschen|entfernen|senden|absenden|kaufen|bezahlen|bestellen|bestätigen|akzeptieren|zustimmen|installieren|überweisen|verwijderen|verzenden|versturen|kopen|betalen|bevestigen|"
+                   r"supprimer|effacer|envoyer|acheter|payer|commander|confirmer|eliminar|borrar|enviar|comprar|pagar|confirmar|aceptar|instalar|excluir|apagar|aceitar|"
+                   r"sil|gönder|göndər|satın al|öde|ödə|onayla|təsdiqlə|təsdiq et|kabul et|qəbul et|удалить|отправить|купить|оплатить|подтвердить|принять|установить", re.I)
+# From the phone nothing is pressed in Explorer and the Start menu: a "button" there can be a program, or a Command Prompt.
+STARTS_PROGRAMS = {"explorer", "searchhost", "searchapp", "startmenuexperiencehost", "shellexperiencehost", ""}
 LIKE_NAMES = ("Add to Liked Songs", "Save to Your Library")
 # The name comes in through environment variables, so nothing you say ever becomes part of the command.
 SCRIPT = r"""
@@ -73,6 +80,10 @@ def run(action) -> str:
         return "Spotify isn't open. Say \"open Spotify\" first."
     if not handle:
         return "I don't see an open window."
+    if action.get("phone") and not like:
+        import pc
+        if next((program for one, program, _title in pc.windows() if one == handle), "") in STARTS_PROGRAMS:
+            return "I don't press anything there from your phone, because it could start a program. Say: open, and the app's name."
     try:
         for name in LIKE_NAMES if like else (target,):
             said = press(handle, name)

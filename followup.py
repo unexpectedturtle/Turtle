@@ -20,12 +20,14 @@ _STOP_IT = re.compile(rf"{_LEAD}(?:stop|end|turn off|switch off) (?:it|that)|{_L
 _PAUSE_IT = re.compile(rf"{_LEAD}pause (?:it|that)(?: please)?")
 WHICH = "Which one should I cancel? Say, for example: cancel my alarm at seven, or cancel all my reminders."
 GONE = "That one isn't there any more."
+ONLY_HERE = "I only delete things when you ask me at the laptop."
 # The AI knows only "clear all reminders", so your own words must speak of all of them ("I don't need it any more, that's all" does not).
 EVERYTHING = re.compile(r"\b(?:reminders|alarms|timers|them|both|everything)\b|\ball (?:of (?!it\b|that\b|this\b)|my\b|the\b)|\b(?:every|each)(?: single)? (?:one|alarm|reminder|timer)\b", re.I)
 
 
 class Made:
     """The things your last wish made, and how you said it."""
+    phone = False                           # said on the phone: reminders may be cancelled, everything else stays
 
     def __init__(self, items=(), day=False, unit=""):
         self.when = time.monotonic()
@@ -129,6 +131,8 @@ def answer(text: str, it: Made, reminders):
 
 
 def _cancel_it(m, words: str, it: Made, reminders):
+    if it.phone and any(kind != "reminder" for kind, _ in it.items):
+        return ONLY_HERE, it
     place = {"calendar": "calendar", "notes": "note"}.get(m["place"], "todo") if m["place"] else None
     if place and any(kind != place for kind, _ in it.items) or m["named"] and any(_name(*one) != m["named"] for one in it.items):
         timed = m["named"] in ("timer", "alarm", "reminder") and all(kind == "reminder" for kind, _ in it.items)
@@ -151,6 +155,7 @@ _PLACES = {"first": 0, "1st": 0, "second": 1, "2nd": 1, "third": 2, "3rd": 2, "f
 
 class Asked:
     """What Turtle asked back: what you wanted, and the things it read out, in that order."""
+    phone = False                           # as in Made
 
     def __init__(self, action: dict, choices: list):
         self.action, self.choices, self.when = action, list(choices), time.monotonic()
@@ -199,6 +204,8 @@ def choose(text: str, it: Asked, reminders):
             or re.fullmatch(rf"{_LEAD}(?:that's|that is) (?:all|it|okay|ok|fine)(?: thanks| thank you)?", words):
         return "Okay, I changed nothing.", None
     calendar, do = it.action["type"] == "calendar", it.action["do"]
+    if it.phone and (do == "remove" or re.match(rf"{_LEAD}(?:cancel|delete|remove|undo|scrap|erase|clear|take)\b", words)) and (it.action["type"] != "reminders" or re.search(r"\b(?:all|both)\b", words)):
+        return ONLY_HERE, it
     if it.action["type"] in ("todo", "note"):
         return _from_the_list(words, it)
     if calendar and do == "list" and len(it.choices) == 1:                              # "Tomorrow you have: Dentist." - "Cancel it." - "Move it to 4."
@@ -223,6 +230,8 @@ def choose(text: str, it: Asked, reminders):
     many, named = len(it.choices), re.fullmatch(r"(?:the )?(both|all)(?: of)?(?: them| these| those)?(?: (two|three|four))?|(?:them|these|those) (both|all)", said)
     if named and None in it.choices:
         return None
+    if named and it.phone and do != "move":
+        return ONLY_HERE, it
     if named:
         if do == "move":
             return "I move one at a time. Tell me which one.", Asked(it.action, it.choices)

@@ -186,6 +186,11 @@ def open_path(path: Path) -> str:
 
 def run(action) -> str:
     global last_found
+    if action.get("phone") and action.get("do") in ("open", "open_found", "last_download"):          # then "send me a screenshot" would show it
+        import phone_files
+        path = {"open": lambda: next(iter(search(str(action.get("query") or "").strip())), None), "open_found": lambda: last_found, "last_download": newest_download}[action["do"]]()
+        if path and phone_files.secret(path):
+            return "That looks like passwords or keys, so I only open it when you ask me at the laptop."
     do, query = action.get("do"), str(action.get("query") or "").strip()
     if do == "downloads":
         _start(known_folder("downloads"))

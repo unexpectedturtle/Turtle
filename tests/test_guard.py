@@ -50,7 +50,7 @@ pc.lock = lock
 bot = Bot()
 watch = guard.Guard(lambda: bot)
 telegram_bot.change(owner=1, phone_control=True, phone_files=True)
-ALL = ["message", "screen", "camera", "lock", ("pictures", ["screen.png", "photo.jpg"])]
+ALL = ["message", "camera", "screen", "lock", ("pictures", ["screen.png", "photo.jpg"])]
 
 
 def passes(seconds, touch=False):
@@ -102,7 +102,10 @@ signs_in()
 state["busy"] = True
 passes(3 * 3600)
 assert touched() == []
+passes(3 * 3600)
 state["busy"] = False
+passes(60)
+assert touched() == []                                  # the film is over, and you take the mouse
 
 # ---- Turtle's own key presses (volume from your phone) are nobody's hand, and don't start the 30 minutes again
 passes(29 * 60)
@@ -182,7 +185,13 @@ assert "stopped" in say("stop guarding my laptop")      # nobody has left yet
 say("guard my laptop")
 passes(20)
 assert say("stop guarding my laptop") == guard.NOT_BY_VOICE and say("turn off the guard") == guard.NOT_BY_VOICE and say("set the guard to 4 hours") == guard.NOT_BY_VOICE
+assert say("guard my laptop for one minute") == guard.NOT_BY_VOICE and watch.held()      # that would end it after a minute
 assert touched() == ALL
+state["locked"] = True
+passes(5)
+assert say("turn off the guard") == guard.NOT_BY_VOICE and guard.saved()["on"]             # nor at the sign-in screen
+signs_in()
+say("guard my laptop")
 passes(20)
 watch.knows_voice = lambda: True                        # it only listens to your own voice
 assert "stopped" in say("I'm back") and touched() == []
@@ -246,7 +255,9 @@ for what in ("screen", "camera", "both", "phone"):
         pass
     assert "lock" in happened, (what, happened)
     if what != "phone":
-        assert "couldn't get a picture" in told[-1], (what, told)
+        assert ("take a picture of the screen" in told[-1]) is (what != "camera") and ("photo from the camera" in told[-1]) is (what != "screen"), (what, told)
+    else:
+        assert ("pictures", ["screen.png", "photo.jpg"]) in happened
     phone_files.whole_screen, camera.photo = good[:2]
     if what == "phone":
         Bot.tell = kept
@@ -255,14 +266,30 @@ passes(3600)
 pc.lock = lambda: happened.append("lock") or "I couldn't lock the laptop."
 touched()
 assert "couldn't lock" in told[-1]
+passes(200)
+assert touched() == []                                  # one alert, not one every few seconds
+passes(310)
 pc.lock = lock
+assert "lock" in touched()                              # but not 30 free minutes either
+
+# ---- a camera that hangs doesn't hold up the lock
+signs_in()
+passes(3600)
+good, release = camera.photo, threading.Event()
+camera.photo = lambda seconds: (release.wait(5), b"late")[1]
+guard.LOCK_AFTER, real_wait = 0.1, guard.LOCK_AFTER
+pc.lock = lambda: (happened.append("lock"), release.set(), "Locking your laptop.")[2]
+begun = time.monotonic()
+assert touched()[-2:] == ["lock", ("pictures", ["screen.png", "photo.jpg"])] and time.monotonic() - begun < 2
+camera.photo, pc.lock, guard.LOCK_AFTER = good, lock, real_wait
 
 # ---- the pictures only if your phone may have them
 signs_in()
-for control, files, expect in ((False, False, ["message", "lock", ("pictures", [])]), (False, True, ["message", "screen", "lock", ("pictures", ["screen.png"])])):
+for control, files, expect in ((False, False, ["message", "lock", ("pictures", [])]), (False, True, ["message", "screen", "lock", ("pictures", ["screen.png"])]),
+                               (True, False, ["message", "camera", "lock", ("pictures", ["photo.jpg"])])):
     telegram_bot.change(phone_control=control, phone_files=files)
     passes(3600)
-    assert touched() == expect and "let my phone control my laptop" in told[0], (control, files, happened, told)
+    assert touched() == expect and ("let my phone control my laptop" in told[0]) is not control, (control, files, happened, told)
     signs_in()
 telegram_bot.change(phone_control=True, phone_files=True)
 
@@ -273,16 +300,16 @@ for words, do, minutes in (("Guard my laptop", "watch", None), ("guard my laptop
                            ("watch my laptop until I'm back", "watch", None), ("start guarding", "watch", None), ("Can you guard the laptop for 45 minutes?", "watch", 45), ("guard my laptop for an hour and a half", "watch", 90),
                            ("set the guard to 10 minutes", "minutes", 10), ("change the guard time to 45 minutes", "minutes", 45), ("Set the guard timer to one hour", "minutes", 60), ("guard my laptop after 20 minutes", "minutes", 20),
                            ("turn off the guard", "off", None), ("turn the guard off", "off", None), ("switch on the security system", "on", None), ("always guard my laptop", "on", None), ("don't guard my laptop anymore", "off", None),
-                           ("stop guarding my laptop", "stop", None), ("is the guard on?", "status", None), ("are you guarding my laptop", "status", None)):
+                           ("stop guarding my laptop", "stop", None), ("guard my laptop for 1.5 hours", "watch", 90), ("is the guard on?", "status", None), ("are you guarding my laptop", "status", None)):
     for remote in (False, True):
         got = tools.quick_reply(words, remote=remote)
         assert got == ("", [{"type": "guard", "do": do, **({"minutes": minutes} if minutes else {})}]), (words, got)
 both = tools.quick_reply("guard my laptop and set the volume to 0")
 assert [a["type"] for a in both[1]] == ["guard", "laptop"], both
-for words in ("remind me to guard my laptop", "don't guard my laptop", "how do I guard my laptop", "I'm going away", "I'm leaving", "watch a movie", "what is a security guard", "look after my dog", "guard",
+for words in ("stop watching", "stop protecting", "stop looking after", "remind me to guard my laptop", "don't guard my laptop", "how do I guard my laptop", "I'm going away", "I'm leaving", "watch a movie", "what is a security guard", "look after my dog", "guard",
               "is my laptop safe", "protect my files", "watch my laptop screen", "who guards the president", "set a timer for 10 minutes", "add guard my laptop to my to-do list"):
     got = tools.quick_reply(words)
-    assert not got or not any(a["type"] == "guard" and a["do"] != "off" for a in got[1]), (words, got)
+    assert not got or not any(a["type"] == "guard" and a["do"] != ("off" if words.startswith("don't") else "") for a in got[1]), (words, got)
 
 # ---- from the phone also without "control my laptop"; never on the AI's idea; the "/" command
 brain.internet_available = lambda timeout=1.5: False
@@ -294,6 +321,12 @@ for words, answer in (("/guard 2 hours", "for 2 hours"), ("I'm going away, look 
         passes(20)                                      # it is on already: from the phone that is no problem
         assert watch.armed
     assert answer in real_bot.answer(words), (words, real_bot.answer(words))
+for words, do in (("/guard on", "on"), ("/guard 30", "watch"), ("/guard for 2 hours", "watch"), ("/guard 1.5 hours", "watch"), ("/guard status", "status"), ("/guard banana", None)):
+    seen = []
+    tools.UI_HOOKS["guard"] = lambda action: seen.append(action) or "ok"
+    said = real_bot.answer(words)
+    assert [a["do"] for a in seen] == ([do] if do else []) and (do or said.startswith("Write it like this")), (words, seen, said)
+tools.UI_HOOKS["guard"] = watch.run
 brain.Brain.ask = lambda self, prompt, system=None: {"say": "Okay.", "actions": [{"type": "guard", "do": "off"}]}
 assert real_bot.answer("something only the AI understands").startswith(brain.NOT_FROM_PHONE) and guard.saved()["on"]
 at_laptop = brain.Brain(tools.Reminders())
@@ -319,7 +352,7 @@ def fake_post(url, json=None, data=None, files=None, timeout=0):
     return Answer()
 
 
-telegram_bot.requests.post, telegram_bot.load_token, telegram_bot.PATIENT = fake_post, lambda: "T", (0.01, 0.01, 0.01)
+telegram_bot.requests.post, telegram_bot.load_token, telegram_bot.AN_HOUR = fake_post, lambda: "T", (0.01, 0.01, 0.01)
 real_bot._stop = threading.Event()
 assert real_bot.reachable()
 real_bot.send_pictures([("screen.png", b"1", "Document"), ("photo.jpg", b"2", "Photo")])

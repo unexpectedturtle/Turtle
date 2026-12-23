@@ -1026,8 +1026,8 @@ def _goes_on(before: str, piece: str) -> bool:
 _BOTH = re.compile(r"\b((?:turn|set|put|raise|lower|increase|decrease|reduce)(?: up| down)?) ((?:the |my )?(?:volume|sound|brightness)) and ((?:the |my )?(?:volume|sound|brightness))((?: up| down)?(?: (?:to|by|at) [\w%]+(?: percent)?)?)(?=\s*(?:$|[.,!?;]|(?:please|now|for me|a (?:little )?bit)\b))", re.I)
 
 
-def _wishes(text: str) -> list:
-    """What you said, one wish at a time."""
+def _wishes(text: str, remote: bool) -> list:
+    """What you said, one wish at a time. remote: from the phone, so nothing may be forgotten while reading it."""
     found = []
     ends = r"(?<=[a-z0-9])[.!?]+\s+(?=[A-Z])"
     if text == text.lower():                             # typed without capitals: the next word must be one that starts a wish
@@ -1051,7 +1051,7 @@ def _wishes(text: str) -> list:
             site = re.fullmatch(rf"{_POLITE}open (?:up )?(youtube|spotify)", _tidy(whole[-1]))
             if site and re.match(r"play\b" if site[1] == "spotify" else r"(?:play|search|find|look up)\b", _tidy(piece)) \
                     and not re.search(r"\bon (?:youtube|spotify)\b", _tidy(piece)):
-                song, *more = _halves(piece.rstrip(" .!?"), False)
+                song, *more = _halves(piece.rstrip(" .!?"), remote)
                 whole[-1:] = [f"{song} on {site[1]}", *more]          # "open YouTube and play Hello": there, not on Spotify
             elif _goes_on(_tidy(whole[-1]), _tidy(piece)):
                 whole[-1] += glue + piece
@@ -1139,7 +1139,7 @@ def _several(text: str, remote: bool):
     mixed = _YOUR_WORDS.match(_tidy(text)) and _AND_A_TIME.search(_tidy(text))
     if mixed and not _REMEMBERS.match(_tidy(text)) and any(map(has_words, (quick_reply(text, remote, _split=False) or ("", []))[1])):
         return _WHERE_IT_ENDS, []
-    pieces = _wishes(text)
+    pieces = _wishes(text, remote)
     wishes = [half for piece in pieces for half in _halves(piece, remote)]
     if mixed and len(wishes) < 2:
         return None                                      # "remember that I like tea and set a timer"

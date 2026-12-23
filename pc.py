@@ -34,21 +34,26 @@ def power():
 
 # ------------------------------------------------------------------ who touched the keys (for guard.py)
 _own = [0, 0]                    # Windows' clock at Turtle's own last key presses: from, to
+_pressing = []                   # not empty while Turtle is pressing: a long text takes a moment
 
 
 class own_keys:
     """`with own_keys():` around every key Turtle presses itself, so that the guard doesn't take it for a stranger."""
     def __enter__(self):
         now = ctypes.windll.kernel32.GetTickCount()
-        _own[:] = [now if (now - _own[1]) & 0xFFFFFFFF > 1000 else _own[0], now]
+        if not _pressing:
+            _own[:] = [now if (now - _own[1]) & 0xFFFFFFFF > 1000 else _own[0], now]
+        _pressing.append(1)
 
     def __exit__(self, *args):
         _own[1] = ctypes.windll.kernel32.GetTickCount()
+        _pressing.pop()
 
 
 def is_own_input(tick: int) -> bool:
     """Was the last key at this moment pressed by Turtle?"""
-    return (tick - _own[0] + 50) & 0xFFFFFFFF <= ((_own[1] - _own[0]) & 0xFFFFFFFF) + 200
+    until = ctypes.windll.kernel32.GetTickCount() if _pressing else _own[1]
+    return (tick - _own[0] + 50) & 0xFFFFFFFF <= ((until - _own[0]) & 0xFFFFFFFF) + 200
 
 
 def last_input() -> int:
