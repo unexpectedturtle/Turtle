@@ -62,4 +62,7 @@ for awful in ("1" * 3000, "a_" * 1500, "- " * 1500, "$" * 3000, "I" * 3000, "1/2
     start = time.perf_counter()
     voice.clean_for_speech(awful)
     assert time.perf_counter() - start < 1, awful[:20]
+for written, said in (("It is in C:\\Users\\me\\notes.", "It is in C: Users me notes."), ("That is €20/month.", "That is 20 euros a month."), ("It costs $5/hour.", "It costs 5 dollars an hour."),
+                      ("I'm 5'11\" tall.", "I'm 5 foot 11 tall."), ("He's 6'2.", "He's 6 foot 2."), ("The '90s", "The nineties"), ("either/or", "either/or")):
+    assert voice.clean_for_speech(written) == said, (written, voice.clean_for_speech(written))
 print("spoken: ok")

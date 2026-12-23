@@ -122,7 +122,7 @@ def lists(text: str) -> str:
 _TABLE = [(re.compile(written), said) for written, said in (
     # links and markdown
     (r"\[([^\[\]]{1,300})\]\([^()\s]*\)", r"\1"), (r"https?://\S+", ""), (r"</?[A-Za-z][^<>]{0,80}>", ""), (r"(?m)^[ \t]*#+[ \t]+", ""),
-    (r"(?<=\w)_(?=\w)", " "), (r"[ \t]*\|[ \t]*", ", "), (r"(?<=\d)[\u00a0\u202f\u2009](?=\d{3}(?!\d))", ","), (r"[^\S\n]+", " "),
+    (r"\\+", " "), (r"\b([4-8])['’](\d|1[01])(?:[\"”]|'')?(?![\w'’])", r"\1 foot \2"), (r"(?<=\w)_(?=\w)", " "), (r"[ \t]*\|[ \t]*", ", "), (r"(?<=\d)[\u00a0\u202f\u2009](?=\d{3}(?!\d))", ","), (r"[^\S\n]+", " "),
     # a line is a sentence
     (r"([^\s.,!?;:])\s*\n\s*", r"\1. "), (r"\s*\n\s*", " "), (r"(?<=[.:;!?] )(\d{1,2})\. (?=[A-Z])", r"\1, "),
     # names and short forms
@@ -149,6 +149,7 @@ _TABLE = [(re.compile(written), said) for written, said in (
     (r"(?<![\d:])([01]?\d|2[0-3]):00(?![\d:])", lambda m: "midnight" if not int(m[1]) else f"{int(m[1])} o'clock" if int(m[1]) < 13 else f"{int(m[1]) - 12} PM"),
     (r"(?<![\d:])(\d{1,3}):(\d)(?![\d:])", r"\1 to \2"),
     # money, units, numbers
+    (rf"((?:{_SIGN}) ?{NUMBER}|{NUMBER} ?(?:{_SIGN}))/(?:(hour)|(month|week|day|year|night|person))\b", lambda m: f"{m[1]} {'an' if m[2] else 'a'} {m[2] or m[3]}"),
     (rf"({_SIGN}) ?({NUMBER}){_SCALE}", lambda m: _money(m, m[2], m[1], m[3] or m[4])),
     (rf"(?<![\w.,])({NUMBER}){_SCALE} ?({_SIGN})(?!\w)", lambda m: _money(m, m[1], m[4], m[2] or m[3])),
     (r"(?<![\w.,])(\d+(?:\.\d+)?) ?°(?: ?[CF]\b)?|(?<=\d)°(?: ?[CF]\b)?", lambda m: f"{m[1]} {_some('degree*', m[1])}" if m[1] else " degrees"), (r"° ?[CF]\b|°", " degrees"),

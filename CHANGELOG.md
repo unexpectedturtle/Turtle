@@ -43,6 +43,7 @@ next number and the date.
   Turtle says that it didn't work, and the list stays as it is. Reminders that couldn't be read at the start come back by themselves
 - Turtle waits for the internet when it starts together with Windows, and no longer says "log in to Claude" because the Wi-Fi was not ready
 - "Start with Windows" in the tray menu and in the Settings window always say the same
+- Reading aloud: "€20/month", "5'11\"" and folder paths sound right
 - "Cancel" looks at the words first, then the time, then the day, says which reminder it cancelled, and names two alarms by their times.
   "Cancel my next alarm", "my daily alarm", "tomorrow's reminder" and "my alarms for Monday and Tuesday" work
 - Cancelling is more careful: an alarm that repeats is not removed when you name one day, "about Tom" no longer finds "tomatoes", and an
