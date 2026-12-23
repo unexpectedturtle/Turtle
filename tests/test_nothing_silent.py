@@ -47,3 +47,10 @@ import spoken
 for text, said in (("10 a.m.-12 p.m.", "10 AM to 12 PM."), ("Open 9 a.m. - 5 p.m. today", "Open 9 AM to 5 PM today"), ("It ends at 5 p.m. Bob comes.", "It ends at 5 PM. Bob comes.")):
     assert spoken.clean_for_speech(text) == said, spoken.clean_for_speech(text)
 print("times from ... to: ok")
+
+# a website with more than two problems: you hear that there are more
+import webcheck  # noqa: E402
+found = {"site": "example.com", "problems": ["The certificate is not trusted: expired.", "HTTP does not redirect to HTTPS.", "Old encryption: TLSv1."], "controls": []}
+assert "And 1 more problem" in webcheck.summary(found), webcheck.summary(found)
+assert "more problem" not in webcheck.summary({**found, "problems": found["problems"][:2]})
+print("website problems: ok")

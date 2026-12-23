@@ -35,6 +35,10 @@ next number and the date.
 - "Volume 30 and brightness 40" and "turn up the volume and brightness" do both things
 - Your settings can't get lost any more when the file is locked or damaged at the moment you change one, and files that
   Notepad saved are read correctly
+- The laptop check no longer says that updates are recent, that all Wi-Fi networks are protected or that there are no weaknesses when
+  it could not read that, and it names the programs it did not look up. The website check says when there are more problems
+- "Play ..." says "Playing" only when the new song has really started, and music no longer opens Spotify when Spotify is on your
+  list of apps that must never open
 - "Note to self: ..." writes a note. "Note that brightness 40 is best" and a reminder about the volume or brightness no longer
   change the laptop at once
 - Three wishes in one sentence ("set a timer for 5 minutes, brightness 40 and volume 30") are all done. Short commands in the

@@ -284,6 +284,9 @@ def summary(report) -> str:
         return report["error"]
     missing = [c["check"] for c in report["controls"] if c["status"] != "ok"]
     words = [f"I checked {report['site']}."] + report["problems"][:2]
+    more = len(report["problems"]) - 2
+    if more > 0:
+        words.append(f"And {more} more problem{'s' if more != 1 else ''} in the full report.")
     words.append(f"{len(missing)} protection{'s are' if len(missing) != 1 else ' is'} missing: {', '.join(missing[:3])}."
                  if missing else "All the protections I look for are there.")
     sure = {"high": "the server says so", "medium": "fairly sure", "low": "only a guess"}

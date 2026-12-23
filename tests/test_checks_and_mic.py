@@ -92,7 +92,7 @@ fine = {"firewall": [{"name": "Public", "on": "True"}], "antivirus": [{"name": "
 assert pcsec.safety(fine)[0].startswith("The firewall and antivirus are on")
 for change, words in (({"firewall": [{"name": "Public", "on": "False"}]}, "firewall is off for Public"), ({"firewall": []}, "couldn't read the firewall"),
                       ({"antivirus": [{"name": "D", "state": off_}]}, "no antivirus"), ({"antivirus": {"name": "D", "state": stale}}, "no antivirus"),
-                      ({"antivirus": None}, "no antivirus"), ({"updated": old}, "90 days ago")):
+                      ({"antivirus": None}, "couldn't read the antivirus"), ({"updated": old}, "90 days ago")):
     said, text, facts = pcsec.safety({**fine, **change})
     assert words in said and facts["problems"], (change, said)
 assert "couldn't read" in pcsec.safety({})[0]                 # Windows gave nothing: never "all is fine"

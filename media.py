@@ -234,6 +234,9 @@ def play_music(query: str = "", app: str = "spotify") -> str:
         open_in_browser(url)            # YouTube starts playing a watch page by itself
         return f"Playing {query} on YouTube."
 
+    import apps
+    if apps.is_blocked("spotify"):
+        return play_music(query, app="youtube") if query else "Spotify is on your blocked list, so I didn't open it."
     already_open = spotify_title() is not None
     if not query:
         if not already_open:
@@ -266,7 +269,8 @@ def play_music(query: str = "", app: str = "spotify") -> str:
         _press_enter_in_spotify()
         time.sleep(1.5)
         title = spotify_title() or ""
-    if " - " in title:
+    song = set(re.findall(r"\w+", title.split(" - ", 1)[-1].lower()))
+    if " - " in title and (title != before or song & set(re.findall(r"\w+", f"{name} {query}".lower()))):       # not the old song that just goes on
         return f"Playing {title.split(' - ', 1)[1]} by {title.split(' - ', 1)[0]} on Spotify."
     return f"I've opened {name or query} in Spotify. Press the green play button if it doesn't start."
 

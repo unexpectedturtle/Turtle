@@ -100,7 +100,9 @@ def safety(facts: dict):
         on, current = (state >> 12) & 0xF == 1, state & 0xFF == 0
         working = working or (on and current)
         lines.append(f"  {product['name']}: {'on' if on else 'off'}{'' if current else ', out of date'}")
-    if not working:
+    if facts.get("antivirus") is None:
+        problems.append("I couldn't read the antivirus.")
+    elif not working:
         problems.append("I found no antivirus that is on and up to date.")
     lines += ["", "UPDATES"]
     try:
@@ -110,10 +112,12 @@ def safety(facts: dict):
             problems.append(f"Windows was last updated {days} days ago.")
     except ValueError:
         lines.append("  I couldn't read when Windows was last updated")
+        problems.append("I couldn't read when Windows was last updated.")
     startup = _list(facts.get("startup"))
     lines += ["", "STARTS WITH WINDOWS"] + [f"  - {name}" for name in startup]
     say = " ".join(problems) if problems else "The firewall and antivirus are on, and updates are recent."
-    say += f" {len(startup)} program{' starts' if len(startup) == 1 else 's start'} with Windows."
+    if facts.get("startup") is not None:
+        say += f" {len(startup)} program{' starts' if len(startup) == 1 else 's start'} with Windows."
     return say, "\n".join(["PROBLEMS"] + ([f"  - {p}" for p in problems] or ["  none found"]) + [""] + lines), \
         {**facts, "problems": problems}
 
@@ -177,16 +181,25 @@ def vulnerabilities(programs, ports, found, updated=""):
     for c in found:
         lines.append(f"  {c['product']} {c['version']}: " + (c.get("error") or f"{c['total']} listed"))
         lines += [f"    {w['id']} (score {w['score']}): {w['about']}" for w in c.get("worst", [])]
+    left = [p for p in known_products(programs) if p["product"] not in {c["product"] for c in found}] if found else []
+    lines += [f"  {p['product']} {p['version']}: not looked up this time" for p in left]
     if not found:
         lines.append("  none of the programs I can look up are installed")
     lines += ["", "This product uses data from the NVD API but is not endorsed or certified by the NVD.", "",
               f"INSTALLED PROGRAMS ({len(programs)})"] + [f"  {name}  {version}" for name, version in programs]
     listed = [c for c in found if c.get("total")]
-    failed = [c for c in found if c.get("error")]
+    failed = [c for c in found if c.get("error") and "doesn't know" not in c["error"]]
+    unknown = [c for c in found if c.get("error") and c not in failed]
     say = f"{update} {len(ports)} port{' is' if len(ports) == 1 else 's are'} open to the network. "
     say += (f"{', '.join(c['product'] for c in listed[:3])} {'has' if len(listed) == 1 else 'have'} listed weaknesses to check, "
             "so update them." if listed else
-            "I couldn't reach the weakness database." if failed else "I found no listed weaknesses in the programs I can look up.")
+            "I couldn't reach the weakness database." if failed and len(failed) == len(found) else "I found no listed weaknesses in the programs I looked up.")
+    if failed and len(failed) < len(found):
+        say += f" The database didn't answer about {', '.join(c['product'] for c in failed)}."
+    if unknown:
+        say += f" It doesn't know your version of {', '.join(c['product'] for c in unknown)}."
+    if left:
+        say += f" {len(left)} program{'s were' if len(left) != 1 else ' was'} not looked up this time."
     return say, "\n".join(lines), {"updated": updated, "ports": ports, "candidates": found, "programs": programs}
 
 
@@ -224,9 +237,12 @@ def wifi(out: str):
     lines += [f"{str(n['signal']) + '%':8}{n['protection']:22}{n['name']}" + (f"   <-- {weak(n['protection'])}" if weak(n["protection"]) else "")
               for n in networks]
     bad = [n for n in networks if weak(n["protection"])]
+    unread = [n for n in networks if not n["protection"]]             # Windows in another language names this line differently
     say = f"I see {len(networks)} Wi-Fi network{'' if len(networks) == 1 else 's'}. "
     say += (f"{len(bad)} {'is' if len(bad) == 1 else 'are'} open or old, so don't use {'it' if len(bad) == 1 else 'them'}."
-            if bad else "All of them are protected.")
+            if bad else "" if unread else "All of them are protected.")
+    if unread:
+        say = f"{say.strip()} I couldn't read how {'they are' if len(unread) == len(networks) else f'{len(unread)} of them are'} protected, so I can't say if they are safe."
     return say, "\n".join(lines), {"networks": networks}
 
 
