@@ -189,7 +189,7 @@ def when_in(text: str):
             h, half = int(h), (m.group(2) or m.group(4) or "")[:1]
             if half == "p" and h < 12:
                 h += 12
-            elif h == 12 and (half == "a" or not half and morning):
+            elif h == 12 and (half == "a" or half != "p" and morning):
                 h = 0
             elif half not in ("a", "p") and not morning and (1 <= h <= 7 or evening and h <= 11):
                 h += 12                             # "a meeting at 3" is in the afternoon

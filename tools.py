@@ -993,6 +993,11 @@ def quick_reply(text: str, remote=False, _split=True):
         return several
     if not _OWN_WORDS.match(_tidy(text)) and not _YOUR_WORDS.match(_tidy(text)):                 # "flip a coin, please"
         text = re.sub(r"^\W*please,? (?=what)|(?<=\w),? please[ .!?]*$", "", text, flags=re.I) or text
+        # "pause now", "just lock my laptop", "hey, now open Discord for me", but not "remind me to say it right now"
+        if not re.search(r"\b(?:remind|remember|forget|task|to-?do|list|calendar|note)", text, re.I):
+            text = re.sub(r"^\W*(?:(?:hey|okay|ok|just|now),? )+(?=\w)(?!playing\b|and\b|a\b)|(?<=[\w%])(?:,? (?:(?:right )?now|please|for me))+[ .!?]*$", "", text, flags=re.I) or text
+    elif re.match(rf"\W*{_POLITE}play (?:the |my |some )", text, re.I):
+        text = re.sub(r",? right now[ .!?]*$", "", text, flags=re.I)                              # "play the next song right now"
     day = rf"(?:{'|'.join(WEEKDAYS)})s?"
     days = re.search(rf"\b(?:on|every|each) ({day}(?:(?:, ?(?:and )?| and )(?:on |every )?{day})+)\b", text, re.I) if re.search(r"\b(?:remind|alarm|wake me)", text, re.I) and (
         not _REMEMBERS.match(_tidy(text)) or re.match(r"(?:please )?(?:don't|do not) (?:let me forget|forget to remind me)\b", _tidy(text))) else None
@@ -1288,7 +1293,7 @@ def parse_laptop(t: str):
         return {"type": "laptop", "do": "volume", "value": value}
     if re.fullmatch(r"unmute(?: (?:the|my))?(?: sound| volume| laptop| computer)?|turn (?:the )?(?:sound|volume) (?:back )?on|turn (?:back )?on (?:the )?(?:sound|volume)", t):
         return {"type": "laptop", "do": "unmute"}
-    if re.fullmatch(r"mute(?: (?:the|my))?(?: sound| volume| laptop| computer)?|turn (?:the )?(?:sound|volume) off|turn off (?:the )?(?:sound|volume)", t):
+    if re.fullmatch(r"mute(?: it)?(?: (?:the|my))?(?: sound| volume| laptop| computer)?|turn (?:the )?(?:sound|volume) off|turn off (?:the )?(?:sound|volume)", t):
         return {"type": "laptop", "do": "mute"}
     return None
 
@@ -1308,6 +1313,10 @@ def parse_music_or_web(t: str):
     else:
         t = re.sub(r"\b(please|for me|right now)\b", "", t)
     t = re.sub(r"^(so|okay|ok|and|now|um|uh|hey|yeah|well|then)\b ?", "", t.strip())
+    # "please play the next song" is not a song with that name
+    t = re.sub(r"\s+", " ", t)
+    t = re.sub(r"\b((?:next|previous|last) (?:song|track|one)) now$", r"\1", t)
+    t = re.sub(r"^(?:(?:can|could|would|will) you |please |just )+(?=(?:(?:play|put on|turn on|go to|skip to|jump to) )?(?:the )?(?:next|previous|last|skip)\b)", "", t)
     t = re.sub(r" (com|org|net|io|ai|co|dev|uk|edu|gov)\b", r".\1", t)    # "github com" -> "github.com"
     t = re.sub(r"\s+", " ", t).strip()
     if re.search(r"\b(?:volume|sound)\b", t):
@@ -1580,7 +1589,7 @@ def parse_pc(t: str):
     """Battery, lock, screenshot, closing an app and showing the mascot. Only clear requests count."""
     t = re.sub(r"\b(please|for me|right now)\b", "", t)
     t = re.sub(r"^(?:(?:hey|okay|ok|so|now) )?(?:(?:can|could) you )?", "", re.sub(r"\s+", " ", t).strip()).strip()
-    if re.fullmatch(r"(how much battery( do i have)?( (is )?left)?|(what's|what is|check)( my| the)? battery( level| percentage)?|"
+    if re.fullmatch(r"(how much battery( do i have)?( (is )?left)?|(what's|what is|how's|how is|check)( my| the)?( laptop's)? battery( level| percentage| doing)?|"
                     r"(my )?battery( level| percentage| status)?)", t):
         return {"type": "laptop", "do": "battery"}
     if re.fullmatch(r"(turn off|shut ?down|switch off|power off|restart|reboot)( my| the)? (laptop|computer|pc)", t):
@@ -1596,7 +1605,7 @@ def parse_pc(t: str):
     if re.fullmatch(r"(close|minimi[sz]e|hide)( all( of)?( the| my)?)? (everything|all windows)|minimi[sz]e( all)?( of)?( the| my)? windows|"
                     r"(close|minimi[sz]e) all|show( me)?( the| my)? desktop", t):
         return {"type": "laptop", "do": "show_desktop"}
-    if re.fullmatch(rf"(take|capture|grab)( me)?( a| the)? ({shot}|picture of (my|the) screen)|{shot}|(?:capture|grab|snap)(?: the| my)? screen", t):
+    if re.fullmatch(rf"(take|make|do|capture|grab)( me)?( a| the)? ({shot}|picture of (my|the) screen)|{shot}|(?:capture|grab|snap)(?: the| my)? screen", t):
         return {"type": "laptop", "do": "screenshot"}
     m = re.fullmatch(r"(show|hide|close|open|bring back)( me)?( the| my| your)? (mascot|pet|little turtle)", t)
     if m:

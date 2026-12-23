@@ -43,6 +43,8 @@ next number and the date.
   Turtle says that it didn't work, and the list stays as it is. Reminders that couldn't be read at the start come back by themselves
 - Turtle waits for the internet when it starts together with Windows, and no longer says "log in to Claude" because the Wi-Fi was not ready
 - "Start with Windows" in the tray menu and in the Settings window always say the same
+- "Please play the next song" goes to the next song. Before, it searched Spotify for a song with that name
+- "Just" and "now" change nothing in a short command: "pause now" and "just lock my laptop" are done at once
 - "Move my alarm to 7 o'clock in the morning" moves it. Before, it made a second alarm and the old one still rang
 - Calendar names stay whole ("parents evening", "morning run"), and "check off milk on my to-do list" works
 - A voiceprint damaged by a power cut is made again from your recordings. Before, "only my voice" was silently off, also after teaching it again

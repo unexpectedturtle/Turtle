@@ -39,6 +39,20 @@ for words, do, text in (("Check off call Bob on my to-do list", "done", "call bo
     assert does(words) == {"type": "todo", "do": do, "text": text}, (words, does(words))
 assert does("Check my to-do list") == {"type": "todo", "do": "read"}
 
+for words in ("Please play the next song", "Can you play the next song", "Could you please skip this song please", "Can you skip", "Please go to the next song", "Could you please play the next song now"):
+    assert does(words) == {"type": "media", "key": "next"}, (words, does(words))
+assert does("Please play the previous song") == {"type": "media", "key": "previous"}
+assert does("Play Please Please Me")["query"].lower() == "please please me" and does("Can you play Last Christmas")["query"].lower() == "last christmas"
+assert does("Set the volume to 90% now") == does("Set the volume to 90%")
+# "just" and "now" change nothing in a short command
+for words, plain in (("Pause now", "Pause"), ("Just lock my laptop", "Lock my laptop"), ("Hey, now open Discord for me", "Open Discord"), ("Play the next song right now", "Play the next song"),
+                     ("Just take a screenshot right now, please", "Take a screenshot"), ("Now open Chrome, please", "Open Chrome"), ("Turn the volume to 50 now", "Turn the volume to 50"),
+                     ("Turtle, turn on turbo mode now", "Turn on turbo mode"), ("How's my battery right now?", "How's my battery")):
+    assert does(plain) and does(words) == does(plain), (words, does(words), does(plain))
+assert does("Remind me tomorrow at 5 to say it right now")["text"] == "say it right now"
+assert does("Make a note: I can do it now")["text"] == "I can do it now"
+assert (does("Play the Right Now album") or {}).get("query", "").lower().startswith("the right now") or does("Play the Right Now album") is None or "right now" in str(does("Play the Right Now album")).lower()
+
 # reminders, by what they are about and by day
 today = dt.date.today()
 for words, left in (("Delete the reminder about Mom", ["buy milk", "pay rent"]), ("Cancel the reminder for tomorrow", ["call Mom", "pay rent"]), ("Cancel my reminder to pay rent", ["call Mom", "buy milk"]),
@@ -137,7 +151,7 @@ for words, clock in (("Move my alarm to 7 o'clock in the morning", (7, 0)), ("Ch
     assert [(x.hour, x.minute) for x in rings] == [clock], (words, does(words), rings, said)
 for words in ("Change my alarm to every weekday at 7", "Move my alarm to when the sun comes up at 6 am"):
     assert (does(words) or {}).get("type") != "set_reminder", (words, does(words))      # never a second one: the AI may think about it
-assert does("Add a flight to my calendar tomorrow at 12 in the morning")["at"] == "00:00" and does("Add lunch to my calendar tomorrow at 12")["at"] == "12:00"
+assert does("Add a flight to my calendar tomorrow at 12 in the morning")["at"] == does("Add a flight to my calendar tomorrow at 12 o'clock in the morning")["at"] == "00:00" and does("Add lunch to my calendar tomorrow at 12")["at"] == "12:00"
 # what is part of the name stays in the name
 for words, name in (("Add parents evening to my calendar tomorrow at 7 pm", "Parents evening"), ("Put movie night in my calendar tomorrow at 8 pm", "Movie night"), ("Add dinner tomorrow evening at 8 to my calendar", "Dinner"),
                     ("Add a morning run to my calendar on Friday at 7", "Morning run"), ("Add gym on Friday evening to my calendar", "Gym"), ("Add gym on Friday at 7 in the evening to my calendar", "Gym"),
