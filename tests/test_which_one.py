@@ -96,3 +96,51 @@ assert len(talk("Cancel my alarm", "the first one")[1]) == 2
 followup.LONG_AGO = kept
 assert len(talk("Cancel my alarm", "the first one", remote=True)[1]) == 2
 print("which one: ok")
+
+
+# timers are known by how long they are
+def timers(*said, have=("Set a timer for 5 minutes", "Set a timer for 10 minutes")):
+    reminders = tools.Reminders(config.DATA_DIR / "which.json")
+    reminders.items = []
+    b, asked = brain.Brain(reminders), []
+    b.ask = lambda prompt, *a, **k: asked.append(prompt) or {"say": "Hm.", "actions": []}
+    for s in (*have, *said):
+        answer = b.handle(s)[0]
+    now = dt.datetime.now().timestamp()
+    return answer, [round((r["due"] - now) / 60) for r in reminders.items], len(asked)
+
+
+for reply, left in (("the 10 minute one", [5]), ("the 5 minute timer", [10]), ("the ten minute one", [5]), ("10 minutes", [5]), ("the longer one", [5]), ("the shorter one", [10]), ("the first one", [10]), ("the 7 minute one", [5, 10])):
+    answer, now, ai = timers("Cancel my timer", reply)
+    assert now == left, (reply, answer, now)
+for words, left in (("Cancel my 10 minute timer", [5]), ("Stop the five minute timer", [10]), ("Cancel the 7 minute timer", [5, 10]), ("Add 5 minutes to my 10 minute timer", [5, 15]), ("Take 2 minutes off the 10 minute timer", [5, 8]), ("Add 5 minutes to my timer", [5, 10])):
+    answer, now, ai = timers(words)
+    assert now == left and not ai, (words, answer, now)
+assert timers("Add 5 minutes to my timer", "the longer one")[1] == [5, 15]
+for words, left in (("How long is left on the 10 minute timer?", "10 minutes"), ("How long is left on my 5 minute timer?", "5 minutes")):
+    assert left in timers(words)[0], (words, timers(words))
+
+# the first of the things that were just read out
+for ask, reply, left in (("What are my alarms?", "Cancel the first one", ["08:00 alarm"]), ("What are my reminders?", "Delete the last one", ["07:00 alarm"]), ("What are my alarms?", "Cancel the 8 am one", ["07:00 alarm"]), ("What are my alarms?", "Cancel both", []),
+                         ("What are my alarms?", "the first one", ["07:00 alarm", "08:00 alarm"]), ("What are my alarms?", "both", ["07:00 alarm", "08:00 alarm"]), ("What are my alarms?", "Play the first one", ["07:00 alarm", "08:00 alarm"])):
+    answer, now, ai = talk(ask, reply)
+    assert now == left, (ask, reply, answer, now)
+
+# what is missing is said afterwards
+for reply, text in (("to call mom", "call mom"), ("To call Mom.", "call Mom"), ("It's to call mom", "call mom"), ("about the dentist", "the dentist"), ("that I have to call mom", "I have to call mom"), ("call mom", "Your reminder"), ("What time is it?", "Your reminder"), ("Thanks", "Your reminder")):
+    reminders = tools.Reminders(config.DATA_DIR / "which.json")
+    reminders.items = []
+    b = brain.Brain(reminders)
+    b.ask = lambda prompt, *a, **k: {"say": "Hm.", "actions": []}
+    b.handle("Remind me tomorrow at 5 pm")
+    answer = b.handle(reply)[0]
+    assert [r["text"] for r in reminders.items] == [text], (reply, answer, reminders.items)
+b.handle("Remind me tomorrow at 6 pm to swim")
+b.handle("to call mom")
+assert [r["text"] for r in reminders.items] == ["Your reminder", "swim"]
+for reply, hour in (("at 3 pm", "15:00"), ("3 pm", "15:00"), ("At 10 am.", "10:00"), ("What time is it?", ""), ("at home", "")):
+    for e in agenda.events():
+        agenda.remove("", only=e)
+    talk(f"Add dentist on {day[0]:%A}", reply)
+    assert [(e["date"], e["time"]) for e in agenda.events()] == [(day[0].isoformat(), hour)], (reply, agenda.events())
+print("what was missing: ok")

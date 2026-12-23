@@ -100,6 +100,12 @@ def answer(text: str, it: Made, reminders):
     if len(it.items) != 1:
         return None
     m, (kind, one) = CHANGE.fullmatch(words), it.items[0]
+    about = re.fullmatch(rf"{_LEAD}(?:it's |it is |that's )?(?:to|about|that) (\S.*)", words)
+    if about and kind == "reminder" and one["text"] == "Your reminder":                  # "Remind me at 5." - "To call Mom."
+        return reminders.name_it(one, text.strip(" .!?")[-len(about[1]):] if text.lower().strip(" .!?").endswith(about[1]) else about[1]), Made()
+    if kind == "calendar" and not one["time"] and _only_a_time(words):                   # "Dentist on Friday." - "At 3."
+        said, day = _change_event(one, words)
+        return (said, Made()) if said and not day else None
     if not m or kind not in ("reminder", "calendar") or _A_MOMENT.fullmatch(m["rest"]) and not m["verb"] and "wait" in m["lead"]:
         return None
     if not (m["verb"] or _CORRECTS.search(m["lead"]) or _SHIFT.fullmatch(m["rest"])):
@@ -155,6 +161,8 @@ def asked(actions: list, notes: list, reminders):
     action, said = actions[0], notes[-1]
     if action.get("type") == "reminders" and action.get("do") in ("cancel", "move") and "ell me which one" in said and " and " not in str(action.get("kind")):
         return Asked(action, reminders.choices) if reminders.choices else None
+    if action.get("type") == "reminders" and action.get("do") == "list" and said.startswith("Your reminders:"):
+        return Asked(action, _look("reminder", reminders))             # "cancel the first one"
     if action.get("type") == "calendar":
         import agenda
         if action.get("do") in ("remove", "move") and "ell me which" in said and agenda.choices:
@@ -172,6 +180,8 @@ def choose(text: str, it: Asked, reminders):
     if re.fullmatch(rf"{_LEAD}(?:none|neither|nothing|never ?mind|forget it|no)(?: of (?:them|those|these))?(?: please| thanks| thank you)?", words) or words in ("no", "nope"):
         return "Okay, I changed nothing.", None
     calendar, do = it.action["type"] == "calendar", it.action["do"]
+    if do == "list" and not re.match(rf"{_LEAD}(?:cancel|delete|remove) ", words):
+        return None                                     # nothing was asked: only "cancel the first one" is about the list
     if not it.choices:
         return _the_day(re.sub(rf"^{_LEAD}(?:it's |it is |that's )?", "", words), it, reminders)
     verb = r"(?:cancel|delete|remove) " if do != "move" else r"(?:move|change) "
@@ -209,8 +219,8 @@ def _picked(said: str, it: Asked, reminders, calendar: bool):
         place = _PLACES[said]
         return it.choices[place] if place < many and (place >= 0 or many <= 4) else None      # four are read out
     key = (lambda e: (e["date"], e["time"])) if calendar else (lambda r: r["due"])
-    if said in ("earlier", "later") and many == 2:
-        return (min if said == "earlier" else max)(it.choices, key=key)
+    if said in ("earlier", "later", "shorter", "longer") and many == 2:
+        return (min if said in ("earlier", "shorter") else max)(it.choices, key=key)
     if not said:
         return None
     said = str(tools.HOURS.get(re.sub(r"^at ", "", said), said))                  # "seven"

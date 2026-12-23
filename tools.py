@@ -93,9 +93,15 @@ def open_website(url: str) -> str:
 
 
 # ------------------------------------------------------------------ reminders
+def _length_in(what: str):
+    """"The 10 minute": (10, "the "), or None."""
+    m = re.search(rf"\b({_NUMBER})[ -]?(hour|minute|min|second|sec)s?\b", what.lower())
+    return (_minutes(f"{m[1]} {m[2]}s"), what[:m.start()] + what[m.end():]) if m else None
+
+
 def _is_reminder(item) -> bool:
     return (isinstance(item, dict) and isinstance(item.get("text"), str) and isinstance(item.get("repeat", ""), str)
-            and isinstance(item.get("due"), (int, float)) and 0 < item["due"] < 4e9
+            and isinstance(item.get("due"), (int, float)) and 0 < item["due"] < 4e9 and isinstance(item.get("length", 0), (int, float))
             and ("pomodoro" not in item or _is_pomodoro(item["pomodoro"])))
 
 
@@ -319,6 +325,8 @@ class Reminders:
             return "Sorry, I didn't catch when to remind you."
         with self.lock:
             item = {"text": text, "due": when.timestamp()}
+            if minutes is not None and not at and re.search(r"\btimer\b", text):
+                item["length"] = float(minutes)          # "the 10 minute timer"
             if repeat in REPEATS:
                 item["repeat"], item["clock"] = repeat, f"{when:%H:%M}"
             self.items.append(item)
@@ -409,6 +417,8 @@ class Reminders:
         if self.unread:
             return IN_USE
         what = re.sub(r"\bi (?:just |have |already )?(?:set|made|created|added)\b", "", what.lower())                          # "the alarm I set for tomorrow"
+        long = _length_in(what) if kind.startswith("timer") else None
+        what = long[1] if long else what
         what = re.sub(r"\bearliest\b", "first", re.sub(r"\b(?:last|latest)\b", "", what) if kind.startswith("alarm") else what)
         several = re.fullmatch(rf"(?:(?:the|my|at|all) )*({_AT}(?:(?:,? and |, ?)(?:the |my |at )?{_AT})+)(?: ones?)?", what.strip())
         if several:                                                                     # "alarms 7 and 8 am"
@@ -435,7 +445,7 @@ class Reminders:
         if kind.startswith("alarm"):
             matches = [r for r in matches if "alarm" in r["text"].lower() or "wake" in r["text"].lower()]
         elif kind.startswith("timer"):
-            matches = [r for r in matches if re.search(r"timer|focus|pomodoro", r["text"].lower())]
+            matches = [r for r in matches if re.search(r"timer|focus|pomodoro", r["text"].lower()) and (not long or abs(r.get("length", -1) - long[0]) < 0.01)]
         for word, repeat in (("daily", "daily"), ("weekly", "weekly"), ("weekday", "weekdays"), ("weekdays", "weekdays"), ("weekends", "weekends"), ("weekend", "weekends")):
             if word in words and not any(_has_word(r["text"], word) for r in matches):  # "my daily alarm"
                 words.remove(word)
@@ -560,6 +570,15 @@ class Reminders:
         plain = not _RINGS.search(matches[0]["text"].lower())        # its name shows if it was the right one
         return (f"Cancelled: {matches[0]['text'].rstrip('.!')}." if plain else "Cancelled.") + remark
 
+    def name_it(self, only: dict, text: str) -> str:
+        """What a reminder without words is about, said afterwards."""
+        with self.lock:
+            if only not in self.items:
+                return "That one isn't there any more."
+            self.items = [{**r, "text": text} if r == only else r for r in self.items]
+            self._save()
+        return f"Okay, I'll remind you {_say_when(dt.datetime.fromtimestamp(only['due']))}: {text}."
+
     def move(self, kind: str, what: str = "", at: str = "", day: str = None, minutes: float = 0, only: dict = None) -> str:
         """The same alarm or reminder at another time ("move my alarm to 8"), or some minutes later or earlier."""
         with self.lock:
@@ -626,7 +645,12 @@ class Reminders:
         with self.lock:
             self._catch_up()
             timers = [r for r in self.items if re.search(r"timer|focus|pomodoro", r["text"].lower())]
-            if what:
+            long = _length_in(what)
+            if long:
+                timers = [r for r in timers if abs(r.get("length", -1) - long[0]) < 0.01]
+                if not timers:
+                    return IN_USE if self.unread else f"You have no {what} timer."
+            elif what:
                 timers = [r for r in self.items if all(_has_word(r["text"], w) for w in what.lower().split())]
                 if not timers:
                     return IN_USE if self.unread else f"You have no {what} timer."
@@ -1959,13 +1983,16 @@ def parse_reminder_control(t: str):
         old = m["old"] or (re.search(rf"instead of ({_AT})", digits) or [None, ""])[1]
         return {"type": "reminders", "do": "move", "kind": m["kind"], "what": old or m["text"] or m["what"], "at": m["new"] or "", **({"day": day} if day else {})}
     m = re.fullmatch(rf"{_POLITE}(?:(?P<verb>push|move|delay|postpone|extend|shift|bring)(?: back| forward)? (?:the |my )?(?P<kind>alarm|reminder|timer)(?: back| forward)?(?: by| for)? {_LONG}(?P<early> earlier)?(?: later| more| longer)?|"
-                     rf"(?:add|give me) (?P<more>{_SPAN})(?: more)? (?:to|on|for) (?:the |my )?(?P<name>(?!new |an? )(?:[a-z]+ ){{1,3}})?(?P<kind2>alarm|reminder|timer))(?: please)?", digits)
+                     rf"(?:add|give me) (?P<more>{_SPAN})(?: more)? (?:to|on|for) (?:the |my )?(?P<name>(?!new |an? )(?:(?:\d+[ -])?[a-z]+ ){{1,3}})?(?P<kind2>alarm|reminder|timer))(?: please)?", digits)
     if m:
         minutes = _minutes(m["long"] or m["more"])
         return {"type": "reminders", "do": "move", "kind": m["kind"] or m["kind2"], **({"what": m["name"].strip()} if m["name"] else {}), "minutes": -minutes if m["early"] or " forward" in digits else minutes}
-    m = re.fullmatch(rf"{_POLITE}(?:take|remove|cut) {_LONG} (?:off|from|off of) (?:the |my )?(?P<name>(?:[a-z]+ ){{1,3}})?(?P<kind>alarm|reminder|timer)(?: please)?", digits)
+    m = re.fullmatch(rf"{_POLITE}(?:take|remove|cut) {_LONG} (?:off|from|off of) (?:the |my )?(?P<name>(?:(?:\d+[ -])?[a-z]+ ){{1,3}})?(?P<kind>alarm|reminder|timer)(?: please)?", digits)
     if m:
         return {"type": "reminders", "do": "move", "kind": m["kind"], **({"what": m["name"].strip()} if m["name"] else {}), "minutes": -_minutes(m["long"])}
+    m = re.fullmatch(r"how (?:long|much time|much longer)(?: is)?(?: (?:left|remaining))? (?:on|for|in) (?:my |the )(?P<name>[\w.]+[ -](?:hour|minute|second)) timer", t)
+    if m:
+        return {"type": "reminders", "do": "left", "what": m["name"]}
     if re.fullmatch(r"how (long|much time|much longer)( is| do i have)?( (left|remaining))?"
                     r"( (on|for|until|in)( my| the)? (timer|alarm|focus( timer| session| time)?|next reminder))?", t) \
             and re.search(r"left|remaining|timer|alarm|focus|reminder|longer", t):
