@@ -376,6 +376,7 @@ def parse(raw: str):
     m = re.fullmatch(rf"(?:cancel|delete|remove|take) (.+?)(?: (?:from|out of|off) {book})?(?: (?:on |for )?({_DAY}))?", raw, re.IGNORECASE)
     if m and re.match(r"cancel|delete|remove|take", low):
         words = re.sub(rf"\s*(?:from|out of|off) {book}", "", raw.split(" ", 1)[1], flags=re.IGNORECASE)
+        words = re.sub(rf"\b({_DAY})['\u2019]s\b", r"\1", words, flags=re.IGNORECASE)           # "tomorrow's meeting"
         named = re.search(rf"(?:from|out of|off) {book}\b", low)
         if named or (re.search(rf"\b{EVENT}\b", low) and not re.search(r"\b(?:reminder|alarm|timer)s?\b", low) and find(when_in(words)[2])):
             return {"type": "calendar", "do": "remove", "text": words}

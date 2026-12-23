@@ -1,0 +1,55 @@
+""""All the way up", "stop playing", "delete the reminder about Mom", "cancel tomorrow's meeting": ordinary words, done at once."""
+import isolate  # noqa: F401  (first: throwaway data folder)
+import datetime as dt
+
+import agenda
+import config
+import tools
+
+
+def does(words):
+    quick = tools.quick_reply(words)
+    return quick and quick[1] and quick[1][0]
+
+
+for words in ("Turn the brightness all the way up", "Make the screen as bright as possible", "Highest brightness", "Brightness all the way up please", "Turn the screen all the way up"):
+    assert does(words) == {"type": "laptop", "do": "brightness", "value": 100}, (words, does(words))
+for words in ("Brightness all the way down", "Lowest brightness", "Make the screen as dark as possible"):
+    assert does(words) == {"type": "laptop", "do": "brightness", "value": 5}, (words, does(words))
+for words in ("Turn the volume all the way up", "Turn the sound all the way up", "Highest volume", "Turn the volume up to the max", "Turn it all the way up", "Make it as loud as possible", "Turn the music all the way up"):
+    assert does(words) == {"type": "laptop", "do": "volume", "value": 100}, (words, does(words))
+for words in ("Volume all the way down", "Turn the sound all the way down", "Lowest volume"):
+    assert does(words) == {"type": "laptop", "do": "volume", "value": 0}, (words, does(words))
+for words, change in (("Turn the brightness up", 20), ("Dim the screen", -20)):                        # as before
+    assert does(words) == {"type": "laptop", "do": "brightness_change", "value": change}, words
+assert does("Turn off the keyboard light")["do"] == "keyboard" and does("Turn the keyboard light all the way up")["do"] == "keyboard"
+for words in ("Why is the brightness all the way up", "The road goes all the way up the hill", "What is the highest volume of a cube"):
+    assert (does(words) or {}).get("type") != "laptop", (words, does(words))
+
+for words, key in (("Stop playing", "play_pause_off"), ("Stop playing music", "play_pause_off"), ("Go back one song", "previous"), ("Go back a song", "previous"), ("Go to the next song", "next"), ("Skip to the next song", "next"),
+                   ("Next song", "next"), ("Play the previous song", "previous")):
+    assert does(words) == {"type": "media", "key": key}, (words, does(words))
+assert does("Keep playing") == {"type": "play_music", "query": ""}
+for words in ("Stop playing games with me", "Go back"):
+    assert (does(words) or {}).get("type") != "media", (words, does(words))
+
+# reminders, by what they are about and by day
+today = dt.date.today()
+for words, left in (("Delete the reminder about Mom", ["buy milk", "pay rent"]), ("Cancel the reminder for tomorrow", ["call Mom", "pay rent"]), ("Cancel my reminder to pay rent", ["call Mom", "buy milk"]),
+                    (f"Cancel my {today + dt.timedelta(days=3):%A} reminder", ["call Mom", "buy milk"]), ("Delete the reminder about Dad", ["call Mom", "buy milk", "pay rent"])):
+    r = tools.Reminders(config.DATA_DIR / "all_the_way.json")
+    r.items = []
+    for text, days in (("call Mom", 2), ("buy milk", 1), ("pay rent", 3)):
+        r.add(text, at="5 pm", day=(today + dt.timedelta(days=days)).isoformat())
+    assert len(r.items) == 3, r.items
+    action = does(words)
+    r.cancel(action["kind"], action["what"])
+    assert sorted(x["text"] for x in r.items) == sorted(left), (words, action, r.items)
+
+agenda.add("Meeting", today + dt.timedelta(days=1), "15:00")
+agenda.add("Meeting", today + dt.timedelta(days=2), "15:00")
+action = does("Cancel tomorrow's meeting")
+assert action and action["do"] == "remove", action
+agenda.run(action)
+assert [e["date"] for e in agenda.events()] == [(today + dt.timedelta(days=2)).isoformat()], agenda.events()
+print("all the way: ok")

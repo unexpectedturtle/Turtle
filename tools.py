@@ -337,13 +337,20 @@ class Reminders:
         """The reminders meant by these words or this time, or (a string) what to say when that isn't clear."""
         words = what.lower().split()
         everything = "all" in words or "every" in words or (kind == "reminders" and not words)
-        words = [w for w in words if w not in ("all", "every", "of", "my", "the", "a", "an", "to", "for", "at", "that")]
+        words = [w for w in words if w not in ("all", "every", "of", "my", "the", "a", "an", "to", "for", "at", "that", "about", "on")]
+        days = [w for w in words if w in (*WEEKDAYS, "today", "tomorrow") and not any(w in r["text"].lower() for r in self.items)]        # "for Friday"
+        words = [w for w in words if w not in days]
         clock = _parse_clock_time(" ".join(words)) if words else None
         matches = [r for r in self.items if not r.get("routine")]   # timed routines have their own "stop"
         if kind.startswith("alarm"):
             matches = [r for r in matches if "alarm" in r["text"].lower() or "wake" in r["text"].lower()]
         elif kind.startswith("timer"):
             matches = [r for r in matches if re.search(r"timer|focus|pomodoro", r["text"].lower())]
+        for name in days:
+            ahead = {"today": 0, "tomorrow": 1}.get(name)
+            if ahead is None:
+                ahead = (WEEKDAYS.index(name) - dt.date.today().weekday()) % 7 or (0 if any(dt.date.fromtimestamp(r["due"]) == dt.date.today() for r in matches) else 7)
+            matches = [r for r in matches if dt.date.fromtimestamp(r["due"]) == dt.date.today() + dt.timedelta(days=ahead)]
         if clock:
             matches = [r for r in matches
                        if dt.datetime.fromtimestamp(r["due"]).strftime("%H:%M") == clock.strftime("%H:%M")]
@@ -1142,6 +1149,14 @@ def parse_laptop(t: str):
         level = (1 if re.search(r"\b(low|dim|dimmer|lowest|darker)\b", t) else
                  2 if re.search(r"\b(medium|middle|mid|half)\b", t) else 3)
         return {"type": "laptop", "do": "keyboard", "value": level}
+    # --- "turn the brightness all the way up", "lowest volume"
+    m = re.fullmatch(r"(?:(?:can|could) you )?(?:please )?(?:(?:turn|put|set|make) )?(?:up |down )?(?:the |my )?(?:(highest|lowest) )?(brightness|screen|volume|sound|music|it)?"
+                     r"(?: (?:(?:all the way|fully) (up|down)|(?:up )?to the (max(?:imum)?)|as (bright|loud|dark|quiet) as possible))?(?: please)?", t)
+    if m and any(m.group(1, 3, 4, 5)) and (m[2] or m[5]):
+        low = m[1] == "lowest" or m[3] == "down" or m[5] in ("dark", "quiet")
+        if m[2] in ("brightness", "screen") or m[5] in ("bright", "dark"):
+            return {"type": "laptop", "do": "brightness", "value": 5 if low else 100}
+        return {"type": "laptop", "do": "volume", "value": 0 if low else 100}
     # --- screen brightness
     order = r"^(?:(?:can|could) you |i want |now |and |okay |ok )?(set|put|turn|change|make|raise|lower|increase|decrease|reduce|dim|brighten)\b"
     if (re.search(r"\b(brightness|brighter|dimmer|dim|darker)\b", t) or ("screen" in t and re.search(order, t))) \
@@ -1183,14 +1198,14 @@ def parse_music_or_web(t: str):
     if re.search(r"\b(?:volume|sound)\b", t):
         t = re.sub(r" (?:by )?(?:an?|one|two|three|four|five|\d) (?:levels?|notch(?:es)?|steps?)$", "", t)
     # --- music controls
-    if re.fullmatch(r"(?:(?:can|could) you )?(?:please )?(?:(pause|stop|turn off|mute)( the| my)? (music|song|spotify|video)|pause( it)?)", t):
+    if re.fullmatch(r"(?:(?:can|could) you )?(?:please )?(?:(pause|stop|turn off|mute)( the| my)? (music|song|spotify|video)|pause( it)?|stop playing(?: (?:the |my )?(?:music|songs?|spotify))?)", t):
         return {"type": "media", "key": "play_pause_off"}
-    if re.fullmatch(r"(resume|continue|unpause)( the| my)?( music| song| spotify)?", t):
+    if re.fullmatch(r"(resume|continue|unpause|keep playing)( the| my)?( music| song| spotify)?", t):
         return {"type": "play_music", "query": ""}
     t = re.sub(r"^(?:a (?:bit|little) (?=louder|quieter))|(?<=[a-z]) a (?:little )?(?:bit|little)$", "", t) if re.search(r"\b(?:up|down|louder|quieter)\b", t) else t
-    if re.fullmatch(r"(next|skip)( this| the)?( song| track| one| music)?|(play|put on|turn on)( the)? next (song|track|one|music)", t):
+    if re.fullmatch(r"(next|skip)( this| the)?( song| track| one| music)?|(play|put on|turn on|go to|skip to|jump to)( the)? next (song|track|one|music)", t):
         return {"type": "media", "key": "next"}
-    if re.fullmatch(r"previous|(?:(?:play|put on) )?(?:the )?(previous|last|go back( to the)?( previous)?)( song| track)", t):
+    if re.fullmatch(r"previous|(?:(?:play|put on) )?(?:the )?(previous|last|go back( to the| one| a)?( previous)?)( song| track)", t):
         return {"type": "media", "key": "previous"}
     if re.fullmatch(r"(turn (it |the volume |the music )?up|turn up( the)? (volume|music|sound)|increase( the)? volume|"
                     r"(volume|sound) up|louder|make it louder)", t):
