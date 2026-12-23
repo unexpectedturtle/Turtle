@@ -46,6 +46,16 @@ for words, left in (("Delete the reminder about Mom", ["buy milk", "pay rent"]),
     r.cancel(action["kind"], action["what"])
     assert sorted(x["text"] for x in r.items) == sorted(left), (words, action, r.items)
 
+# several days in one sentence: one alarm or reminder for each of them
+for words, days, repeat in (("Set an alarm for 7 am on Monday and Tuesday", ["monday", "tuesday"], None), ("Wake me up at 7 am on Monday, Wednesday and Friday", ["monday", "wednesday", "friday"], None),
+                            ("Remind me every Monday and Thursday at 9 am to train", ["monday", "thursday"], "weekly"), ("Remind me on Saturday and Sunday at 10 am to call Mom and Dad", ["saturday", "sunday"], None)):
+    got = tools.quick_reply(words)[1]
+    assert [a.get("day") for a in got] == days and all(a["type"] == "set_reminder" and a.get("repeat") == repeat for a in got) and len({a["text"] for a in got}) == 1, (words, got)
+assert got[0]["text"] == "call Mom and Dad"
+got = tools.quick_reply("Remind me on Friday at 5 pm to ask about Monday and Tuesday")[1]
+assert len(got) == 1 and got[0]["day"] == "friday" and "Monday and Tuesday" in got[0]["text"], got
+assert len(tools.quick_reply("Set an alarm for 7 am on Monday")[1]) == 1
+
 agenda.add("Meeting", today + dt.timedelta(days=1), "15:00")
 agenda.add("Meeting", today + dt.timedelta(days=2), "15:00")
 action = does("Cancel tomorrow's meeting")

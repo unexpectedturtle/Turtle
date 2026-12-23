@@ -889,6 +889,12 @@ def quick_reply(text: str, remote=False, _split=True):
     several = _several(text, remote) if _split else False
     if several is not False:
         return several
+    day = rf"(?:{'|'.join(WEEKDAYS)})s?"
+    days = re.search(rf"\b(?:on|every|each) ({day}(?:(?:, ?(?:and )?| and )(?:on |every )?{day})+)\b", text, re.I) if re.search(r"\b(?:remind|alarm|wake me)", text, re.I) else None
+    if days:                                              # "an alarm for 7 on Monday and Tuesday": one for each day
+        each = [quick_reply(text[:days.start(1)] + name + text[days.end(1):], remote, _split=False) for name in re.findall(rf"\b{day}\b", days[1], re.I)]
+        if all(one and [a["type"] for a in one[1]] == ["set_reminder"] for one in each):
+            return "", [one[1][0] for one in each]
     t = re.sub(r"[,!?]|\.(?!\w)", "", plain_meridiem(text.lower())).strip()   # keep dots inside "github.com"
     t = re.sub(rf"^(hey )?{CALLED} ", "", t)
     t = fix_misheard(t)
