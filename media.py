@@ -60,7 +60,9 @@ SITES = {
     "tiktok": "https://www.tiktok.com",
     "reddit": "https://www.reddit.com",
     "linkedin": "https://www.linkedin.com",
-    "whatsapp": "https://web.whatsapp.com",
+    "whatsapp": "https://web.whatsapp.com",             # only without the WhatsApp app, or when you say "WhatsApp Web"
+    "whatsapp web": "https://web.whatsapp.com",
+    "web whatsapp": "https://web.whatsapp.com",
     "telegram": "https://web.telegram.org",
     "wikipedia": "https://www.wikipedia.org",
     "amazon": "https://www.amazon.com",

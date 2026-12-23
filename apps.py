@@ -110,6 +110,12 @@ def find(spoken: str):
     return None, None
 
 
+def has(name: str) -> bool:
+    """Do you have an app with exactly this name? "google" is not Google Chrome, and "x" is not Xbox."""
+    apps = installed_apps()
+    return name in apps or ALIASES.get(name) in apps
+
+
 def open_app(spoken: str) -> str:
     """Open an installed app by name. Returns a sentence for Turtle to say."""
     name, app_id = find(spoken)

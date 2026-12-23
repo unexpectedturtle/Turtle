@@ -1257,6 +1257,7 @@ def quick_reply(text: str, remote=False, _split=True):
     extra = parse_extras(text)
     if extra:
         return "", [extra]
+    import apps
     import clicker
     import clip
     import files
@@ -1273,7 +1274,8 @@ def quick_reply(text: str, remote=False, _split=True):
     mine = messages.parse(re.sub(rf"^\W*(?:hey )?{CALLED}\b", "", text, flags=re.I))
     if mine:
         return "", [mine]
-    if re.fullmatch(r"(?:please )?(?:set ?up|start|turn on|connect|open)(?: the| my)? telegram(?: bot)?", t):
+    if re.fullmatch(r"(?:please )?(?:set ?up|start|turn on|connect|open)(?: the| my)? telegram(?: bot)?", t) \
+            and not (re.search(r"\bopen\b.* telegram$", t) and apps.has("telegram")):            # "open Telegram" is the app; "open the Telegram bot" is Turtle's bot
         return "", [{"type": "telegram", "do": "setup" if re.search(r"\bset ?up\b", t) else "start"}]
     what = r"(?:(?:all )?(?:my )?(?:reminders|timers|alarms)(?: and (?:reminders|timers|alarms))?)"
     if re.fullmatch(rf"(?:please )?(?:also |always )?(?:send|forward|copy|message|tell) {what} to (?:my )?(?:telegram|phone)(?: too| as well)?", t):
@@ -1368,9 +1370,11 @@ def quick_reply(text: str, remote=False, _split=True):
     order = the_order(t, text)
     if order != text:
         return quick_reply(order, remote, _split=False) if order else None
-    m = re.fullmatch(r"(?:(?:can|could|would) you )?(?:please )?(?:open|launch|start) (?:the |my )?(.+?)(?: app)?(?: please)?", t)
-    if m and m.group(1) not in media.SITES and _installed(m.group(1)):
-        return f"Opening {m.group(1)}.", [{"type": "open_app", "name": m.group(1)}]
+    m = re.fullmatch(r"(?:(?:can|could|would) you )?(?:please )?(?:open|launch|start|(turn on)) (?:the |my )?(.+?)(?: app)?(?: please)?", t)
+    if m and m[2] in media.SITES and apps.has(m[2]):          # WhatsApp, Claude...: the app you installed, not the website
+        return f"Opening {m[2]}.", [{"type": "open_app", "name": m[2]}]
+    if m and not m[1] and m[2] not in media.SITES and _installed(m[2]):
+        return f"Opening {m[2]}.", [{"type": "open_app", "name": m[2]}]
     if re.fullmatch(r"(that's all|never ?mind|go to sleep|stop|goodbye|bye|(no )?thanks?|(no )?thank you|(?:go to |put (?:the |on )?|turn on )?sleep mode)( " + CALLED + ")?", t):
         return "Okay.", [{"type": "sleep"}]
     # Laptop and music commands come first, so "turn off the keyboard light" isn't "turn off" = sleep.
