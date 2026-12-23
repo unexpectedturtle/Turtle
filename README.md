@@ -409,8 +409,7 @@ Want to know how it all fits together? Read [HOW_TURTLE_WORKS.md](HOW_TURTLE_WOR
 
 ## Versions
 
-Turtle is now at **0.5.0 (not released yet)**. [CHANGELOG.md](CHANGELOG.md) lists what changed in every version,
-and [TODO.md](TODO.md) what is planned.
+Turtle is now at **0.5.0 (not released yet)**. [CHANGELOG.md](CHANGELOG.md) lists what changed in every version.
 
 | Version | Date | What's new |
 |---|---|---|
