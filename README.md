@@ -161,9 +161,19 @@ They are not saved on the laptop. Without internet Turtle keeps trying for an ho
 - It works only while the laptop is on and awake, Turtle is running and there is internet. The lock doesn't need internet.
 - Everyone who uses Turtle links their own bot, so your guard only ever writes to you.
 
+### Alerts and the morning report
+
+All of these are on, and each can be switched off.
+
+- **Wrong PIN or password:** three wrong tries within 5 minutes send one message to your phone, and while it goes on at most one more every 15 minutes. A single one is only written down. Turtle reads the times of failed PIN sign-ins from Windows' own log, never the user name in it. It also watches the count of wrong passwords of your account; it is not proven that Windows moves that count on every laptop.
+- **USB:** a message when you plug in something that was never there before. While the laptop is locked or the guard is on, every device counts, also a known one. Turtle never opens or reads anything on it.
+- **Morning report:** once a day at 8:00 or later (not after 2 PM) your phone gets what happened since 10 PM: touches the guard saw, wrong PINs, USB devices, missed alarms, and when Turtle wasn't running or the laptop slept. It is also a silent pop-up, never read aloud on its own. Ask any time: *"morning report"*, *"what happened last night?"* or `/report` on the phone.
+- *"Turn off the USB alerts"*, *"turn off the password alerts"*, *"turn off the morning report"*, *"set the morning report to 7:30"*, *"are the USB alerts on?"*. While the guard is armed or the laptop is locked, a voice Turtle doesn't know can't switch any off or move the report.
+- Without a linked phone you only get the pop-ups. What happened is kept for 14 days in `data/happened.json`.
+
 The buttons under the chat do the common things: to-do list, reminders, calendar, briefing, laptop status, battery,
 "Add a task" and "Remind me". Type `/` for commands: /today, /todo, /add, /done, /focus, /disk, /news, /remind, /reminders, /calendar, /note,
-/notes, /status, /battery, /open, /play, /photo, /guard, /help, /off. A reminder set from the phone is also sent to the phone when it comes due; say *"send my reminders to Telegram too"* at the laptop to get every reminder and timer there.
+/notes, /status, /battery, /open, /play, /photo, /guard, /report, /help, /off. A reminder set from the phone is also sent to the phone when it comes due; say *"send my reminders to Telegram too"* at the laptop to get every reminder and timer there.
 Say *"call my phone"* at the laptop and Turtle sends its own voice to your phone as a voice message (Telegram bots cannot make real calls); *"call my phone and say dinner is ready"* makes it say that.
 *"Add a Telegram contact called Anna"* gives a six-digit code; she sends it to your bot (once, within ten minutes). After that, *"send Anna a message saying I'm late"* or *"send Anna a voice message saying dinner is ready"* reaches her as "Message from Turtle". Contacts can only receive: what they write is never carried out, and they can send /stop to stop it. *"Forget Telegram contact Anna"* removes her.
 Every message is written in `data/telegram_log.txt`. *"Stop the Telegram bot"* switches it off (also from the phone);
@@ -346,6 +356,7 @@ news.py, disk.py                       three headlines; free space and what fill
 online.py                              a time limit that holds, for everything that goes over the internet
 telegram_bot.py, telegram_setup.py        the Telegram bot and its setup window
 guard.py, camera.py                       "guard my laptop"; one photo with the laptop's camera, for your phone
+alerts.py                                 wrong PIN and USB messages, and the morning report
 voice_note.py                             turns Turtle's speech into a Telegram voice message
 memory.py, diary.py          facts about you, and the long-term memory of your conversations
 routines.py, briefing.py     "work mode", the morning briefing

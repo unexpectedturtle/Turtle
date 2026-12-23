@@ -32,7 +32,7 @@ before = memory.FILE.read_bytes()
 def send(text):
     ran.clear()
     reply = bot.answer(text)
-    bad = [a for a in ran if not brain.from_phone(a) and a["type"] != "guard"]          # guarding the laptop: your own words may, the AI never (below)
+    bad = [a for a in ran if not brain.from_phone(a) and a["type"] not in ("guard", "night_report")]   # the guard and the night report: your own words may, the AI never (below)
     assert not bad, (text, bad)
     assert memory.FILE.read_bytes() == before, ("memory changed", text)
     assert isinstance(reply, str) and reply and reply != "Sorry, that didn't work.", (text, reply)

@@ -209,7 +209,7 @@ def laptop_status() -> str:
 def allowed(action) -> bool:
     """Typing, clearing lists, security checks and timing routines only happen when you said so yourself, never on the AI's own idea."""
     kind, do = action.get("type"), action.get("do")
-    return kind not in ("click", "guard", "alerts", "nudges", "dictate", "routine_timer", "webcheck", "pccheck", "telegram", "lab", "messages") and not (
+    return kind not in ("click", "guard", "alerts", "night_report", "nudges", "dictate", "routine_timer", "webcheck", "pccheck", "telegram", "lab", "messages") and not (
         kind == "note" and do not in ("add", "read")
         or kind == "todo" and do not in ("add", "read", "done")
         or kind == "calendar" and do not in ("add", "read")
@@ -256,7 +256,7 @@ class Brain:
 
     def _may(self, action, own_words: bool) -> bool:
         """May your phone do this? own_words: you said it yourself; otherwise the AI thought of it, and may do no more than at the laptop."""
-        if action.get("type") in ("guard", "alerts"):
+        if action.get("type") in ("guard", "alerts", "night_report"):
             return own_words
         return from_phone(action) or self.control and with_control(action, self.files) and (own_words or allowed(action))
 
@@ -424,7 +424,8 @@ class Brain:
                 if more and self.history:         # "say that again" and "send it to my phone" mean all of it
                     said = self.last_said = f"{said} {more}"
                     self.to_send = said, self.private
-                    self.history[-1] = (self.history[-1][0], f"{self.history[-1][1]} {more}")
+                    if not any(a.get("type") == "night_report" for a in rest):          # the AI is never told what was in it
+                        self.history[-1] = (self.history[-1][0], f"{self.history[-1][1]} {more}")
                 return (f"{said} {NOT_ALL}" if refused else said), sleep
             if special:
                 said = job(text, special, say_now)
@@ -450,7 +451,10 @@ class Brain:
         # What you dictate may be private, and "forget that" must not be remembered.
         sending = sending or any(isinstance(a, dict) and a.get("type") == "telegram" and a.get("do") in ("start", "setup", "files_on") for a in actions) \
             or quick is None and not actions and bool(SENDING_HINT.search(final))
-        self._remember(text, final, keep=not self.remote and not any(isinstance(a, dict) and a.get("type") in ("dictate", "forgot") for a in actions), about_sending=sending)
+        report = any(isinstance(a, dict) and a.get("type") == "night_report" for a in actions)
+        self.private = self.private or report          # who tried to get in while you slept: not in the log, the diary or for the AI
+        self._remember(text, final, "(I gave the user the night report. I don't know any more what was in it.)" if report else None,
+                       keep=not self.remote and not any(isinstance(a, dict) and a.get("type") in ("dictate", "forgot") for a in actions), about_sending=sending)
         return final, sleep
 
     def _shot_was_last(self) -> bool:

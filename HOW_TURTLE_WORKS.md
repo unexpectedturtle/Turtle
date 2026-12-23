@@ -63,6 +63,11 @@ only when you ask for something that needs one:
 but not which key. Turtle looks at that moment twice a second. It writes down when it presses a key itself (for example
 to make the music louder), so it doesn't take its own hand for a stranger's.
 
+**Wrong PINs and USB devices.** Next to the guard, `alerts.py` looks every two seconds. Windows writes every failed PIN
+sign-in into a log that any program may read, and says which USB devices are plugged in. Turtle keeps what it saw for 14
+days, for the morning report. That report stays out of the log and Turtle's memory of your talks, and Claude is not told
+what was in it.
+
 **Your messages** (*"read my messages"*, off until you allow it in Settings) stay on the laptop: Turtle reads
 them aloud from Windows' notification list, and Claude never gets them. Only *"send that to my phone"* sends
 what it just read to your own Telegram.

@@ -837,7 +837,8 @@ def run_gui():
     import alerts
     watcher = alerts.Alerts(lambda: bot[0] if bot else None, watchman, notify=bridge.notify.emit)
     tools.UI_HOOKS["alerts"] = watcher.run                 # "turn off the password alerts"
-    watcher.start()                                         # a wrong PIN or a USB device: a message to your phone
+    tools.UI_HOOKS["night_report"] = watcher.report         # "morning report"
+    watcher.start()                                         # a wrong PIN or a USB device: a message to your phone; and the morning report
 
     def health():
         import brain

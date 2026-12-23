@@ -4,12 +4,14 @@ import isolate
 
 import datetime as dt
 import threading
+import time
 
 import alerts
 import brain
 import config
 import guard
 import pc
+import missed
 import telegram_bot
 import tools
 
@@ -55,7 +57,7 @@ def new():
 
 def fresh():
     """As on the very first start."""
-    for path in (alerts.FILE, alerts.RECORD):
+    for path in (alerts.FILE, alerts.RECORD, alerts.ALIVE, config.DATA_DIR / "history.json"):
         path.unlink(missing_ok=True)
     state.update(locked=False, count=0, events=[])
     plugged.clear()
@@ -414,6 +416,187 @@ for _ in range(3):
     wrong_pin(watcher)
 assert len(told) == 1, told
 alerts.usb_devices = good_usb
+
+# ---- the morning report
+def day(number, hour, minute=0):
+    return dt.datetime(2026, 12, number, hour, minute).timestamp()
+
+
+def starts(when):
+    """Turtle starts (again) at that moment, with what is on the disk."""
+    clock[0] = when
+    watcher = new()
+    told.clear()
+    popups.clear()
+    watcher.look()
+    return watcher
+
+
+def quiet_fresh(when):
+    clock[0] = when
+    watcher = fresh()
+    alerts.change(report_sent="2026-12-%d" % dt.datetime.fromtimestamp(when).day)          # not by itself, for now
+    return new_look()
+
+
+def new_look():
+    watcher = new()
+    watcher.look()
+    return watcher
+
+
+missed.clear()
+watcher = quiet_fresh(day(24, 0, 30))
+assert watcher.report() == "Nothing happened since 10 PM.", watcher.report()
+
+# what happened, with times; what was before 10 PM is not part of it
+alerts.record("guard", "Someone touched the laptop and I locked it.", at=day(23, 21, 0))
+alerts.note_guard(True)
+passes(watcher, 60)
+for _ in range(3):
+    wrong_pin(watcher)
+    passes(watcher, 20)
+plug("stick", storage=True)
+passes(watcher, 10)
+missed_at = time.time
+time.time = lambda: clock[0]
+missed.note("Wake up! It's your alarm.", True)
+missed.note("Stretch.")
+time.time = missed_at
+text = watcher.report()
+assert text.startswith("Since 10 PM") and "12:30 AM" in text and "9:00 PM" not in text, text
+assert "wrong PIN 3 times (12:31 AM)" in text, text
+assert "a USB stick or disk (12:32 AM)" in text and "alarm (12:32 AM)" in text and "Stretch" not in text, text
+assert "wasn't running" not in text and "slept" not in text, text
+
+# it was not running: a gap, and no false "all quiet"
+watcher = quiet_fresh(day(23, 20, 19))
+watcher = starts(day(24, 0, 27))
+text = watcher.report()
+assert "Turtle wasn't running from 8:19 PM to 12:27 AM." in text and "Nothing happened" not in text and "USB" in text, text
+assert text.startswith("I saw nothing since 10 PM"), text
+
+# the laptop slept: short wake-ups in between don't chop it into pieces
+for when in (day(24, 2, 0), day(24, 2, 0) + 20, day(24, 5, 0), day(24, 7, 0)):
+    clock[0] = when
+    watcher.look()
+assert "The laptop slept from 12:27 AM to 7:00 AM." in watcher.report(), watcher.report()
+assert len([e for e in alerts.happened() if e["kind"] == "gap"]) == 2
+
+# a reader that fails is said, not hidden
+watcher = quiet_fresh(day(24, 7, 0))
+alerts.wrong_pins = broken
+passes(watcher, 4)
+assert "couldn't read the sign-in log" in watcher.report() and "Nothing happened" not in watcher.report(), watcher.report()
+alerts.wrong_pins = good_pins
+
+# ---- by itself: once a day at 8 or later, to the phone and as a pop-up
+clock[0] = day(24, 7, 59)
+watcher = fresh()
+assert told == [] and popups == []
+passes(watcher, 58)
+assert told == []
+passes(watcher, 4)
+assert len(told) == 1 and popups == told and told[0].startswith("Nothing happened since 10 PM"), (told, popups)
+assert alerts.saved()["report_sent"] == "2026-12-24"
+passes(watcher, 90)
+watcher = starts(day(24, 9, 0))
+assert told == [] and popups == []
+watcher = starts(day(25, 11, 0))                         # late after sleep or a restart: still sent, with the gap
+assert len(told) == 1 and "wasn't running" in told[0], told
+watcher = starts(day(26, 14, 0))                         # not after 2 PM
+assert told == [] and popups == []
+clock[0] = day(27, 7, 0)
+watcher = new_look()
+told.clear()
+clock[0] = day(27, 8, 30)
+watcher.look()
+assert len(told) == 1 and "slept" in told[0], told
+# while the laptop is locked the pop-up says nothing private
+state["locked"] = True
+watcher = starts(day(28, 8, 0))
+assert len(told) == 1 and popups == ["Your morning report is ready. Say: morning report."], popups
+state["locked"] = False
+# the bot is not ready yet: it waits for it. No bot: a pop-up only
+bot.on = False
+watcher = starts(day(29, 8, 0))
+assert told == [] and popups == [] and alerts.saved()["report_sent"] != "2026-12-29"
+bot.on = True
+passes(watcher, 4)
+assert len(told) == 1
+telegram_bot.change(owner=None)
+bot.on = False
+watcher = starts(day(30, 8, 0))
+assert told == [] and len(popups) == 1 and alerts.saved()["report_sent"] == "2026-12-30", popups
+telegram_bot.change(owner=1)
+bot.on = True
+
+# another time, and off
+watcher = quiet_fresh(day(24, 6, 0))
+alerts.change(report_sent="")
+watcher = new_look()
+tools.UI_HOOKS["alerts"], tools.UI_HOOKS["night_report"] = watcher.run, watcher.report
+assert "7:30 AM" in say("set the morning report to 7:30") and "7:30 AM" in say("is the morning report on")
+told.clear()
+clock[0] = day(24, 7, 29)
+watcher.look()
+assert told == []
+clock[0] = day(24, 7, 30)
+watcher.look()
+assert len(told) == 1
+assert "before 2 PM" in say("set the morning report to 3 pm") and alerts.saved()["time"] == 450
+assert "off" in say("turn off the morning report")
+watcher = starts(day(25, 8, 0))
+assert told == [] and popups == []
+say("turn on the morning report")
+
+for words, minutes in (("set the morning report to 7:30", 450), ("set the morning report to 7", 420), ("Set my morning report to 9 a.m.", 540), ("move the morning report to seven", 420),
+                       ("change the morning report to noon", 720), ("set the morning report to 1 pm", 780)):
+    assert tools.quick_reply(words) == ("", [{"type": "alerts", "do": "time", "what": "report", "minutes": minutes}]), (words, tools.quick_reply(words))
+for words, do in (("turn off the morning report", "off"), ("turn the morning report on", "on"), ("is the morning report on?", "status")):
+    assert tools.quick_reply(words) == ("", [{"type": "alerts", "do": do, "what": "report"}]), words
+for words in ("morning report", "Give me the morning report.", "night report", "what happened last night?", "What happened overnight", "what happened during the night"):
+    for remote in (False, True):
+        assert tools.quick_reply(words, remote=remote) == ("", [{"type": "night_report"}]), (words, tools.quick_reply(words, remote=remote))
+# the briefing is what it was
+for words in ("good morning", "good morning turtle", "brief me", "give me the morning briefing", "morning briefing", "briefing", "my daily briefing"):
+    assert tools.quick_reply(words) == ("", [{"type": "briefing"}]), (words, tools.quick_reply(words))
+for words in ("turn off the morning briefing", "what happened in 1969"):
+    got = tools.quick_reply(words)
+    assert not got or not any(a["type"] in ("alerts", "night_report") for a in got[1]), (words, got)
+
+# moving or switching it off by an unknown voice while armed or locked: refused; the phone may
+for armed, locked in ((True, False), (False, True)):
+    watch.armed, state["locked"] = armed, locked
+    for words in ("turn off the morning report", "set the morning report to 6"):
+        assert say(words) == guard.NOT_BY_VOICE, words
+    assert alerts.saved()["report"] and alerts.saved()["time"] == 450
+    assert "6:00 AM" in phone.answer("set the morning report to 6")
+    phone.answer("set the morning report to 7:30")
+watch.armed = False
+
+# private: not read aloud at the sign-in screen, not in the log, the diary or what the AI is told
+state["locked"] = True
+assert say("morning report") == brain.LOCKED
+state["locked"] = False
+alerts.record("usb", "SECRETSTICK was plugged in.")
+assert "SECRETSTICK" in say("morning report") and at_laptop.private
+assert "SECRETSTICK" not in repr(at_laptop.history)
+assert "SECRETSTICK" in say("say that again") and at_laptop.private
+for control in (False, True):
+    telegram_bot.change(phone_control=control)
+    for words in ("/report", "what happened overnight"):
+        assert "SECRETSTICK" in phone.answer(words) and phone.turtle.private, (words, control)
+assert ("report", "Morning report: what happened overnight") in telegram_bot.COMMANDS
+brain.Brain.ask = lambda self, prompt, system=None: {"say": "Okay.", "actions": [{"type": "night_report"}, {"type": "alerts", "do": "time", "what": "report", "minutes": 0}]}
+for control in (False, True):
+    telegram_bot.change(phone_control=control)
+    answer = phone.answer("something only the AI understands")
+    assert answer.startswith(brain.NOT_FROM_PHONE) and "SECRETSTICK" not in answer, answer
+assert "SECRETSTICK" not in say("something only the AI understands") and alerts.saved()["time"] == 450
+for path in config.DATA_DIR.rglob("*"):
+    if path.is_file() and path != alerts.RECORD:
+        assert b"SECRETSTICK" not in path.read_bytes(), path
 
 # ---- its own thread
 assert not [t for t in threading.enumerate() if t.name == "alerts"]

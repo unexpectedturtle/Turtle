@@ -1,11 +1,14 @@
 """
-alerts.py - tells your phone about things you should know: "turn off the password alerts", "are the USB alerts on".
+alerts.py - tells your phone about things you should know: "turn off the password alerts", "are the USB alerts on", "morning report".
 
   * A wrong PIN or password: every one is written down. At the third within 5 minutes your phone gets one message, and while
     it goes on at most one more every 15 minutes. (You mistype your own PIN now and then, so a single one says nothing.)
   * A USB device: a message when one is plugged in that was never here before. While the laptop is locked or the guard is
     on, every one counts, also one Turtle knows: a stick that looks like a keyboard is the dangerous kind. Turtle never
     opens or reads anything on it.
+  * The morning report: what happened since 10 PM, once a day at 8 or later (not after 2 PM), written to your phone and as
+    a silent pop-up, never said aloud on its own. Also when you ask. It says when Turtle wasn't running or the laptop slept,
+    so that "nothing happened" never means "nobody looked".
   * What happened is kept in data/happened.json for 14 days. The guard adds what it saw.
 
 It only reads: the times of failed sign-ins in Windows' own log (never the user name that is in there) and the number of
@@ -29,6 +32,7 @@ import store
 log = logging.getLogger("turtle.alerts")
 
 FILE = config.DATA_DIR / "alerts.json"          # your switches, and where it got to
+ALIVE = config.DATA_DIR / "alive.json"          # when Turtle last looked: after that, it wasn't running
 RECORD = config.DATA_DIR / "happened.json"      # what happened
 DAYS, MOST = 14, 500                            # so long and so much is kept
 TRIES, WITHIN = 3, 5 * 60                       # so many wrong tries in so few seconds: a message
@@ -36,6 +40,8 @@ AGAIN = 15 * 60                                 # ... and then at most one more 
 SETTLE, GONE = 2, 8                             # a new USB device gets a moment to get its name; so long away means unplugged
 KNOWN, NAMED = 200, 5                           # USB devices remembered, and named in one message
 RECENT = 10 * 60                                # after a restart or sleep: no message about tries older than this
+GAP, ALIVE_EVERY = 2 * 60, 60                   # so long between two looks: a gap; "still here" is written so often
+MORNING, LATEST = 8 * 60, 14 * 60               # minutes after midnight: the report's usual time, and when it is too late for it
 BOT_WAIT = 5 * 60                               # just after the start, so long for the Telegram bot to be ready
 LOOK, COUNT_LOCKED, COUNT_OPEN = 2, 5, 60       # seconds between two looks, and between two reads of the password count
 
@@ -189,7 +195,11 @@ def saved() -> dict:
     burst = found.get("burst") if isinstance(found.get("burst"), dict) else {}
     times = burst.get("times") if isinstance(burst.get("times"), list) else []
     known = found.get("known") if isinstance(found.get("known"), list) else []
+    sent, at = found.get("report_sent"), found.get("time")
     return {"password": found.get("password") is not False,
+            "report": found.get("report") is not False,
+            "time": at if type(at) is int and 0 <= at < LATEST else MORNING,
+            "report_sent": sent if isinstance(sent, str) else "",
             "usb": found.get("usb") is not False,
             "known": [name for name in known if isinstance(name, str)][-KNOWN:],
             "record_id": _number_or(found.get("record_id"), None),
@@ -225,6 +235,18 @@ def record(kind: str, text: str, at=None):
         store.try_write_json(RECORD, (happened() + [entry])[-MOST:])
 
 
+def record_gap(how: str, start: float, end: float):
+    """how: "off" (Turtle wasn't running) or "sleep". A short wake-up in the middle of a night's sleep doesn't cut it in two."""
+    with _lock:
+        entries = happened()
+        last = next((e for e in reversed(entries) if e["kind"] == "gap"), None)
+        if last and last["text"] == how and start - last["at"] < GAP:
+            last["at"] = end
+        else:
+            entries.append({"at": end, "kind": "gap", "text": how, "start": start})
+        store.try_write_json(RECORD, entries[-MOST:])
+
+
 def note_guard(locked: bool):
     """The guard saw a touch."""
     record("guard", "Someone touched the laptop" + (" and I locked it." if locked else ", but I couldn't lock it."))
@@ -232,6 +254,52 @@ def note_guard(locked: bool):
 
 def at_time(when: float) -> str:
     return time.strftime("%I:%M %p", time.localtime(when)).lstrip("0")
+
+
+# ---------------------------------------------------------------- the report
+def _times(entries) -> str:
+    """"(1:38 AM, 1:40 AM)": each time once, and not a list without end."""
+    times = list(dict.fromkeys(at_time(e["at"]) for e in entries))
+    return "(" + ", ".join(times[:5]) + (f" and {len(times) - 5} more" if len(times) > 5 else "") + ")"
+
+
+def _events(since: float) -> list:
+    import missed
+    found = [e for e in happened() if e["at"] >= since]
+    said = []
+    guard = [e for e in found if e["kind"] == "guard"]
+    if guard:
+        said.append(f"The guard saw someone touch the laptop {_times(guard)}."
+                    + (" It couldn't always lock it." if any("couldn't" in e["text"] for e in guard) else ""))
+    wrong = [e for e in found if e["kind"] in ("pin", "password")]
+    if wrong:
+        what = " or ".join(name for kind, name in (("pin", "PIN"), ("password", "password")) if any(e["kind"] == kind for e in wrong))
+        said.append(f"Someone typed a wrong {what} {'once' if len(wrong) == 1 else f'{len(wrong)} times'} {_times(wrong)}.")
+    usb = [e for e in found if e["kind"] == "usb"]
+    if usb:
+        names = [f"{e['text'].removesuffix(' was plugged in.')} ({at_time(e['at'])})" for e in usb]
+        said.append("Plugged in: " + ", ".join(names[:NAMED]) + (f" and {len(names) - NAMED} more" if len(names) > NAMED else "") + ".")
+    unanswered = [i for i in missed.load() if i.get("unanswered") and i["at"] >= since]
+    if unanswered:
+        said.append(f"You missed an alarm {_times(unanswered)}.")
+    return said
+
+
+def _gaps(since: float, now: float) -> list:
+    gaps = [e for e in happened() if e["kind"] == "gap" and e["at"] > since and isinstance(e.get("start"), (int, float))]
+    longest = sorted(sorted(gaps, key=lambda e: e["start"] - e["at"])[:NAMED], key=lambda e: e["start"])
+
+    def moment(when):                           # more than a day ago: the day too
+        return (time.strftime("%A ", time.localtime(when)) if now - when > 86400 else "") + at_time(when)
+    said = [f"{'Turtle wasn' + chr(39) + 't running' if e['text'] == 'off' else 'The laptop slept'} from {moment(e['start'])} to {moment(e['at'])}."
+            for e in longest]
+    if len(gaps) > NAMED:
+        said.append(f"There were {len(gaps) - NAMED} shorter breaks too.")
+    if said:
+        said.append("USB devices plugged in during such a break are not counted.")
+    return said
+
+
 
 
 # ---------------------------------------------------------------- the thread
@@ -244,7 +312,8 @@ class Alerts:
         self.begun = self.now()
         self.waiting = []                       # messages for a bot that is not ready yet: (words, private, lost)
         self.state = None                       # what is in alerts.json, once it could be read
-        self.failing = set()                    # parts that had a problem: each is written in the log once
+        self.failing = set()                    # parts that have a problem now: each is written in the log once
+        self.seen, self.alive = None, 0.0       # the last look, and when that was last written down
         self.count, self.next_count, self.was_locked, self.last_pin = None, 0.0, False, 0.0
         self.present = None                     # the USB devices that are plugged in; None before the first look
         self.gone, self.new = {}, {}            # missing since when; just plugged in: id -> (when, device, on guard?)
@@ -259,7 +328,7 @@ class Alerts:
 
     def look(self):
         """Every part by itself: what goes wrong in one never stops the others."""
-        for part in (self._pins, self._passwords, self._warn, self._usb, self._send_waiting):
+        for part in (self._breaks, self._pins, self._passwords, self._warn, self._usb, self._morning, self._send_waiting):
             try:
                 part()
                 self.failing.discard(part.__name__)
@@ -274,6 +343,59 @@ class Alerts:
             if not store.locked(FILE):
                 self.state = found
         return self.state is not None
+
+    # ------------------------------------------------------------ when nobody looked
+    def _breaks(self):
+        now = self.now()
+        if self.seen is None:                                    # the first look: since when was Turtle not running?
+            last = _number_or(store.read_json(ALIVE, dict).get("at"), None)
+            if store.locked(ALIVE):
+                return
+            if last and now - last > GAP:
+                record_gap("off", last, now)
+        elif now - self.seen > GAP:                              # the clock jumped: the laptop slept
+            record_gap("sleep", self.seen, now)
+            self.alive = 0.0
+        self.seen = now
+        if now - self.alive >= ALIVE_EVERY:
+            self.alive = now
+            store.try_write_json(ALIVE, {"at": now})
+
+    # ------------------------------------------------------------ the morning report
+    def report(self) -> str:
+        now = self.now()
+        evening = dt.datetime.fromtimestamp(now).replace(hour=22, minute=0, second=0, microsecond=0) - dt.timedelta(days=1)
+        since = max(evening.timestamp(), now - 86400)
+        since_words = at_time(since).replace(":00", "")
+        events, gaps = _events(since), _gaps(since, now)
+        blind = [words for part, words in (("_pins", "I couldn't read the sign-in log, so I don't know about wrong PINs."),
+                                           ("_usb", "I couldn't look for USB devices.")) if part in self.failing]
+        if events:
+            first = f"Since {since_words}: {events[0]}"
+            return " ".join([first, *events[1:], *gaps, *blind])
+        first = f"I saw nothing since {since_words}." if gaps or blind else f"Nothing happened since {since_words}."
+        return " ".join([first, *gaps, *blind])
+
+    def _morning(self):
+        """By itself: once a day, to your phone and as a silent pop-up."""
+        if not self._load() or not self.state["report"]:
+            return
+        now = self.now()
+        local = dt.datetime.fromtimestamp(now)
+        today = local.date().isoformat()
+        if not self.state["time"] <= local.hour * 60 + local.minute < LATEST or self.state["report_sent"] == today:
+            return
+        import telegram_bot
+        bot, linked = self.bot(), telegram_bot.settings()
+        reachable = bool(bot and bot.reachable())
+        if not reachable and linked.get("owner") and linked.get("enabled") and now - self.begun < BOT_WAIT:
+            return                                               # the bot starts a moment after Turtle
+        self.state["report_sent"] = today
+        _keep(report_sent=today)                                 # first: it must never come twice
+        words = self.report()
+        if reachable:
+            bot.tell(words, private=True, waits=telegram_bot.AN_HOUR, lost="I couldn't send the morning report to your phone. Say: morning report.")
+        self.notify(config.NAME, "Your morning report is ready. Say: morning report." if pc.locked() else words)      # not on the sign-in screen
 
     # ------------------------------------------------------------ wrong PINs and passwords
     def _pins(self):
@@ -399,26 +521,56 @@ class Alerts:
         do, what = action.get("do"), action.get("what")
         name, are = NAMES[what]
         if do == "status":
-            return f"Yes, {name} {are} on." if saved()[what] else f"No, {name} {are} off."
-        if do == "off" and self._held() and action.get("phone") is not True:          # anybody could say it
+            found = saved()
+            when = f", at {_clock(found['time'])}" if what == "report" and found[what] else ""
+            return f"Yes, {name} {are} on{when}." if found[what] else f"No, {name} {are} off."
+        if do in ("off", "time") and self._held() and action.get("phone") is not True:          # anybody could say it
             import guard
             return guard.NOT_BY_VOICE
-        change(**{what: do == "on"})
-        if self.state is not None:
-            self.state[what] = do == "on"
+        if do == "time":
+            minutes = action.get("minutes")
+            if type(minutes) is not int or not 0 <= minutes < LATEST:
+                return "Pick a time before 2 PM, for example 7:30."
+            self._set(time=minutes)
+            return f"Okay, the morning report comes at {_clock(minutes)}." + ("" if saved()["report"] else " It is off: say, turn on the morning report.")
+        self._set(**{what: do == "on"})
         return f"Okay, {name} {are} {do}."
+
+    def _set(self, **values):
+        change(**values)
+        if self.state is not None:
+            self.state.update(values)
 
     def _held(self) -> bool:
         return bool(self.watchman and self.watchman.held())
 
 
 # ---------------------------------------------------------------- understanding what you said
-NAMES = {"password": ("the password alerts", "are"), "usb": ("the USB alerts", "are")}
-_WHAT = {"password": r"(?:(?:wrong )?(?:password|pin)(?: and (?:password|pin))? alerts?)", "usb": r"usb(?: (?:device|stick))? alerts?"}
+NAMES = {"password": ("the password alerts", "are"), "usb": ("the USB alerts", "are"), "report": ("the morning report", "is")}
+_WHAT = {"password": r"(?:(?:wrong )?(?:password|pin)(?: and (?:password|pin))? alerts?)", "usb": r"usb(?: (?:device|stick))? alerts?", "report": r"morning report"}
+
+
+def _clock(minutes: int) -> str:
+    return f"{(minutes // 60 - 1) % 12 + 1}:{minutes % 60:02d} {'AM' if minutes < 12 * 60 else 'PM'}"
+
+
+def _minutes(said: str):
+    """"7:30", "seven", "1 pm", "noon" as minutes after midnight, or None."""
+    import tools
+    if said == "noon":
+        return 12 * 60
+    m = re.fullmatch(rf"(\d{{1,2}}|{'|'.join(tools.HOURS)})(?:[: ](\d\d))?(?: o'?clock)?(?: ?([ap]) ?m| in the (morning|afternoon))?", said)
+    if not m:
+        return None
+    hour, minute = int(m[1]) if m[1].isdigit() else tools.HOURS[m[1]], int(m[2] or 0)
+    half = "a" if m[3] == "a" or m[4] == "morning" else "p" if m[3] or m[4] else ""
+    if half:
+        hour = hour % 12 + (12 if half == "p" else 0)
+    return hour * 60 + minute if hour < 24 and minute < 60 else None
 
 
 def parse(text: str):
-    """"Turn off the password alerts", "are the PIN alerts on" as an action, or None."""
+    """"Turn off the password alerts", "set the morning report to 7:30", "what happened last night" as an action, or None."""
     import tools
     t = " ".join(re.sub(r"[,!?]|\.(?!\d)", " ", text.lower().replace("\u2019", "'")).split())
     t = re.sub(rf"^(?:hey )?{tools.CALLED} ", "", t)
@@ -431,4 +583,11 @@ def parse(text: str):
             return {"type": "alerts", "do": m[1], "what": what}
         if re.fullmatch(rf"(?:are|is) {name} (?:on|off)", t):
             return {"type": "alerts", "do": "status", "what": what}
+    m = re.fullmatch(r"(?:set|change|put|move|make) (?:the |my )?morning report(?: time)? (?:to|for|at) (.+)", t)
+    if m and _minutes(m[1]) is not None:
+        return {"type": "alerts", "do": "time", "what": "report", "minutes": _minutes(m[1])}
+    laptop = r"(?: (?:on|to|with) (?:my|the) (?:laptop|computer|pc))?"
+    if re.fullmatch(r"(?:(?:give|tell|read|show) (?:me )?)?(?:the |my )?(?:morning|night|overnight) report", t) \
+            or re.fullmatch(rf"what(?:'s| has)? happened{laptop} (?:last night|over ?night|during the night){laptop}", t):
+        return {"type": "night_report"}
     return None
