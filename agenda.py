@@ -361,7 +361,7 @@ def parse(raw: str):
             return {"type": "calendar", "do": "when", "text": m.group(1)}
         if re.fullmatch(r"(?:what|when)(?:'s| is) my next (?:event|appointment|plan|thing)", low):
             return {"type": "calendar", "do": "read", "span": "next"}
-        m = re.fullmatch(r"(?:when|what time|what day|which day)(?:'s| is| does| do i have) (?:my|the) (.{3,60}?)(?: start| begin| again)?", low)
+        m = re.fullmatch(r"what(?:'s| is) my next (.{3,60})", low) or re.fullmatch(r"(?:when|what time|what day|which day)(?:'s| is| does| do i have) (?:my|the) (.{3,60}?)(?: start| begin| again)?", low)
         if m and find(m.group(1)):                  # only what is really in the calendar: "when is the concert?"
             return {"type": "calendar", "do": "when", "text": m.group(1)}
         asks = re.match(rf"(?:what am i doing (?=on|today|tomorrow|tonight|this|next)|what(?:'s| is)(?: there)?(?: next| coming up)? (?:on|in) {book}|what(?:'s| is) {book}(?: like)?|what(?:'s| is) (?:my day|my week) like|what do i have(?: on| planned)?|"
