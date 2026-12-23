@@ -6,14 +6,16 @@ Turtle starts. Only the settings listed in SCHEMA can be changed this way, and e
 checked (type and range) before it is used, so a broken or edited file can't do anything odd.
 """
 
-import json
 import os
 import re
+import threading
 from pathlib import Path
 
 import store
 
 FILE = Path(os.environ.get("TURTLE_DATA_DIR") or Path(__file__).resolve().parent / "data") / "settings.json"
+
+_lock = threading.Lock()
 
 # key: (kind, low, high) for numbers, (kind, choices) for choices
 SCHEMA = {
@@ -100,12 +102,8 @@ def clean(key, value):
 
 def load() -> dict:
     """The saved settings (only the valid ones)."""
-    try:
-        raw = json.loads(FILE.read_text("utf-8-sig"))
-    except (OSError, ValueError):
-        return {}
     good = {}
-    for key, value in (raw.items() if isinstance(raw, dict) else []):
+    for key, value in store.read_json(FILE, dict).items():
         try:
             good[key] = clean(key, value)
         except ValueError:
@@ -115,10 +113,10 @@ def load() -> dict:
 
 def save(values: dict) -> dict:
     """Check and save settings (adds to what is already saved). Returns what was saved."""
-    saved = load()
-    for key, value in values.items():
-        saved[key] = clean(key, value)
-    store.write_json(FILE, saved)
+    values = {key: clean(key, value) for key, value in values.items()}
+    with _lock:                          # the Settings window and your voice can save at the same moment
+        saved = {**load(), **values}
+        store.write_json(FILE, saved)
     return saved
 
 

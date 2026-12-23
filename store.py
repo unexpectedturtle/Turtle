@@ -22,7 +22,7 @@ def read_json(path, kind):
             return kind()
         for attempt in range(8):
             try:
-                text = path.read_text("utf-8")
+                text = path.read_text("utf-8-sig")            # Notepad may put an invisible mark in front
                 break
             except PermissionError:              # Windows: the file is being replaced this very moment. That is not damage: wait.
                 if attempt == 7:

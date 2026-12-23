@@ -385,7 +385,7 @@ class WidgetManager:
 
     def save(self):
         self.data["open"] = [{"kind": w.kind, "x": w.x(), "y": w.y()} for w in self.widgets]
-        store.write_json(SAVE_FILE, self.data)
+        store.try_write_json(SAVE_FILE, self.data)          # a full disk must not stop a click
 
     def restore(self):
         for item in list(self.data.get("open", [])):

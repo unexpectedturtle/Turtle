@@ -31,7 +31,7 @@ def load() -> dict:
     """The built-in routines plus yours, with anything not allowed thrown away."""
     routines = dict(DEFAULTS)
     try:
-        mine = json.loads((config.DATA_DIR / "routines.json").read_text("utf-8"))
+        mine = json.loads((config.DATA_DIR / "routines.json").read_text("utf-8-sig"))
     except (OSError, ValueError):
         mine = {}
     for name, steps in (mine.items() if isinstance(mine, dict) else []):
