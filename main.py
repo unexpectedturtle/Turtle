@@ -108,6 +108,14 @@ class Assistant(threading.Thread):
             self.bridge.status.emit("Error - see the log")
 
     def load(self):
+        import compat
+        voice_parts = "kokoro_onnx" if config.PIPER_VOICE.endswith("-kokoro") else "piper_tts"
+        blocked = compat.load_patiently(
+            ("sounddevice", "webrtcvad", "faster_whisper", "onnxruntime", "openwakeword.model", voice_parts),
+            lambda name: self.bridge.status.emit("Waiting for Windows to allow a file..."))
+        if blocked:
+            self.bridge.notify.emit(config.NAME, f"Windows blocks a file I need ({', '.join(blocked)}). "
+                                                 "Close me and start me again when the internet works.")
         import brain
         import tools
         from audio import Microphone

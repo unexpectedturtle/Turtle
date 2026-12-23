@@ -51,6 +51,8 @@ next number and the date.
 - A full calendar or memory says so; the oldest entries, even events still to come, used to be dropped silently
 - A list, note or calendar that another program holds for a moment (a virus scan, a backup) is never replaced by a new, almost empty one:
   Turtle says that it didn't work, and the list stays as it is. Reminders that couldn't be read at the start come back by themselves
+- Windows sometimes blocks one of Turtle's files right after the laptop starts. Turtle tries again for about 19 minutes; before, it stayed
+  open but deaf until you started it again
 - Turtle waits for the internet when it starts together with Windows, and no longer says "log in to Claude" because the Wi-Fi was not ready
 - "Start with Windows" in the tray menu and in the Settings window always say the same
 - "Please play the next song" goes to the next song. Before, it searched Spotify for a song with that name

@@ -400,8 +400,9 @@ Want to know how it all fits together? Read [HOW_TURTLE_WORKS.md](HOW_TURTLE_WOR
 
 - **"DLL load failed … Application Control policy has blocked this file"**: Windows
   Smart App Control is blocking a library. `compat.py` already handles the two known
-  ones (PyAV and scikit-learn, which Turtle doesn't need). If a new one shows up,
-  please open an issue.
+  ones (PyAV and scikit-learn, which Turtle doesn't need). Right after the laptop starts, Windows
+  can also block a file for a moment that is normally fine. Turtle then shows "Waiting for Windows to
+  allow a file..." and tries again for about 19 minutes. If a file stays blocked, please open an issue.
 - **Turtle uses the offline brain even though I'm online**: run `claude` in a terminal
   and log in. `python check_setup.py` shows what Claude Code reports.
 - **Nothing happens**: right-click the tray icon → *Open log*.
