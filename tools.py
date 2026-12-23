@@ -366,17 +366,18 @@ class Reminders:
                 + (f" ({REPEATS[r['repeat']][1]})" if r.get("repeat") in REPEATS else "")
                 for r in self.items)
 
-    def add_routine(self, name: str, at: str) -> str:
-        """Run a routine ("study mode") every day at this time. One time per routine."""
-        when = _parse_clock_time(at)
+    def add_routine(self, name: str, at: str, repeat="daily") -> str:
+        """Run a routine ("study mode") every day (or on weekdays, at weekends) at this time. One time per routine."""
+        when, repeat = _parse_clock_time(at), repeat if repeat in ("weekdays", "weekends") else "daily"
         if when is None or name not in _routines():
             return "Sorry, I didn't catch which routine and when."
+        when = _next_time(when, repeat)
         with self.lock:
             self.items = [r for r in self.items if r.get("routine") != name]
-            self.items.append({"text": f"{name} mode", "due": when.timestamp(), "repeat": "daily", "clock": f"{when:%H:%M}", "routine": name})
+            self.items.append({"text": f"{name} mode", "due": when.timestamp(), "repeat": repeat, "clock": f"{when:%H:%M}", "routine": name})
             self.items.sort(key=lambda r: r["due"])
             self._save()
-        return f"Okay, I'll start {name} mode every day at {when.strftime('%I:%M %p').lstrip('0')}."
+        return f"Okay, I'll start {name} mode {REPEATS[repeat][1]} at {when.strftime('%I:%M %p').lstrip('0')}."
 
     def stop_routine(self, name: str) -> str:
         with self.lock:
@@ -1593,6 +1594,10 @@ def parse_extras(text: str):
         return {"type": "answer", "text": "Say: delete my last note, or delete all my notes."}
     if re.fullmatch(r"(say (that|it) again|repeat( that)?|what did you (just )?say|pardon|come again)", low):
         return {"type": "repeat"}
+    m = re.fullmatch(rf"(?:(?:start|begin|set)(?: a| the| my)? )?focus(?: mode| session| timer| time)?(?: (?:for|of) (?P<long>{_SPAN}|an hour(?: and a half)?|half an hour))?", low)
+    if m and (m["long"] or "mode" in low and low != "focus mode"):
+        long = {"an hour": 60, "an hour and a half": 90, "half an hour": 30}.get(m["long"]) or (_minutes(m["long"]) if m["long"] else 25)
+        return {"type": "focus", "minutes": max(1, min(180, round(long)))}
     m = re.fullmatch(r"focus for (\d{1,3}) minutes?", low)
     if m:
         return {"type": "focus", "minutes": max(1, min(180, int(m.group(1))))}
@@ -1679,7 +1684,7 @@ def parse_timed_routine(t: str):
     """"Start study mode every day at 7 pm", "stop the timed study mode"."""
     import routines
     known = "|".join(map(re.escape, routines.load()))
-    daily = r"(?:every ?day|daily|every (?P<part>morning|evening|night))"
+    daily = r"(?:every ?day|daily|every (?P<part>morning|evening|night)|(?P<weekdays>every week ?day|on weekdays)|(?P<weekends>every weekend|(?:on|at) weekends))"
     stop = r"(?:stop|cancel|remove|turn off)"
     m = (re.fullmatch(rf"{stop}(?: the| my)? (?:timed|daily)(?: the| my)? (?P<name>{known}) mode", t)
          or re.fullmatch(rf"{stop}(?: the| my)? (?P<name>{known}) mode (?:every ?day|daily)", t))
@@ -1689,6 +1694,8 @@ def parse_timed_routine(t: str):
     at = r"at (?P<hour>\d{1,2})(?::(?P<minute>\d\d))? ?(?P<ampm>[ap]\.? ?m\.?)?"
     words = _plain_times(t)
     m = re.fullmatch(rf"{start} {daily} {at}", words) or re.fullmatch(rf"{start} {at} {daily}", words)
+    if not m and re.fullmatch(rf"{start}(?: (?:tomorrow|today|tonight|(?:on |every )?(?:{'|'.join(WEEKDAYS)})s?))? {at}(?: (?:tomorrow|today|tonight|(?:on |every )?(?:{'|'.join(WEEKDAYS)})s?))?", words):
+        return {"type": "answer", "text": "I can start a mode by itself every day, on weekdays or at weekends, not on one day only. Say, for example: start work mode every day at 8 am."}
     if not m:
         return None
     hour, minute = int(m["hour"]), int(m["minute"] or 0)
@@ -1699,7 +1706,8 @@ def parse_timed_routine(t: str):
         return {"type": "answer", "text": f"Morning or evening? Say: start {m['name']} mode every day at {hour} pm."}
     if ampm and hour <= 12:
         hour = hour % 12 + (12 if ampm == "p" else 0)
-    return {"type": "routine_timer", "do": "set", "name": m["name"], "at": f"{hour:02d}:{minute:02d}"}
+    repeat = "weekdays" if m["weekdays"] else "weekends" if m["weekends"] else ""
+    return {"type": "routine_timer", "do": "set", "name": m["name"], "at": f"{hour:02d}:{minute:02d}", **({"repeat": repeat} if repeat else {})}
 
 
 def parse_lab(t: str):
@@ -2347,7 +2355,7 @@ def run_actions(actions, reminders: Reminders):
             elif kind == "routine_timer":
                 name = str(action.get("name"))
                 notes.append(reminders.stop_routine(name) if action.get("do") == "stop"
-                             else reminders.add_routine(name, str(action.get("at"))))
+                             else reminders.add_routine(name, str(action.get("at")), str(action.get("repeat") or "")))
                 replace = True
             elif kind == "routine":
                 import routines

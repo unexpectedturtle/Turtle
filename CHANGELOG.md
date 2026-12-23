@@ -83,6 +83,7 @@ next number and the date.
 - To-do list: "tick off the first one", "delete task 2", "mark everything as done", "remove milk and bread" and "remove everything except milk" work, and Turtle names what it can't find
 - "Dim the screen in 5 minutes" no longer sets the brightness to 5 at once, "add a task call mom tomorrow" goes to the to-do list and not to the calendar, "keyboard brightness 2" is the second step, and "my name is not Alex" no longer makes your name "Not"
 - "Notify me at 5 to call mom" and "make sure I don't forget to call mom at 5" set a reminder; "add it to my list" no longer adds the word "it"
+- "Start work mode every weekday at 8 am" works, also at weekends. "Start focus mode for 45 minutes" starts at once
 - Two wishes typed on the phone in small letters are kept apart: "remember that i like tea. set a timer for 5 minutes" does both
 - The quiz no longer counts "asymmetric" as right for "symmetric", "decryption" for "encryption" or "HTTPS" for "HTTP"
 - More files stay on the laptop when you ask for them on the phone: backup codes, access codes, security questions, LastPass lists and some names in other languages

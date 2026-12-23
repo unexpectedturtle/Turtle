@@ -502,6 +502,18 @@ for words, minutes in (("Add 5 minutes to my pizza timer", 5), ("Take 5 minutes 
     tools.run_actions([does(words)], several)
     left = {r["text"]: round((r["due"] - tools.time.time()) / 60) for r in several.items}
     assert left == {"Your pizza timer is done": 20 + minutes, "Your timer is done": 30}, (words, left)
+# a mode on weekdays; and focus mode, said in full
+for words, repeat in (("Start work mode every weekday at 8 am", "weekdays"), ("Start work mode on weekdays at 8 am", "weekdays"), ("Start work mode at 8 am every weekday", "weekdays"), ("Start work mode every weekend at 8 am", "weekends"), ("Start work mode every day at 8 am", None)):
+    action = does(words)
+    assert (action["type"], action["at"], action.get("repeat")) == ("routine_timer", "08:00", repeat), (words, action)
+several.items = []
+note = tools.run_actions([does("Start work mode on weekdays at 8 am")], several)[0][0]
+assert several.items[0]["repeat"] == "weekdays" and dt.datetime.fromtimestamp(several.items[0]["due"]).weekday() < 5 and "every weekday" in note, (note, several.items)
+for words in ("Start work mode every Monday at 8 am", "Start work mode at 8 am", "Start work mode tomorrow at 8 am"):
+    assert does(words)["type"] == "answer" and "every day" in does(words)["text"], (words, does(words))
+for words, minutes in (("Start focus mode", 25), ("Start focus mode for 25 minutes", 25), ("Start a focus session of one hour", 60), ("Start focus mode for 45 minutes", 45), ("Start focus mode for an hour and a half", 90), ("Focus for one hour", 60)):
+    assert does(words) == {"type": "focus", "minutes": minutes}, (words, tools.quick_reply(words))
+assert tools.quick_reply("Start focus mode at 5 pm") is None and tools.quick_reply("Start focus mode tomorrow at 9") is None
 # typed on the phone in small letters: a full stop ends a wish there too
 for written in ("Take a note: buy paint. Set a timer for 5 minutes", "Text Anna I'm late. Take a screenshot and send it to me", "Remember that I like tea. Set a timer for 5 minutes.",
                 "Remind me at 5 to call Bob. Add milk to my list", "Text Anna I met Dr. Smith today", "Take a note: ask Dr. Smith about it"):
