@@ -486,14 +486,18 @@ class Reminders:
             return f"{_what_and_when(again[0])} repeats, so I didn't change it for one day. To stop it for good, name its time without the day."
         return by_text or by_day, again
 
-    def cancel(self, kind: str = "reminder", what: str = "") -> str:
-        """Cancel one reminder (by its words, time or day), or all of them."""
+    def _this_one(self, only):
+        self._catch_up()
+        return ([r for r in self.items if r == only][:1], "") if only in self.items else "That one isn't there any more."
+
+    def cancel(self, kind: str = "reminder", what: str = "", only: dict = None) -> str:
+        """Cancel one reminder (by its words, time or day), or all of them. only: exactly this one."""
         with self.lock:
-            found = self._meant(kind, what)
+            found = self._this_one(only) if only else self._meant(kind, what)
             if isinstance(found, str):
                 return found
             matches, remark = found
-            self.items = [r for r in self.items if r not in matches]
+            self.items = [r for r in self.items if r not in matches] if not only else [r for r in self.items if r is not matches[0]]
             self._save()
         if len(matches) > 1:
             ringing = sum(bool(_RINGS.search(r["text"].lower())) for r in matches) if kind.startswith("reminder") else 0
@@ -501,10 +505,10 @@ class Reminders:
         plain = not _RINGS.search(matches[0]["text"].lower())        # its name shows if it was the right one
         return (f"Cancelled: {matches[0]['text'].rstrip('.!')}." if plain else "Cancelled.") + remark
 
-    def move(self, kind: str, what: str = "", at: str = "", day: str = None, minutes: float = 0) -> str:
+    def move(self, kind: str, what: str = "", at: str = "", day: str = None, minutes: float = 0, only: dict = None) -> str:
         """The same alarm or reminder at another time ("move my alarm to 8"), or some minutes later or earlier."""
         with self.lock:
-            found = self._meant(kind.rstrip("s"), what)
+            found = self._this_one(only) if only else self._meant(kind.rstrip("s"), what)
             if isinstance(found, str):
                 return found.replace(", or say cancel all reminders", "")
             matches = found[0]
@@ -930,7 +934,7 @@ def _wishes(text: str) -> list:
 # The verb of "turn off the music and the keyboard light" counts for both.
 _SHARED = re.compile(_POLITE + r"((?:turn|switch) (?:on|off)|open|close|start|stop|show(?: me)?|cancel|delete|clear)\b")
 # A message is sent at once, so Turtle never guesses where it ends: "text Anna I'm late and set a timer".
-_WHERE_IT_ENDS = "I'm not sure where your words end. Please say the second part on its own."
+_WHERE_IT_ENDS = "I'm not sure where your words end, so I sent and did nothing. Please say each wish on its own."
 _AND_A_TIME = re.compile(rf"\b(?:and|then) (?:(?:and|then|also|please) )*{_SETS_A_TIME.pattern}")
 
 

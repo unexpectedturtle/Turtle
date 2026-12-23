@@ -268,10 +268,11 @@ def find(words: str) -> list:
     return [e for e in events() if said and e["date"] >= today and said <= set(re.findall(r"\w+", e["text"].lower()))]
 
 
-def remove(words: str) -> str:
+def remove(words: str, only=None) -> str:
+    """only: exactly this event."""
     day, hour, rest = when_in(words)
     with _lock:
-        matches = [e for e in find(rest) if (day is None or e["date"] == day.isoformat()) and (not hour or e["time"] == hour)]
+        matches = [only] if only else [e for e in find(rest) if (day is None or e["date"] == day.isoformat()) and (not hour or e["time"] == hour)]
         if not matches:
             return f"I can't find {rest or 'that'} in your calendar."
         if len(matches) > 1:
@@ -280,11 +281,12 @@ def remove(words: str) -> str:
     return f"I took {_describe(matches[0], True)} out of your calendar."
 
 
-def move(words: str, new_day=None, new_hour="", bare=False) -> str:
+def move(words: str, new_day=None, new_hour="", bare=False, only=None) -> str:
     """"Move my dentist appointment to Friday": what you don't name, the day or the time, stays the same."""
     day, hour, rest = when_in(words)
     with _lock:
-        matches = [e for e in find(rest) if (day is None or e["date"] == day.isoformat()) and (not hour or e["time"] == hour)]
+        matches = [e for e in events() if e == only] if only else [
+            e for e in find(rest) if (day is None or e["date"] == day.isoformat()) and (not hour or e["time"] == hour)]
         if not matches:
             return f"I can't find {rest or 'that'} in your calendar."
         if len(matches) > 1:

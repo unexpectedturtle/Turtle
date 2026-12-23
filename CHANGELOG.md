@@ -59,6 +59,10 @@ next number and the date.
 - "Thanks" at the end of a message to somebody is sent along, and "Jan" and "April" can be people
 - More names of secret files stay on the laptop: "creds", "pincode", "passkeys", "ssh key"
 - "Forget that" also removes a damaged copy of the memory that was set aside after that talk
+- When Turtle can't tell where a message ends, it now says that nothing was sent
+- A badly broken file with your own routines no longer stops Turtle from answering
+- "Cancel it", "undo that", "make it 8", "no, at 9 pm" and "ten minutes later" right after a timer, alarm, reminder, note, task or event change exactly that one, at once. Before, the AI answered, and its only way to cancel was to clear every reminder and alarm you had
+- The AI can clear all reminders only when your own words speak of all of them. Otherwise Turtle asks which one
 - Two wishes typed on the phone in small letters are kept apart: "remember that i like tea. set a timer for 5 minutes" does both
 - The quiz no longer counts "asymmetric" as right for "symmetric", "decryption" for "encryption" or "HTTPS" for "HTTP"
 - More files stay on the laptop when you ask for them on the phone: backup codes, access codes, security questions, LastPass lists and some names in other languages

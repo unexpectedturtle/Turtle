@@ -224,9 +224,9 @@ Send my reminders to Telegram and set a timer for 5 minutes | copy_on, 5.0
 Set a timer for 5 minutes and text Anna I'm late | 5.0, contact_send
 Send my brother a picture and set a timer for 5 minutes | AI
 Write my brother a letter and play music | AI
-Text Anna I'm late and set a timer for 5 minutes | I'm not sure where your words end. Please say the second part on its own.
-Text Anna I'm late. Set a timer for 5 minutes. | I'm not sure where your words end. Please say the second part on its own.
-Set a timer for 5 minutes and text Anna I'm late and open the door | I'm not sure where your words end. Please say the second part on its own.
+Text Anna I'm late and set a timer for 5 minutes | I'm not sure where your words end, so I sent and did nothing. Please say each wish on its own.
+Text Anna I'm late. Set a timer for 5 minutes. | I'm not sure where your words end, so I sent and did nothing. Please say each wish on its own.
+Set a timer for 5 minutes and text Anna I'm late and open the door | I'm not sure where your words end, so I sent and did nothing. Please say each wish on its own.
 Take a note buy milk and set a timer for 5 minutes | AI
 Take a note buy milk and turn left | add
 Play some music and louder | play_music, volume_up

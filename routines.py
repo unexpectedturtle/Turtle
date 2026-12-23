@@ -32,7 +32,7 @@ def load() -> dict:
     routines = dict(DEFAULTS)
     try:
         mine = json.loads((config.DATA_DIR / "routines.json").read_text("utf-8-sig"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         mine = {}
     for name, steps in (mine.items() if isinstance(mine, dict) else []):
         if not re.fullmatch(r"[a-z]{2,20}", str(name)) or not isinstance(steps, list):

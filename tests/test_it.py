@@ -1,0 +1,110 @@
+""""Cancel it" and "make it 8" right after something was made: only that one changes, and the AI can never clear all reminders because of it."""
+import datetime as dt
+import json
+import time
+
+import isolate  # noqa: F401  (throwaway data folder)
+import agenda
+import brain
+import config
+import extras
+import todo
+import tools
+
+asked = []
+
+
+def talk(*said, ai=None, remote=False):
+    """A fresh Turtle with one old alarm and one old reminder. Gives back (last answer, brain, what is new in its reminders)."""
+    reminders = tools.Reminders()
+    reminders.items = []
+    reminders.add("Wake up! It's your alarm", at="6:15 am", repeat="weekdays")
+    reminders.add("feed the owl", at="9 pm", day="tomorrow")
+    old = [dict(r) for r in reminders.items]
+    b = brain.Brain(reminders)
+    b.remote = remote
+    b.ask = lambda prompt, *a, **k: asked.append(prompt) or {"say": "Okay, cancelled.", "actions": json.loads(ai or "[]")}
+    asked.clear()
+    for s in said:
+        answer = b.handle(s)[0]
+    assert [r for r in old if r in reminders.items] == old or ai == "all", ("an old one is gone", said, reminders.items)
+    return answer, b, [r for r in reminders.items if r not in old]
+
+
+CLEAR = '[{"type": "clear_reminders"}]'
+# cancelling: only the new one, without the AI
+for first in ("Set a timer for 5 minutes.", "Set an alarm for 7 am.", "Remind me at 6 pm tomorrow to call Bob.", "Start a pomodoro."):
+    for then in ("Cancel it.", "No, cancel that.", "Delete it, please.", "Undo that.", "Actually, cancel it.", "Turtle, remove that one.", "Can you cancel it?", "undo", "cancel"):
+        answer, b, new = talk(first, then, ai=CLEAR)
+        assert not new and not asked and "ancelled" in answer, (first, then, answer, new)
+extras.add_note("old note"), todo.add("old task"), agenda.add("Old exam", dt.date.today() + dt.timedelta(days=3), "10:00")
+for first in ("Take a note: the car is red.", "Add milk to my to-do list.", "Add dentist to my calendar tomorrow at 3 pm."):
+    answer, b, new = talk(first, "Undo that.", ai=CLEAR)
+    assert not asked and (extras.notes(), todo.open_tasks(), [e["text"] for e in agenda.events()]) == (["Old note"], ["Old task"], ["Old exam"]), (first, answer)
+# "it" is only what was made just now
+answer, b, new = talk("Set a timer for 5 minutes.", "What time is it?", "Cancel it.", ai=CLEAR)
+assert len(new) == 1 and asked and "Which one" in answer, (answer, new)
+answer, b, new = talk("Set a timer for 5 minutes.", "Thanks.", "Cancel it.")
+assert not new and not asked
+answer, b, new = talk("Set a timer for 5 minutes.", "Cancel it.", "Cancel it.", ai=CLEAR)
+assert not new and "Which one" in answer, answer
+# two at once
+answer, b, new = talk("Set a timer for 5 minutes and remind me at 6 pm tomorrow to call Bob.", "Cancel it.", ai=CLEAR)
+assert len(new) == 2 and not asked and "both" in answer, answer
+for then in ("Cancel both.", "Cancel them.", "Undo that, both of them."):
+    answer, b, new = talk("Set a timer for 5 minutes and remind me at 6 pm tomorrow to call Bob.", then, ai=CLEAR)
+    assert not new and not asked, (then, answer, new)
+# the AI may clear everything only when you spoke of everything
+for said, gone in (("Get rid of this thing", False), ("Kill that one from before", False), ("I would like every single reminder wiped", True), ("wipe all of my alarms", True)):
+    reminders = tools.Reminders()
+    reminders.items = []
+    reminders.add("feed the owl", at="9 pm", day="tomorrow")
+    b = brain.Brain(reminders)
+    b.ask = lambda *a, **k: {"say": "Okay, cancelled.", "actions": json.loads(CLEAR)}
+    answer = b.handle(said)[0]
+    assert (not reminders.items) == gone and ("Which one" in answer) != gone, (said, answer)
+
+
+# changing: the same one at another time
+def at(new):
+    assert len(new) == 1, new
+    return f"{dt.datetime.fromtimestamp(new[0]['due']):%H:%M}"
+
+
+for first, then, clock in (("Set an alarm for 7 am.", "Make it 8.", "08:00"), ("Set an alarm for 7 am.", "No, at 8.", "08:00"), ("Set an alarm for 7 am.", "Sorry, I meant 7:30.", "07:30"), ("Set an alarm for 7 am.", "Change it to 9 pm.", "21:00"),
+                           ("Set an alarm for 7 am.", "Actually make that half past six.", "06:30"), ("Set an alarm for 7 am.", "Move it to Saturday.", "07:00"), ("Set an alarm for 7 am.", "Make it Saturday at 9.", "09:00"),
+                           ("Set an alarm for 7 am.", "Make it ten minutes later.", "07:10"), ("Set an alarm for 7 am.", "make it an hour earlier", "06:00"), ("Remind me tomorrow at 6 pm to call Bob.", "Make it 7.", "19:00"),
+                           ("Remind me tomorrow at 6 pm to call Bob.", "No, at eight.", "20:00"), ("Set an alarm for 7 am every day.", "Make it 8.", "08:00")):
+    answer, b, new = talk(first, then, ai='[{"type": "set_reminder", "text": "Wake up!", "at": "03:00"}]')
+    assert at(new) == clock and not asked and ("call Bob" in new[0]["text"]) == ("Bob" in first), (first, then, answer, new)
+    if "Saturday" in then:
+        assert dt.datetime.fromtimestamp(new[0]["due"]).weekday() == 5
+    if "every day" in first:
+        assert new[0]["repeat"] == "daily" and new[0]["clock"] == clock
+for then, minutes in (("Make it 10 minutes.", 10), ("Make it 10.", 10), ("No, ten minutes.", 10), ("Sorry, I meant 15 minutes.", 15), ("Make it two minutes longer.", 7), ("Make it 1 minute shorter.", 4), ("Change it to an hour.", 60)):
+    answer, b, new = talk("Set a timer for 5 minutes.", then)
+    assert len(new) == 1 and abs(new[0]["due"] - time.time() - minutes * 60) < 3 and not asked, (then, answer, new)
+answer, b, new = talk("Set a timer for 5 minutes.", "Make it 10 minutes.", "Make it 20 minutes.", "Cancel it.")          # it stays "it"
+assert not new and not asked, answer
+for then, day, clock in (("Move it to 4 pm.", 1, "16:00"), ("Make it 5.", 1, "17:00"), ("No, the day after tomorrow.", 2, "15:00"), ("Change it to the day after tomorrow at 11 am.", 2, "11:00")):
+    answer, b, new = talk("Add dentist to my calendar tomorrow at 3 pm.", then)
+    event = next(e for e in agenda.events() if e["text"] == "Dentist")
+    assert (event["date"], event["time"]) == ((dt.date.today() + dt.timedelta(days=day)).isoformat(), clock) and not asked, (then, answer, event)
+    agenda.remove("dentist")
+# other wishes that only look like it
+for then in ("Make it louder.", "Make it a good day.", "Cancel it at the end of the month and buy a new one.", "No, I like owls.", "Make it 8 people.", "Make it 8 and call Bob.", "No, the blue one at 8."):
+    answer, b, new = talk("Set an alarm for 7 am.", then)
+    assert at(new) == "07:00", (then, answer)
+answer, b, new = talk("Set an alarm for 7 am.", "Turn up the volume.", "Make it 30.")
+assert at(new) == "07:00"
+# the phone still can't cancel or move anything
+answer, b, new = talk("Set an alarm for 7 am.", "Cancel it.", ai=CLEAR, remote=True)
+assert len(new) == 1, answer
+# a timer that has rung is no longer there
+reminders = tools.Reminders()
+b = brain.Brain(reminders)
+b.ask = lambda *a, **k: {"say": "x", "actions": []}
+b.handle("Set a timer for 5 minutes.")
+reminders.items = []
+assert "any more" in b.handle("Cancel it.")[0]
+print("cancel it, make it: ok")

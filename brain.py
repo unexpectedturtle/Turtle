@@ -29,6 +29,7 @@ import time
 import requests
 
 import config
+import followup
 import online
 import store
 import tools
@@ -54,7 +55,7 @@ Actions you can use:
 - {"type": "google_search", "query": "<terms>"}   Opens a Google search in Chrome (when they want to SEE results).
 - {"type": "youtube_search", "query": "<terms>"}   Opens a YouTube search in Chrome.
 - {"type": "set_reminder", "text": "<what to remind>", "at": "<HH:MM, 24-hour>"}   for a clock time (9 am = "09:00", 9 pm = "21:00"). For "in 10 minutes" use "minutes": 10 instead of "at". With "at" you may add "day": "tomorrow", "friday" or "2026-12-25", or "repeat": "daily" or "weekdays". If the time is unclear, ask instead of guessing.
-- {"type": "clear_reminders"}
+- {"type": "clear_reminders"}   Removes ALL reminders, alarms and timers at once: only when they ask for all of them. You can't cancel or move a single one: tell them to say, for example, "cancel my alarm at seven" or "move my alarm to eight".
 - {"type": "note", "do": "add" | "read", "text": "<the note>"}   Saves or reads the user's notes.
 - {"type": "todo", "do": "add" | "read" | "done", "text": "<the task>"}   The user's to-do list.
 - {"type": "calendar", "do": "add" | "read", "text": "<event>", "date": "<YYYY-MM-DD>", "at": "<HH:MM>"}   The user's calendar, for meetings, exams and plans on a date.
@@ -184,6 +185,7 @@ class Brain:
     about_sending = False        # the last answer was only about sending
     remote = False               # True for the Telegram bot's brain: only the safe jobs in from_phone()
     quiz = None                  # the quiz that is going on (see study.py)
+    made = ()                    # what your last wish made: "it" in "cancel it" and "make it 8" (see followup.py)
     pending = None               # (when asked, what to do on "yes"): a security check waiting for permission
 
     def __init__(self, reminders: tools.Reminders):
@@ -210,7 +212,7 @@ class Brain:
         Returns (final_text_to_say, should_go_to_sleep).
         """
         if time.time() - self.last_talk > config.FORGET_AFTER_MINUTES * 60:
-            self.history, self.to_send = [], ("", False)        # long pause: start a fresh conversation
+            self.history, self.to_send, self.made = [], ("", False), ()        # long pause: start a fresh conversation
         self.last_talk = time.time()
 
         store.start_watching()
@@ -237,6 +239,14 @@ class Brain:
                     tools.UI_HOOKS["trick"]("celebrate")
                 self._remember(text, answer, keep=False)
                 return answer, False
+        made, self.made = self.made, ()
+        if made and not self.remote:
+            about_it = followup.answer(text, made, self.reminders)
+            if about_it:
+                final, self.made = store.held() or about_it[0], about_it[1]
+                self.last_source, self.private = "instant", False
+                self._remember(text, final)
+                return final, False
         words = re.sub(rf"^(?:hey )?{tools.CALLED}[\s,.!]+", "", text.lower().strip(" .!?"))
         the_shot = not self.remote and self._shot_was_last() and SEND_THE_SHOT.fullmatch(words)
         sending = bool(the_shot)
@@ -264,6 +274,8 @@ class Brain:
                 actions = [a for a in actions if isinstance(a, dict) and a.get("type") == "sleep"]
             # From the phone, the stricter from_phone() below does this, and says so when it drops something.
             actions = [a for a in actions if isinstance(a, dict) and (self.remote or allowed(a))]
+            if any(a.get("type") == "clear_reminders" for a in actions) and not self.remote and not followup.EVERYTHING.search(text):
+                actions, say = [a for a in actions if a.get("type") != "clear_reminders"], followup.WHICH         # "cancel it" is not "cancel all of them"
             for a in actions:                     # small AIs are bad at dates: use the day and time you really said
                 if a.get("type") == "calendar" and a.get("do") == "add":
                     import agenda
@@ -329,7 +341,10 @@ class Brain:
         if say_now and any(isinstance(a, dict) and a.get("type") == "play_music" and a.get("query")
                            for a in actions):
             say_now("Okay, one second.")
+        making = any(isinstance(a, dict) and a.get("type") in followup.MAKERS for a in actions)
+        before = followup.look(self.reminders) if making else []
         notes, sleep, replace = tools.run_actions(actions, self.reminders)
+        self.made = followup.new(before, followup.look(self.reminders)) if making else made if sleep else ()        # "Thanks." - "Cancel it."
         if not self.remote:
             import habits
             habits.note(actions)

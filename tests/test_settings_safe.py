@@ -119,6 +119,9 @@ assert settings.load() == {"WEATHER_CITY": "London"}
 todo_file = config.DATA_DIR / "todo.json"
 todo_file.write_text('[{"text": "Buy milk", "done": false}]', "utf-8-sig")
 assert len(store.read_json(todo_file, list)) == 1 and not todo_file.with_suffix(".bad").exists()
+for broken in ("[" * 5000, "[1, 2]", "null", '{"movie": 5}', "{"):
+    (config.DATA_DIR / "routines.json").write_text(broken, "utf-8")
+    assert routines.load() == routines.DEFAULTS, broken[:20]
 (config.DATA_DIR / "routines.json").write_text('{"movie": [{"type": "laptop", "do": "volume", "value": 60}]}', "utf-8-sig")
 assert "movie" in routines.load()
 

@@ -326,7 +326,7 @@ def explain_last() -> str:
     try:
         report = json.loads(files[-1].read_text(encoding="utf-8"))
         controls = report.get("controls") or []
-    except (OSError, ValueError, AttributeError):
+    except (OSError, ValueError, AttributeError, RecursionError):
         return "I couldn't read the last report."
     missing = [c for c in controls if isinstance(c, dict) and c.get("status") != "ok"]
     site = str(report.get("site") or "the site")
