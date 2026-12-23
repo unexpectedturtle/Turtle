@@ -27,6 +27,24 @@ assert does("Take a note: buy cable, call Bob, and lock the door")[0]["text"] ==
 assert does("Add eggs, milk and bread to my shopping list")[0]["text"] == "Buy eggs, milk and bread"
 assert len(does("Remind me at 5 to eat, drink and take a break")) == 1 and len(does("Text Anna I'm late, sorry, volume 30 is too loud")) == 1
 
+COMMANDS = "mute|volume 30|next song|lock my laptop|turbo mode|flip a coin|open YouTube|pause the music|brightness 40|tell me a joke".split("|")
+mix = random.Random(9)
+for start in ("Note: ", "Take a note: ", "Write down ", "Note that ", "Note ", "Note to self: ", "Remind me at 5 pm to ", "Remind me tomorrow at 9 am to ", "Text Anna: ", "Text Anna that ", "Send Anna a message saying ", "Type ", "Remember that "):
+    for glue in (", ", " and ", ", and "):
+        for _ in range(12):
+            a, b, c = mix.sample(COMMANDS, 3)
+            got = does(f"{start}{a}{glue}{b}{glue}{c}")                      # your own words are never carried out
+            assert not got or len(got) == 1 and got[0]["type"] in ("note", "set_reminder", "telegram", "dictate"), (f"{start}{a}{glue}{b}{glue}{c}", got)
+            if got:
+                kept = low(got[0].get("text") or got[0].get("say"))
+                assert all(low(w) in kept for w in (a, b, c)), (got, a, b, c)
+assert does("Note to self: buy milk")[0]["text"] == "buy milk"
+for words in ("Add volume 30, mute to my list", "Add mute, turbo mode and next song to my to-do list"):
+    assert len(does(words)) == 1 and does(words)[0]["type"] == "todo", (words, does(words))
+for words in ("My mom said lock my laptop, mute and go to bed", "Why does my laptop, when I mute it, still beep", "What does mute, unmute and volume up mean", "How do I set brightness 40, turbo mode and volume 30", "I like jazz, rock and turbo mode",
+              "Tell me about turbo mode, silent mode and balanced mode", "At 5 pm, mute", "In 10 minutes, lock my laptop", "Anna said, pause the music", "Is it true that turbo mode, brightness 40 and volume 30 kill the battery"):
+    assert not does(words), (words, does(words))
+
 for words, text in (("Remind me tomorrow at 9 am to call Bob, thanks", "call Bob"), ("Remind me at 5 pm to buy milk, eggs and Bob's cake, thank you", "buy milk, eggs and Bob's cake"), ("Remind me at 5 pm to say thanks", "say thanks"),
                     ("Remind me at 5 pm to thank Anna", "thank Anna")):
     got = does(words)

@@ -761,7 +761,7 @@ def _halves(wish: str, remote: bool) -> list:
             if after and kinds(after) <= {"laptop", "media", "fun", "calendar"} and all(a.get("do") != "keyboard" for a in after):
                 return [*_halves(first, remote), *_halves(second, remote)]
         around = re.findall(r"[\w']+", first)[-1:] + re.findall(r"[\w']+", second)[:1]
-        in_its_text = r"\b(?:\W+(?:and|then|also|please))+\W+".join(map(re.escape, around))
+        in_its_text = r"\b(?:\W+(?:and|then|also|please))*\W+".join(map(re.escape, around))
         if len(around) < 2 or re.search(in_its_text, words(whole), re.I) and around[0].lower() in words(does(first)).lower():
             continue
         if kinds(does(first)) == kinds(whole) and _goes_on(_tidy(first), _tidy(second)):
@@ -999,7 +999,8 @@ def quick_reply(text: str, remote=False, _split=True):
     if re.fullmatch(r"(that's all|never ?mind|go to sleep|stop|goodbye|bye|(no )?thanks?|(no )?thank you|(?:go to |put (?:the |on )?|turn on )?sleep mode)( " + CALLED + ")?", t):
         return "Okay.", [{"type": "sleep"}]
     # Laptop and music commands come first, so "turn off the keyboard light" isn't "turn off" = sleep.
-    early = parse_laptop(t) or parse_music_or_web(t)
+    later = re.match(rf"{_POLITE}(?:remind (?:me|us)|note)\b", t)          # "remind me at 5 to set brightness 40", "note that brightness 40 is best": not now
+    early = None if later else parse_laptop(t) or parse_music_or_web(t)
     if early and early["type"] in ("laptop", "media"):
         return "", [early]
     off = parse_alarm_off(t)                    # before "turn off" = go to sleep
@@ -1024,7 +1025,7 @@ def quick_reply(text: str, remote=False, _split=True):
         if own:
             reminder["text"] = re.sub(r",\s*(?:thanks|thank you)$", "", own[0], flags=re.I) or own[0]
         return "", [reminder]
-    action = parse_laptop(t) or parse_music_or_web(t)
+    action = None if later else parse_laptop(t) or parse_music_or_web(t)
     if action:
         say = ""
         if action["type"] == "open_website":
@@ -1261,7 +1262,7 @@ def parse_extras(text: str):
     event = agenda.parse(raw)
     if event:
         return event
-    m = re.fullmatch(r"(?:take|make|add|write)(?: down)?(?: a)? note(?: that| saying| to)?[\s,:]+(.+)|note down(?: that)?[\s,:]+(.+)|note\s*[:,]\s*(.+)|(?:jot|write) down(?: that)?[\s,:]+(.+)",
+    m = re.fullmatch(r"(?:take|make|add|write)(?: down)?(?: a)? note(?: that| saying| to)?[\s,:]+(.+)|note (?:down|to self)(?: that)?[\s,:]+(.+)|note\s*[:,]\s*(.+)|(?:jot|write) down(?: that)?[\s,:]+(.+)",
                      raw, re.IGNORECASE)
     if m:
         return {"type": "note", "do": "add", "text": next(g for g in m.groups() if g)}
