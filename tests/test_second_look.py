@@ -51,3 +51,22 @@ laptop.mute, muted = lambda on=True: muted.append(on) or "Muted.", []
 media.media_key = lambda *a, **k: muted.append("key")
 assert tools.run_actions([{"type": "media", "key": "mute"}], tools.Reminders())[0] == ["Muted."] and muted == [True]
 print("second look: ok")
+
+# one verb for two things, and two numbers in one sentence
+for words, wanted in (("Volume 30 and brightness 40", [("volume", 30), ("brightness", 40)]), ("Set volume and brightness to 50", [("volume", 50), ("brightness", 50)]),
+                      ("Set the volume to 20 and the brightness to 70", [("volume", 20), ("brightness", 70)]), ("Turn the volume and the brightness down by 10", [("volume_change", -10), ("brightness_change", -10)])):
+    assert [(a["do"], a["value"]) for a in does(words) or []] == wanted, (words, does(words))
+for words in ("Turn up the volume and brightness", "Turn the brightness and the volume up"):
+    got = does(words)
+    assert len(got) == 2 and {"type": "media", "key": "volume_up"} in got and {"type": "laptop", "do": "brightness_change", "value": 20} in got, (words, got)
+for words, value in (("Max volume", 100), ("Full volume please", 100), ("Half volume", 50), ("Minimum volume", tools.WORD_NUMBERS["minimum"])):
+    assert does(words) == [{"type": "laptop", "do": "volume", "value": value}], (words, does(words))
+for words in ("Play the previous song", "Previous", "Previous song", "Play the last track", "Go back to the previous song"):
+    assert does(words) == [{"type": "media", "key": "previous"}], (words, does(words))
+assert does("Play Last Christmas")[0]["type"] == "play_music"
+
+# a fact keeps the capital letters you would write
+import memory
+tools.quick_reply("Remember that I study IT at Oxford and my friend is Anna")
+assert memory.load()["facts"][-1] == "You study IT at Oxford and your friend is Anna", memory.load()["facts"]
+print("two things at once: ok")

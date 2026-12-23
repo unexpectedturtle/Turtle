@@ -466,7 +466,7 @@ NOT_NAMES = set("""a an the later tomorrow tonight today now soon back again ple
     evening night anytime whenever sometime first instead not""".split())
 
 
-def memory_reply(t: str):
+def memory_reply(t: str, text=""):
     """'My name is Sam', 'remember that...', 'what's my name?', 'forget everything about me'."""
     import memory
     called = re.search(r"\bcall me ([a-z][a-z'-]{1,20})\b", t)
@@ -486,7 +486,9 @@ def memory_reply(t: str):
     m = re.fullmatch(r"(?:please )?(?:remember (?:that )?|(?:don't|do not|never) forget that )(.{3,200})", t)
     if m and not re.match(r"(?:to|me to|when|how|if|whether|the time|that time) ", m.group(1)):        # "remind me to..." style goes to reminders
         swap = {"i": "you", "i'm": "you're", "am": "are", "my": "your", "me": "you", "mine": "yours", "myself": "yourself"}
-        fact = " ".join(swap.get(word, word) for word in m.group(1).split())
+        said, at = " ".join(text.split()), " ".join(text.split()).lower().find(m.group(1))
+        own = said[at:at + len(m.group(1))] if at >= 0 else m.group(1)                       # your capitals: "IT", "Anna"
+        fact = " ".join(swap.get(word.lower(), word) for word in own.split())
         memory.add_fact(fact[:1].upper() + fact[1:])                  # "I study IT" -> "You study IT"
         return "Okay, I'll remember that.", []
     if re.fullmatch(r"what do you (know|remember) about me|what do you remember", t):
@@ -679,6 +681,10 @@ def _goes_on(before: str, piece: str) -> bool:
     return len(piece.split()) == 1 and bool(title) and piece not in ("pause", "mute", "stop")      # "play Give and Take"
 
 
+# "turn up the volume and brightness", "set volume and brightness to 50"
+_BOTH = re.compile(r"\b((?:turn|set|put|raise|lower|increase|decrease|reduce)(?: up| down)?) ((?:the |my )?(?:volume|sound|brightness)) and ((?:the |my )?(?:volume|sound|brightness))((?: up| down)?(?: (?:to|by|at) [\w%]+(?: percent)?)?)(?=\s*(?:$|[.,!?;]))", re.I)
+
+
 def _wishes(text: str) -> list:
     """What you said, one wish at a time."""
     found = []
@@ -691,6 +697,8 @@ def _wishes(text: str) -> list:
         return ("S" if shot[0][0].isupper() else "s") + "end me a screenshot"        # a capital starts a new sentence below
 
     text = _SHOT_TO_PHONE.sub(one_picture, text)
+    if not _YOUR_WORDS.match(_tidy(text)):
+        text = _BOTH.sub(r"\1 \2\4 and \1 \3\4", text)
     if not _YOUR_WORDS.match(_tidy(text)):               # "tell Anna I'm late, sorry" is all for Anna
         ends += rf"|[.!?;,]+\s+(?={_OOPS})"
     for sentence in re.split(ends, text.strip()):
@@ -757,7 +765,8 @@ def _halves(wish: str, remote: bool) -> list:
             second = f"{verb[1]} {second}"
         answers = does(first), does(second)
         if all(answers):
-            two = whole in answers or not kinds(answers[0] + answers[1]) <= kinds(whole)
+            two = whole in answers or not kinds(answers[0] + answers[1]) <= kinds(whole) \
+                or kinds(answers[0] + answers[1]) == {"laptop"} and answers[0] != answers[1]          # "volume 30 and brightness 40"
         else:
             two = whole and whole in answers and is_order(second if whole == answers[0] else first)
         if two:
@@ -947,7 +956,7 @@ def quick_reply(text: str, remote=False, _split=True):
     daily = parse_daily(t)
     if daily:
         return "", [daily]
-    remembered = forget_reply(t, remote) or (None if remote else memory_reply(t))       # these change things while reading them
+    remembered = forget_reply(t, remote) or (None if remote else memory_reply(t, text))       # these change things while reading them
     if remembered is not None:
         return remembered
     if re.fullmatch(r"(who|what) are you|introduce yourself|what('s| is) your name", t):
@@ -1134,7 +1143,7 @@ def parse_laptop(t: str):
         if re.search(r"\b(down|dimmer|dim|darker|less|decrease|lower)\b", t):
             return {"type": "laptop", "do": "brightness_change", "value": -20}
     # --- volume (sound)
-    if value is not None and re.fullmatch(
+    if value is not None and re.fullmatch(r"(?:max(?:imum)?|full|half|minimum) (?:volume|sound)", t) or value is not None and re.fullmatch(
             r"(?:(?:can|could) you |i want |now |and |okay |ok )?"
             r"(?:(?:set|put|turn|change|make|raise|lower|increase|decrease|reduce) )?(?:up |down )?"
             r"(?:the |my |laptop |system )*(?:volume|sound)(?: level)?(?: up| down)?(?: (?:to|at))?"
@@ -1169,7 +1178,7 @@ def parse_music_or_web(t: str):
     t = re.sub(r"^(?:a (?:bit|little) (?=louder|quieter))|(?<=[a-z]) a (?:little )?(?:bit|little)$", "", t) if re.search(r"\b(?:up|down|louder|quieter)\b", t) else t
     if re.fullmatch(r"(next|skip)( this| the)?( song| track| one| music)?|(play|put on|turn on)( the)? next (song|track|one|music)", t):
         return {"type": "media", "key": "next"}
-    if re.fullmatch(r"(previous|last|go back( to the)?( previous)?)( song| track)", t):
+    if re.fullmatch(r"previous|(?:(?:play|put on) )?(?:the )?(previous|last|go back( to the)?( previous)?)( song| track)", t):
         return {"type": "media", "key": "previous"}
     if re.fullmatch(r"(turn (it |the volume |the music )?up|turn up( the)? (volume|music|sound)|increase( the)? volume|"
                     r"(volume|sound) up|louder|make it louder)", t):
