@@ -15,6 +15,13 @@ import shutil
 log = logging.getLogger("turtle.store")
 
 
+_locked = set()                     # files that could not be read the last time, because another program held them
+
+
+def locked(path) -> bool:
+    return path in _locked
+
+
 def read_json(path, kind):
     """The file's contents if it holds a `kind` (dict or list), otherwise an empty one."""
     try:
@@ -26,8 +33,10 @@ def read_json(path, kind):
                 break
             except PermissionError:              # Windows: the file is being replaced this very moment. That is not damage: wait.
                 if attempt == 7:
+                    _locked.add(path)
                     raise
                 time.sleep(0.02 * (attempt + 1))
+        _locked.discard(path)
         data = json.loads(text)
         if isinstance(data, kind):
             return data
@@ -54,6 +63,9 @@ def try_write_json(path, data) -> bool:
 def write_json(path, data):
     """Save in one step, so a crash halfway can't leave half a file."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path in _locked and path.exists():
+        shutil.copyfile(path, path.with_suffix(".bad"))       # what is in it was never read, so keep it
+        _locked.discard(path)
     spare = path.with_name(f"{path.stem}.{os.getpid()}.{threading.get_ident()}.tmp")      # two threads never share a spare file
     spare.write_text(json.dumps(data, indent=2, ensure_ascii=False), "utf-8")
     for attempt in range(8):

@@ -21,6 +21,8 @@ assert not brain.from_phone({"type": "todo", "do": "clear_shopping"}) and not br
 said = todo.run({"do": "clear_shopping"})
 assert "milk" in said and "eggs" in said and todo.open_tasks() == ["Do my homework", "Get a haircut", "Call Bob"], said
 assert "Buy milk" in (config.DATA_DIR / "todo_deleted.json").read_text("utf-8")               # a copy, in case it was said by mistake
+todo.run({"do": "clear"})
+assert "Buy milk" in (config.DATA_DIR / "todo_deleted.json").read_text("utf-8")               # a second clearing doesn't push it out
 for words in ("Delete everything from the list", "Delete everything on the list"):
     assert does(words) == [{"type": "todo", "do": "clear"}], (words, does(words))
 assert "nothing" in todo.run({"do": "clear_shopping"}).lower()

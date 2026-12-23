@@ -116,6 +116,8 @@ def save(values: dict) -> dict:
     values = {key: clean(key, value) for key, value in values.items()}
     with _lock:                          # the Settings window and your voice can save at the same moment
         saved = {**load(), **values}
+        if store.locked(FILE):
+            raise PermissionError(f"{FILE.name} is in use")          # writing now would lose your other settings
         store.write_json(FILE, saved)
     return saved
 

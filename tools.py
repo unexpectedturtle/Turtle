@@ -769,7 +769,8 @@ def _halves(wish: str, remote: bool) -> list:
         verb = _SHARED.match(_tidy(first))
         # "Turn off the music and keyboard light", "open Chrome and Spotify"; but "open Spotify and screenshot" takes one
         needs_it = verb and (verb[1].startswith(("turn", "switch")) or re.match(r"(?:the|my|all)\b", _tidy(second)) or not does(second))
-        if needs_it and not is_order(second) and does(f"{verb[1]} {second}"):
+        lent = needs_it and not is_order(second) and does(f"{verb[1]} {second}")
+        if lent and kinds(lent) != {"sleep"}:            # "turn off the music, please" is not "turn off"
             second = f"{verb[1]} {second}"
         answers = does(first), does(second)
         if all(answers):
@@ -1021,7 +1022,7 @@ def quick_reply(text: str, remote=False, _split=True):
         return "", [managing]
     reminder = parse_reminder(t)
     if reminder:
-        own = re.search(r"\W+".join(map(re.escape, re.findall(r"\w+", reminder["text"]))) or "$^", text, re.I)        # keep your capitals and commas: "call Sam"
+        own = re.search(r"[^\w\s,.!?]*" + r"\W+".join(map(re.escape, re.findall(r"\w+", reminder["text"]) or ["\0"])) + r"[^\w\s,.!?]*", text, re.I)        # keep your capitals and commas: "call Sam"
         if own:
             reminder["text"] = re.sub(r",\s*(?:thanks|thank you)$", "", own[0], flags=re.I) or own[0]
         return "", [reminder]

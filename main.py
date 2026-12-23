@@ -742,8 +742,8 @@ def run_gui():
     def show_mascot(on):
         import settings
         config.SHOW_MASCOT = on
-        settings.save({"SHOW_MASCOT": on})          # remembered next time
         pet.setVisible(on)
+        settings.save({"SHOW_MASCOT": on})          # remembered next time
 
     pet.hidden_by_user.connect(lambda: show_mascot(False))
     bridge.mascot.connect(show_mascot)

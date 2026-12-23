@@ -339,7 +339,7 @@ class SettingsWindow(HudWidget):
             self.status.setText(f"Couldn't save. {WRONG.get(str(error), 'One of the values is not allowed.')}")
             return
         except OSError:
-            self.status.setText("Your changes couldn't be saved. Is the disk full?")
+            self.status.setText("Your changes couldn't be saved. Is the disk full, or the file open in another program?")
             return
         name = self.name.text().strip()
         renamed = name != self.shown_name

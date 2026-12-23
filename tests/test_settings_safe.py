@@ -28,6 +28,44 @@ settings.save({"MAX_FOLLOW_UPS": 3})
 Path.read_text = real
 assert settings.load() == {"WEATHER_CITY": "Baku", "SHOW_MASCOT": False, "MAX_FOLLOW_UPS": 3}, settings.load()
 
+# locked for so long that it can't be read: saying "not saved" is better than losing the rest
+def locked(self, *a, **k):
+    if self == settings.FILE:
+        raise PermissionError("in use")
+    return real(self, *a, **k)
+
+
+Path.read_text = locked
+try:
+    settings.save({"MAX_FOLLOW_UPS": 5})
+    raise SystemExit("saved without knowing the other settings")
+except OSError:
+    pass
+finally:
+    Path.read_text = real
+assert settings.load() == {"WEATHER_CITY": "Baku", "SHOW_MASCOT": False, "MAX_FOLLOW_UPS": 3}, settings.load()
+
+# another list that could not be read, but can be written a moment later: its old content is kept next to it
+import todo  # noqa: E402
+todo.add("Call Bob")
+held = config.DATA_DIR / "todo.json"
+
+
+def locked_list(self, *a, **k):
+    if self == held:
+        raise PermissionError("in use")
+    return real(self, *a, **k)
+
+
+held.with_suffix(".bad").unlink(missing_ok=True)
+copyfile, store.shutil.copyfile = store.shutil.copyfile, lambda *a, **k: (_ for _ in ()).throw(PermissionError("in use"))
+Path.read_text = locked_list
+assert store.read_json(held, list) == []
+Path.read_text, store.shutil.copyfile = real, copyfile
+store.write_json(held, [])
+assert "Call Bob" in held.with_suffix(".bad").read_text("utf-8")
+held.with_suffix(".bad").unlink()
+
 # many savers at once
 jobs = [threading.Thread(target=settings.save, args=({key: value},)) for key, value in
         (("GREET_ON_WAKE", True), ("KEEP_TALKS", True), ("READ_MESSAGES", True), ("MASCOT_WALKS", True), ("INTERRUPT_BY_VOICE", True), ("VERIFY_WAKE_WORD", True))]

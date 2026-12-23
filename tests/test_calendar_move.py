@@ -59,6 +59,13 @@ assert say(f"Move my flight to London to {end:%A}").startswith("Moved") and kept
 agenda.remove("Flight")
 agenda.add("Dinner", start, "19:00")
 assert say("Move my dinner to 9").startswith("Moved") and kept() == [("Dinner", start.isoformat(), "21:00")], kept()      # an evening thing stays in the evening
+agenda.remove("Dinner")
+for was, target, wanted in (("21:00", "11", "23:00"), ("07:00", "6", "06:00"), ("09:00", "20 o'clock", "20:00"), ("09:00", "1", "13:00"), ("09:00", "08:30", "08:30"), ("19:00", "6", "18:00"), ("10:00", "11", "11:00")):
+    agenda.add("Party", start, was)
+    say(f"Move my party to {target}")
+    assert kept() == [("Party", start.isoformat(), wanted)], (was, target, kept())
+    agenda.remove("Party")
+agenda.add("Dinner", start, "21:00")
 for words in (f"Move my dinner to {end:%A} morning", "Move my dinner to a better time"):                                # not clear: it asks, and changes nothing
     assert does(words)["type"] == "answer" and "time" in does(words)["text"] and kept() == [("Dinner", start.isoformat(), "21:00")], (words, does(words))
 agenda.remove("Dinner")

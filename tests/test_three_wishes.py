@@ -39,6 +39,13 @@ for start in ("Note: ", "Take a note: ", "Write down ", "Note that ", "Note ", "
                 kept = low(got[0].get("text") or got[0].get("say"))
                 assert all(low(w) in kept for w in (a, b, c)), (got, a, b, c)
 assert does("Note to self: buy milk")[0]["text"] == "buy milk"
+assert does("Take a note: the project is late, I have a meeting with Anna on Monday")[0]["text"] == "the project is late, I have a meeting with Anna on Monday"
+assert does("Text Anna hi, how are you?")[0]["say"] == "hi, how are you?" and does("Text mom I'm fine, thanks")[0]["say"] == "I'm fine, thanks"
+for words in ("Turn off the music", "Turn off the keyboard light", "Stop the music"):          # a polite word doesn't send Turtle to sleep
+    for end in (", please", ", now", ", Turtle", ", thanks", ", thank you", " please", ", okay"):
+        assert does(words) and does(words + end) in (does(words), None), (words + end, does(words + end))
+for text in ("pay Anna 20\u20ac", "learn C++", "read (again) chapter 5!?", "buy a 15\""):
+    assert does(f"Remind me at 5 pm to {text}")[0]["text"].rstrip("!?") == text.rstrip("!?"), does(f"Remind me at 5 pm to {text}")
 for words in ("Add volume 30, mute to my list", "Add mute, turbo mode and next song to my to-do list"):
     assert len(does(words)) == 1 and does(words)[0]["type"] == "todo", (words, does(words))
 for words in ("My mom said lock my laptop, mute and go to bed", "Why does my laptop, when I mute it, still beep", "What does mute, unmute and volume up mean", "How do I set brightness 40, turbo mode and volume 30", "I like jazz, rock and turbo mode",

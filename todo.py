@@ -128,7 +128,8 @@ def remove(spoken) -> str:
 
 def _keep_copy(saved):
     """In case it was said by mistake."""
-    store.try_write_json(_file().with_name("todo_deleted.json"), saved)
+    copy = _file().with_name("todo_deleted.json")
+    store.try_write_json(copy, (store.read_json(copy, list) + saved)[-300:])
 
 
 def clear(finished_only=False) -> str:
