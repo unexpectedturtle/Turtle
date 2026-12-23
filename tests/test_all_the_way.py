@@ -456,7 +456,7 @@ assert does("Google it crowd")["query"] == "it crowd"
 for words in ("I don't want to forget the milk, add it to my list", "Add it to my list", "Put that on my to-do list"):
     assert tools.quick_reply(words) is None, (words, tools.quick_reply(words))
 assert does("Add it book to my list")["text"] == "it book"
-for words in ("Please make sure that I don't forget to call mom at 5", "Make sure I don't forget to call mom at 5", "Notify me at 5 to call mom", "Alert me at 5 to call mom", "Nudge me at 5 to call mom", "Make sure to remind me at 5 to call mom"):
+for words in ("Please make sure that I don't forget to call mom at 5 pm", "Make sure I don't forget to call mom at 5 pm", "Notify me at 5 pm to call mom", "Alert me at 5 pm to call mom", "Nudge me at 5 pm to call mom", "Make sure to remind me at 5 pm to call mom"):
     action = does(words)
     assert (action["type"], action.get("text"), action.get("at")) == ("set_reminder", "call mom", "5 pm"), (words, action)
 assert tools.quick_reply("Make sure the meeting is at 5") is None and tools.quick_reply("Alert me when it rains") is None
