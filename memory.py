@@ -91,14 +91,20 @@ def add_fact(fact: str) -> bool:
 def forget_all() -> bool:
     global wiped
     with _lock:
-        if not store.try_write_json(FILE, {"name": "", "facts": []}):
-            FILE.unlink(missing_ok=True)                 # a full disk: there is always room to delete
-        [copy.unlink(missing_ok=True) for copy in store.copies(FILE)]
+        steps = [_forget_file] + [lambda copy=copy: copy.unlink(missing_ok=True) for copy in store.copies(FILE)]
         wiped += 1
-    forgotten = diary.forget_all()
-    missed.clear()
-    habits.clear()
-    return forgotten
+    done = True
+    for step in (*steps, missed.clear, habits.clear):    # one file in use must not keep the others from being forgotten
+        try:
+            step()
+        except OSError:
+            done = False
+    return diary.forget_all() and done
+
+
+def _forget_file():
+    if not store.try_write_json(FILE, {"name": "", "facts": []}):
+        FILE.unlink(missing_ok=True)                     # a full disk: there is always room to delete
 
 
 def forget_talks() -> bool:

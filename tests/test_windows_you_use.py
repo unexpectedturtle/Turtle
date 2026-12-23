@@ -49,8 +49,22 @@ page.save()
 assert saved[-1] == {}
 page.name.setText("Sam"), page.save()
 assert names == ["Sam"] and memory.name() == "Sam" and page.status.text() == "Saved."
+real_name = memory.set_name
+
+
+def in_use(name):
+    raise PermissionError("in use")
+
+
+memory.set_name = in_use                                  # another program holds the memory: the other changes still count, and it says so
+page.name.setText("Tom"), page.save()
+assert len(saved) and names == ["Sam"] and "name" in page.status.text() and page.shown_name == "Sam", (names, page.status.text())
+memory.set_name = real_name
+page.save()
+assert names == ["Sam", "Tom"] and memory.name() == "Tom", names                 # Save again: now it works
+page.name.setText("Sam"), page.save()
 page.name.setText(""), page.save()
-assert names == ["Sam", ""] and memory.name() == ""
+assert names == ["Sam", "Tom", "Sam", ""] and memory.name() == ""
 
 page.fields["VOICE_MATCH"] = lambda: "nonsense"                     # a wrong value is refused, not saved
 before = config.VOICE_MATCH

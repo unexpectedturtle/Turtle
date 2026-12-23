@@ -15,6 +15,8 @@ but it stops other people from using Turtle.
 Try it:   python speaker.py            (prints how similar your recordings are to each other)
 """
 
+import logging
+import os
 import wave
 from pathlib import Path
 
@@ -24,6 +26,7 @@ import config
 
 MODEL = config.MODELS_DIR / "speaker" / "voxceleb_resnet34_LM.onnx"
 VOICEPRINT = config.DATA_DIR / "voiceprint.npy"
+log = logging.getLogger("turtle")
 SAMPLES = config.DATA_DIR / "wake_samples" / "positive"
 
 
@@ -74,7 +77,20 @@ class VoiceID:
         options = ort.SessionOptions()
         options.intra_op_num_threads = 2
         self.session = ort.InferenceSession(str(MODEL), options, providers=["CPUExecutionProvider"])
-        self.voiceprint = np.load(VOICEPRINT) if VOICEPRINT.exists() else None
+        self.voiceprint = None
+        self.load_voiceprint()
+
+    def load_voiceprint(self):
+        if not VOICEPRINT.exists():
+            return
+        try:
+            saved = np.load(VOICEPRINT)
+            if saved.ndim != 1 or not np.isfinite(saved).all():
+                raise ValueError("not a voiceprint")
+            self.voiceprint = saved
+        except (OSError, ValueError, EOFError, TypeError) as error:     # a power cut while saving: without it, everybody could use Turtle
+            made = self.enroll_from_folder()
+            log.warning("The voiceprint could not be read (%s). Made again from %d of your recordings.", type(error).__name__, made)
 
     def embed(self, audio_int16) -> np.ndarray:
         feats = fbank(np.asarray(audio_int16))[None]
@@ -98,11 +114,20 @@ class VoiceID:
         mean = np.mean(vectors, axis=0)
         self.voiceprint = mean / np.linalg.norm(mean)
         VOICEPRINT.parent.mkdir(parents=True, exist_ok=True)
-        np.save(VOICEPRINT, self.voiceprint)
+        spare = VOICEPRINT.with_suffix(".new")                          # in one step: a crash can't leave half a voiceprint
+        with open(spare, "wb") as file:
+            np.save(file, self.voiceprint)
+        os.replace(spare, VOICEPRINT)
         return len(vectors)
 
     def enroll_from_folder(self, folder: Path = SAMPLES) -> int:
-        return self.enroll([read_wav(path) for path in sorted(Path(folder).glob("*.wav"))])
+        clips = []
+        for path in sorted(Path(folder).glob("*.wav")):
+            try:
+                clips.append(read_wav(path))
+            except (OSError, EOFError, wave.Error) as error:
+                log.warning("Skipped the recording %s: %s", path.name, error)
+        return self.enroll(clips)
 
 
 def read_wav(path) -> np.ndarray:

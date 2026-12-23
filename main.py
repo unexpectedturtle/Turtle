@@ -374,7 +374,7 @@ class Assistant(threading.Thread):
         train_wake_word.retrain()
         from wake_word import WakeWordDetector
         self.detector = WakeWordDetector()
-        self.say(f"All done! From now on I only answer to your voice. Try saying Hey {config.NAME}.")
+        self.say(f"All done! {'From now on I only answer to your voice. ' if self.knows_voice() else ''}Try saying Hey {config.NAME}.")
         self.bridge.state.emit("sleeping")
         self.bridge.status.emit(f"Ready - say \"Hey {config.NAME}\"")
         self.mic.clear()

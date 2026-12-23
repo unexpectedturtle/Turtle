@@ -30,6 +30,7 @@ import requests
 
 import config
 import online
+import store
 import tools
 
 log = logging.getLogger("turtle.brain")
@@ -211,6 +212,16 @@ class Brain:
             self.history, self.to_send = [], ("", False)        # long pause: start a fresh conversation
         self.last_talk = time.time()
 
+        store.start_watching()
+        try:
+            return self._answer(text, say_now)
+        except PermissionError:                            # another program holds my memory
+            if not store.held():
+                raise
+            self.last_source = "instant"
+            return store.held(), False
+
+    def _answer(self, text, say_now):
         text = tools.fix_misheard(text)
         if self.pending:
             answer = self._permission_answer(text, say_now)
@@ -229,6 +240,8 @@ class Brain:
         the_shot = not self.remote and self._shot_was_last() and SEND_THE_SHOT.fullmatch(words)
         sending = bool(the_shot)
         quick = self._send_that() if the_shot else tools.quick_reply(text, remote=self.remote)
+        if quick is not None and quick[0] and store.held() and "nother program" not in quick[0]:
+            quick = store.held(), quick[1]                 # "I don't know your name" would not be true
         if quick is not None and self.history and ASKED.search(OFFERS.sub("", self.last_said)) and tools.LIST_NAME.fullmatch(text):
             quick = None                              # "Your calendar or your to-do list?" - "My calendar.": that is your answer
         self._drop_forgotten()

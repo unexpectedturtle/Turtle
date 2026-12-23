@@ -1,0 +1,85 @@
+"""Another program (a backup, a virus scan) holds Turtle's files: nothing gets lost, and every answer says what is true."""
+import isolate  # noqa: F401  (keeps your real data safe; must come first)
+
+import ctypes
+import json
+import sys
+import time
+from ctypes import wintypes
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import brain  # noqa: E402
+import config  # noqa: E402
+import diary  # noqa: E402
+import memory  # noqa: E402
+import tools  # noqa: E402
+
+kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+kernel.CreateFileW.restype = wintypes.HANDLE
+kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+NOBODY, READERS = 0, 1                                    # who else may open the file meanwhile
+
+
+def hold(path, sharing=NOBODY):
+    handle = kernel.CreateFileW(str(path), 0x80000000, sharing, None, 3, 0, None)
+    assert handle != wintypes.HANDLE(-1).value, (path, ctypes.get_last_error())
+    return handle
+
+
+reminders = tools.Reminders()
+turtle = brain.Brain(reminders)
+turtle.ask = lambda *args, **kwargs: {"say": "(the AI)", "actions": []}
+say = lambda words: turtle.handle(words)[0]  # noqa: E731
+for words in ("My name is Sam", "Remember that I like tea", "Add milk to my to-do list", "Make a note: buy a gift", "Add dentist to my calendar tomorrow at 5 pm",
+              "Remind me to call Mom at 11:55 pm", "Remind me to feed the cat at 11:56 pm"):
+    assert "(the AI)" not in say(words), words
+files = [Path(config.DATA_DIR) / name for name in ("memory.json", "todo.json", "notes.json", "calendar.json")]
+before = [path.read_bytes() for path in files]
+
+for sharing in (NOBODY, READERS):
+    handles = [hold(path, sharing) for path in files]
+    for words, name in (("My name is Tom", "memory"), ("Remember that I study IT", "memory"), ("Add bread to my to-do list", "to-do list"), ("Clear my to-do list", "to-do list"),
+                        ("Make a note: hello", "notes"), ("Add gym to my calendar tomorrow at 6 pm", "calendar")):
+        answer = say(words)
+        assert "another program" in answer.lower() and name in answer, (sharing, words, answer)
+    for words, name, known in (("What's my name?", "memory", "Sam"), ("What do you remember about me?", "memory", "tea"), ("What's on my to-do list?", "to-do list", "Milk"),
+                               ("Read my notes", "notes", "gift"), ("What's on my calendar tomorrow?", "calendar", "Dentist")):
+        answer = say(words)
+        if sharing == NOBODY:                             # "Your list is empty" would be a lie
+            assert "another program" in answer.lower() and name in answer and "empty" not in answer and "no notes" not in answer and "nothing" not in answer, (words, answer)
+        else:
+            assert known in answer and "another program" not in answer.lower(), (words, answer)
+    assert say("What time is it?") and "another program" not in say("Set the volume to 20").lower()          # what needs no file goes on
+    assert [path.read_bytes() for path in files if sharing == READERS] == [kept for kept in before if sharing == READERS]
+    for handle in handles:
+        kernel.CloseHandle(handle)
+    assert [path.read_bytes() for path in files] == before, sharing
+    assert "Sam" in say("What's my name?") and "Milk" in say("What's on my to-do list?")                      # free again: all is still there
+
+# a reminder cancelled while its file is held stays cancelled, also after a restart
+handle = hold(reminders.path, READERS)
+said = say("Cancel the reminder to feed the cat")
+assert "Cancelled: feed the cat" in said and [r["text"] for r in reminders.items] == ["call Mom"], said
+kernel.CloseHandle(handle)
+reminders.next_look = 0
+reminders.pop_due()
+assert [r["text"] for r in json.loads(reminders.path.read_text("utf-8"))] == ["call Mom"]
+assert not reminders.unsaved
+
+# "forget everything": what can be forgotten is, and it says what is left
+handle = hold(memory.FILE)
+said = say("Forget everything about me")
+if said.endswith("?"):
+    said = say("Yes")
+assert "another program" in said.lower() or "in use" in said, said
+assert "forgotten everything" not in said, said
+assert diary.count() <= 1, diary.count()                                  # the old talks are gone, even so
+kernel.CloseHandle(handle)
+memory.forget_all()
+assert memory.load()["facts"] == [] and memory.name() == config.USER_NAME
+start = time.time()
+say("What's my name?")
+assert time.time() - start < 2
+print("files in use: ok")

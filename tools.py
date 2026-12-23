@@ -255,6 +255,7 @@ class Reminders:
         self.lock = threading.Lock()
         self.items = [r for r in store.read_json(path, list) if _is_reminder(r)]
         self.next_look = 0.0
+        self.unsaved = False                     # the file was in use when something changed: a cancelled alarm must not come back after a restart
 
     def _catch_up(self):
         """The file was in use when Turtle started (a virus scan, a backup): read it now, or no saved alarm would ring."""
@@ -266,7 +267,8 @@ class Reminders:
     def _save(self) -> bool:
         """False if the disk is full or the file is locked: the reminders still ring as long as Turtle runs."""
         self._catch_up()
-        return store.try_write_json(self.path, self.items)
+        self.unsaved, self.next_look = not store.try_write_json(self.path, self.items), time.time() + (10 if store.locked(self.path) else 60)
+        return not self.unsaved
 
     def any_due(self) -> bool:
         now = time.time()
@@ -306,7 +308,7 @@ class Reminders:
     def pop_due(self):
         """Remove and return reminders whose time has come."""
         with self.lock:
-            if store.locked(self.path) and time.time() >= self.next_look:
+            if (self.unsaved or store.locked(self.path)) and time.time() >= self.next_look:
                 self._save()
             now = time.time()          # looked at once: a reminder must never fall between two looks at the clock
             due = [r for r in self.items if r["due"] <= now]
@@ -635,6 +637,8 @@ def forget_reply(t: str, remote=False):
         return ("Okay, I've forgotten that." if memory.forget_last() else "There's nothing to forget."), done
     if _ALL_OF_IT.fullmatch(t):
         if not memory.forget_all():
+            if store.held():
+                return "Another program is using my memory right now, so I couldn't forget everything. Please say it again in a moment.", done
             return "I forgot the facts, but I couldn't delete our old talks. Please try again in a moment.", done
         if hook:
             hook("")
@@ -2020,7 +2024,8 @@ def run_actions(actions, reminders: Reminders):
         if not isinstance(action, dict):
             continue
         action = {key: value for key, value in action.items() if value is not None}       # null from an AI: the same as left out
-        kind = action.get("type")
+        kind, already = action.get("type"), len(notes)
+        store.start_watching()
         try:
             front = pc.front_handle()
             if before is not None and action.get("do") == "screenshot":
@@ -2336,6 +2341,12 @@ def run_actions(actions, reminders: Reminders):
         except Exception as error:
             log.exception("The action %r failed: %s", kind, error)
             notes.append("Sorry, that didn't work.")
+        finally:
+            if store.held():                             # "your list is empty" or "it didn't work" would not be the truth
+                if kind != "briefing":
+                    del notes[already:]
+                notes.append(store.held())
+                replace = True
     return notes, sleep, replace
 
 

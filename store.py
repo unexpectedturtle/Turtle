@@ -22,6 +22,25 @@ def locked(path) -> bool:
     return path in _locked
 
 
+_seen = threading.local()           # the lists this request could not read or save, because another program held them
+NAMES = {"todo.json": "your to-do list", "notes.json": "your notes", "calendar.json": "your calendar", "memory.json": "my memory"}
+
+
+def start_watching():
+    _seen.names = []
+
+
+def _in_use(path):
+    if path.name in NAMES and NAMES[path.name] not in getattr(_seen, "names", []):
+        _seen.names = [*getattr(_seen, "names", []), NAMES[path.name]]
+
+
+def held() -> str:
+    """What to say when a list was in use since start_watching(): "it is empty" or "done" would not be true. "" if all went well."""
+    names = getattr(_seen, "names", [])
+    return f"Another program is using {' and '.join(names)} right now. Please try again in a moment." if names else ""
+
+
 def read_json(path, kind):
     """The file's contents if it holds a `kind` (dict or list), otherwise an empty one."""
     try:
@@ -35,6 +54,7 @@ def read_json(path, kind):
             except PermissionError:              # Windows: the file is being replaced this very moment. That is not damage: wait.
                 if attempt == 7:
                     _locked.add(path)
+                    _in_use(path)
                     log.warning("%s is in use by another program: it can't be read now", path.name)
                     return kind()
                 time.sleep(0.02 * (attempt + 1))
@@ -82,6 +102,7 @@ def write_json(path, data):
     """Save in one step, so a crash halfway can't leave half a file."""
     path.parent.mkdir(parents=True, exist_ok=True)
     if path in _locked and path.exists():       # `data` was made without knowing what is in the file: saving it would lose that
+        _in_use(path)
         raise PermissionError(f"{path.name} is in use")
     spare = path.with_name(f"{path.stem}.{os.getpid()}.{threading.get_ident()}.tmp")      # two threads never share a spare file
     spare.write_text(json.dumps(data, indent=2, ensure_ascii=False), "utf-8")
@@ -92,5 +113,6 @@ def write_json(path, data):
         except PermissionError:                  # Windows: someone is reading the file this very moment; try again
             if attempt == 7:
                 spare.unlink(missing_ok=True)
+                _in_use(path)
                 raise
             time.sleep(0.02 * (attempt + 1))

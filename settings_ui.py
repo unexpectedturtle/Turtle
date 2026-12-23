@@ -342,14 +342,17 @@ class SettingsWindow(HudWidget):
             self.status.setText("Your changes couldn't be saved. Is the disk full, or the file open in another program?")
             return
         name = self.name.text().strip()
-        renamed = name != self.shown_name
+        renamed, trouble = name != self.shown_name, ""
         if renamed:
-            self.name_changed.emit(memory.set_name(name) if name else (memory.forget_name() or ""))
+            try:
+                self.name_changed.emit(memory.set_name(name) if name else (memory.forget_name() or ""))
+            except OSError:                          # the rest is saved already: use it, and try the name again with the next Save
+                name, trouble = self.shown_name, " But your name couldn't be changed now. Please press Save again in a moment."
         for key, value in changed.items():
             setattr(config, key, value)
         self.shown, self.shown_name = self.values(), name
         self.saved.emit(changed)
-        self.status.setText("Saved." + ("" if changed or renamed else " (nothing changed)"))
+        self.status.setText("Saved." + (trouble or ("" if changed or renamed else " (nothing changed)")))
 
     def clear_log(self):
         try:

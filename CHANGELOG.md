@@ -43,6 +43,9 @@ next number and the date.
   Turtle says that it didn't work, and the list stays as it is. Reminders that couldn't be read at the start come back by themselves
 - Turtle waits for the internet when it starts together with Windows, and no longer says "log in to Claude" because the Wi-Fi was not ready
 - "Start with Windows" in the tray menu and in the Settings window always say the same
+- A voiceprint damaged by a power cut is made again from your recordings. Before, "only my voice" was silently off, also after teaching it again
+- When another program holds one of the lists, Turtle says so. Before, it said that the list was empty, or "that didn't work".
+  "Forget everything about me" forgets what it can and says when something is left, and a reminder cancelled meanwhile stays cancelled
 - When Spotify does not open in time, Turtle says so and presses nothing: before, it said "Playing" and could stop a video in Chrome
 - An answer with half an emoji in it no longer ends in an error
 - Reading aloud: "€20/month", "5'11\"" and folder paths sound right

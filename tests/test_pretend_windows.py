@@ -186,6 +186,24 @@ tone = (np.sin(np.arange(16000) / 5) * 8000).astype(np.int16)
 assert voice.similarity(tone) == 1.0 and voice.enroll([tone[:100]]) == 0 and voice.voiceprint is None       # too short to learn from
 assert voice.enroll([tone, tone, tone[:10]]) == 2 and speaker.VOICEPRINT.exists()
 assert np.allclose(np.load(speaker.VOICEPRINT), [0.6, 0.8]) and voice.is_owner(tone)
+import wave  # noqa: E402
+
+speaker.SAMPLES.mkdir(parents=True, exist_ok=True)                       # a power cut damaged the voiceprint: it is made again from your recordings
+for number, sound in enumerate((tone, tone, None)):
+    with open(speaker.SAMPLES / f"{number}.wav", "wb") as file:
+        if sound is not None:                                               # the last recording is empty: skipped
+            with wave.open(file, "wb") as out:
+                out.setnchannels(1), out.setsampwidth(2), out.setframerate(16000), out.writeframes(sound.astype(np.int16).tobytes())
+for broken in (b"", b"\x93NUMPY\x01\x00v\x00", b"nonsense" * 50):
+    speaker.VOICEPRINT.write_bytes(broken)
+    voice.voiceprint = None
+    voice.load_voiceprint()
+    assert np.allclose(voice.voiceprint, [0.6, 0.8]) and np.allclose(np.load(speaker.VOICEPRINT), [0.6, 0.8]), broken
+speaker.VOICEPRINT.write_bytes(b"nonsense")
+[path.unlink() for path in speaker.SAMPLES.glob("*.wav")]
+voice.voiceprint = None
+voice.load_voiceprint()                                                     # no recordings either: Turtle still starts, and you can teach it again
+assert voice.voiceprint is None and voice.enroll([tone]) == 1
 voice.session.run = lambda names, feeds: [np.array([[-4.0, 3.0]])]
 assert not voice.is_owner(tone)
 assert seen[0] == (1, 98, 80) and np.isfinite(speaker.fbank(np.zeros(50, np.int16))).all()
