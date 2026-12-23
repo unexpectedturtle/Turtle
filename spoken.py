@@ -127,7 +127,7 @@ _TABLE = [(re.compile(written), said) for written, said in (
     (r"([^\s.,!?;:])\s*\n\s*", r"\1. "), (r"\s*\n\s*", " "), (r"(?<=[.:;!?] )(\d{1,2})\. (?=[A-Z])", r"\1, "),
     # names and short forms
     (r"\bT\.U\.R\.T\.L\.E\b(?:\.(?= [^A-Z]))?", "Turtle"), (r"\be\.g\.,?", "for example"), (r"\bi\.e\.,?", "that is"), (r"\betc\.(?= [a-z])", "and so on"), (r"\betc\.", "and so on."),
-    (r"(?<=\d)(:\d\d)? ?([AaPp])\.? ?[Mm]\b(?:\.(?= [^A-Z]))?", lambda m: f"{m[1] or ''} {m[2].upper()}M"), (r"(?<=[AP]M)\.\.", "."),
+    (r"(?<=\d)(:\d\d)? ?([AaPp])\.? ?[Mm]\b(?:\.(?= [^A-Z]| ?[-–] ?\d))?", lambda m: f"{m[1] or ''} {m[2].upper()}M"), (r"(?<=[AP]M)\.\.", "."),
     (r"\b(Dr|Mr|Mrs|St)\.(?= [A-Z])", r"\1"), (r"\bMs\b\.?(?= [A-Z])", "Miz"), (r"\bProf\.(?= [A-Z])", "Professor"), (r" St\.(?= [a-z])", " Street"),
     (r" Jr\b\.?", " Junior"), (r" Sr\b\.?", " Senior"), (r"(?<=[a-z] )[Nn]o\. ?(?=\d)", "number "), (r"\bvs\.?(?= )", "versus"), (r"\bapprox\.?(?= )", "about"),
     (r"\b(Inc|Ltd|Corp|Co|[Dd]ept)\.(?= [a-z])", r"\1"), (r"\b((?:[A-Za-z]\.){2,})(?=(\s+[A-Z][a-z]|\s*$)?)", _short),

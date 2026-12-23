@@ -42,3 +42,8 @@ for words in ("Remind me I have a meeting at 7:60", "Remind me at 9:75 to eat"):
     tools.quick_reply(words)
 assert "didn't catch" in tools.Reminders().add("eat", at="7:60")
 print("times that don't exist: ok")
+
+import spoken
+for text, said in (("10 a.m.-12 p.m.", "10 AM to 12 PM."), ("Open 9 a.m. - 5 p.m. today", "Open 9 AM to 5 PM today"), ("It ends at 5 p.m. Bob comes.", "It ends at 5 PM. Bob comes.")):
+    assert spoken.clean_for_speech(text) == said, spoken.clean_for_speech(text)
+print("times from ... to: ok")
