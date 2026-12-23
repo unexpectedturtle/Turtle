@@ -94,6 +94,7 @@ next number and the date.
 - "Send the file to my phone" sends the file you just found; without one, Turtle asks which file you mean
 - "Type hello and press enter" types only "hello", and Turtle says that you press Enter yourself
 - An alarm keeps its name: "set a gym alarm for 7" says "It's your gym alarm", and "cancel my gym alarm" finds it. "Half a minute" is thirty seconds, no longer a minute
+- "Play something else", "another song", "play the previous one", "music louder", "turn the music off", "turn it up to 50" and "play music at volume 20" do what they say
 - Two wishes typed on the phone in small letters are kept apart: "remember that i like tea. set a timer for 5 minutes" does both
 - The quiz no longer counts "asymmetric" as right for "symmetric", "decryption" for "encryption" or "HTTPS" for "HTTP"
 - More files stay on the laptop when you ask for them on the phone: backup codes, access codes, security questions, LastPass lists and some names in other languages

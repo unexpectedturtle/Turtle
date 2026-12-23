@@ -666,6 +666,17 @@ assert [r["text"] for r in several.items] == [ALARM], (note, several.items)
 assert does("Set a timer for half a minute")["minutes"] == 0.5 and does("Set a timer for half an hour")["minutes"] == 30 and does("Set a half minute timer")["minutes"] == 0.5
 for words in ("Set a timer for 5 to 10 minutes", "Set a timer for 5-10 minutes", "Set three alarms for 7", "Set 2 alarms at 7 am"):
     assert tools.quick_reply(words) is None, (words, tools.quick_reply(words))
+# more ways to steer the music
+for words, key in (("Play something else", "next"), ("Play a different song", "next"), ("Play another song", "next"), ("Another song please", "next"), ("Change the song", "next"), ("Play the previous one", "previous"), ("Play the last song again", "previous"), ("Turn the music off", "play_pause_off"), ("Music off", "play_pause_off"),
+                   ("Music louder", "volume_up"), ("Make the music louder", "volume_up"), ("Make the music quieter", "volume_down"), ("Next song", "next"), ("Last song", "previous")):
+    assert does(words) == {"type": "media", "key": key}, (words, does(words))
+for words, value in (("Turn the music up to 50", 50), ("Turn it up to 50", 50), ("Turn it down to 20 percent", 20), ("Set the music volume to 50", 50), ("Turn the volume down to 10%", 10)):
+    assert does(words) == {"type": "laptop", "do": "volume", "value": value}, (words, does(words))
+for words, query in (("Play music at volume 20", ""), ("Play Queen at volume 20", "queen")):
+    said = tools.quick_reply(words)[1]
+    assert [a["type"] for a in said] == ["play_music", "laptop"] and said[0]["query"] == query and said[1]["value"] == 20, (words, said)
+for words in ("Play Something Else Entirely by Bob", "Play Another Love", "Play Another One Bites the Dust", "Play Another Day in Paradise", "Play Last Christmas"):
+    assert does(words)["type"] == "play_music", (words, does(words))
 # typed on the phone in small letters: a full stop ends a wish there too
 for written in ("Take a note: buy paint. Set a timer for 5 minutes", "Text Anna I'm late. Take a screenshot and send it to me", "Remember that I like tea. Set a timer for 5 minutes.",
                 "Remind me at 5 to call Bob. Add milk to my list", "Text Anna I met Dr. Smith today", "Take a note: ask Dr. Smith about it"):

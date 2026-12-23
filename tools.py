@@ -1177,6 +1177,7 @@ def quick_reply(text: str, remote=False, _split=True):
     text = re.sub(rf"^(\W*{_POLITE}(?:cancel|delete|remove) (?:(?:the|my) )?(?:[\w:]+ ){{0,3}}?(alarm|timer|reminder)\b[^.!?]{{0,30}}?,? (?:and|then|and then) (?:set|make|start|create)) (?:a new one|another one|one|a new)(?= (?:for|at|in|on|to)\b)",
                   lambda m: f"{m[1]} {'an' if m[2].lower() == 'alarm' else 'a'} {m[2]}", text, flags=re.I)               # "cancel the 7 am alarm and set one for 8"
     text = re.sub(rf"^(\W*{_POLITE}(?:cancel|delete|remove)) ((?:the |my )?(?:alarm|timer|reminder)) and ((?:the |my )?(?:alarm|timer|reminder))(?=\W*$)", r"\1 \2 and cancel \3", text, flags=re.I)
+    text = re.sub(rf"^(\W*{_POLITE}play .+?),? (?:at|with(?: the)?) volume(?: at)? (\d{{1,3}})(?: ?%| percent)?[ .!?]*$", r"\1 and set the volume to \2", text, flags=re.I)
     several = _several(text, remote) if _split else False
     if several is not False:
         return several
@@ -1529,6 +1530,14 @@ def parse_music_or_web(t: str):
     if re.fullmatch(rf"(?:(?:can|could) you )?{play}.*? {late}|(?:{late}|(?:tomorrow|tonight|later)(?: (?:morning|afternoon|evening|night))?),? {play}.*", _plain_times(t)):
         return {"type": "answer", "text": "I can't start music later, only right away. I can remind you then, if you like."}
     # --- music controls
+    if re.fullmatch(r"(?:play |put on )?(?:(?:something|anything) else|(?:a |some |the )?(?:different|other|another) (?:song|track|music)|another one)|(?:change|switch)(?: the| this)? (?:song|track|music)", t):
+        return {"type": "media", "key": "next"}
+    if re.fullmatch(r"(?:turn )?(?:the |my )?(?:music|song) off", t):
+        return {"type": "media", "key": "play_pause_off"}
+    level = re.fullmatch(r"(?:turn (?:it|the music|music|the volume|the sound|the song) (?:up|down)|set (?:the )?music volume) to (\d{1,3})(?: ?%| percent)?", t)
+    if level and int(level[1]) <= 100:
+        return {"type": "laptop", "do": "volume", "value": int(level[1])}
+    t = re.sub(r"^(?:make |turn )?(?:the )?music (louder|quieter)$", r"\1", t)
     if re.fullmatch(r"(?:(?:can|could) you )?(?:please )?(?:(pause|stop|turn off|mute)( the| my)? (music|song|spotify|video)|pause( it)?|stop playing(?: (?:the |my )?(?:music|songs?|spotify))?)", t):
         return {"type": "media", "key": "play_pause_off"}
     if re.fullmatch(r"(resume|continue|unpause|keep playing)( the| my)?( music| song| spotify)?", t):
@@ -1536,7 +1545,7 @@ def parse_music_or_web(t: str):
     t = re.sub(r"^(?:a (?:bit|little) (?=louder|quieter))|(?<=[a-z]) a (?:little )?(?:bit|little)$", "", t) if re.search(r"\b(?:up|down|louder|quieter)\b", t) else t
     if re.fullmatch(r"(next|skip)( this| the)?( song| track| one| music)?|(play|put on|turn on|go to|skip to|jump to)( the)? next (song|track|one|music)", t):
         return {"type": "media", "key": "next"}
-    if re.fullmatch(r"previous|(?:(?:play|put on) )?(?:the )?(previous|last|go back( to the| one| a)?( previous)?)( song| track)", t):
+    if re.fullmatch(r"previous|(?:(?:play|put on) )?(?:the )?(previous|last|go back( to the| one| a)?( previous)?)( song| track| one(?<=previous one))(?: again)?", t):
         return {"type": "media", "key": "previous"}
     if re.fullmatch(r"(turn (it |the volume |the music )?up|turn up( the)? (volume|music|sound)|increase( the)? volume|"
                     r"(volume|sound) up|louder|make it louder)", t):
