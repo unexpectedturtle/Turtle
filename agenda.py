@@ -44,7 +44,9 @@ def events() -> list:
 
 def _save(items):
     old = (dt.date.today() - dt.timedelta(days=60)).isoformat()
-    store.write_json(_file(), [e for e in items if e["date"] >= old][-MAX_EVENTS:])
+    kept, today = [e for e in items if e["date"] >= old], dt.date.today().isoformat()
+    past = sorted((e for e in kept if e["date"] < today), key=lambda e: e["date"])[:max(0, len(kept) - MAX_EVENTS)]           # only what is over makes room
+    store.write_json(_file(), [e for e in kept if e not in past])
 
 
 def _start(event) -> dt.datetime:
@@ -217,6 +219,8 @@ def add(text, day: dt.date, hour="", instead=None) -> str:
         saved = [e for e in events() if e != instead]
         if any((e["text"].lower(), e["date"], e["time"]) == (text.lower(), event["date"], hour) for e in saved):
             return f"{_describe(event, True)} is already in your calendar."
+        if not instead and sum(e["date"] >= dt.date.today().isoformat() for e in saved) >= MAX_EVENTS:
+            return f"Your calendar is full: I keep {MAX_EVENTS} events. Remove one first, then tell me again."
         _save(saved + [event])
         clash = next((e for e in saved if hour and e["date"] == event["date"] and e["time"]
                       and abs((_start(e) - start).total_seconds()) < 1800), None)

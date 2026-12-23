@@ -48,6 +48,28 @@ for text, said in (("10 a.m.-12 p.m.", "10 AM to 12 PM."), ("Open 9 a.m. - 5 p.m
     assert spoken.clean_for_speech(text) == said, spoken.clean_for_speech(text)
 print("times from ... to: ok")
 
+# a full calendar never drops something that is still to come, and a full memory says so
+import agenda  # noqa: E402
+import memory  # noqa: E402
+now = dt.date.today()
+for event in agenda.events():
+    agenda.remove(event["text"])
+agenda.MAX_EVENTS, memory.MAX_FACTS = 3, 2
+for days in (9, 8):
+    agenda.add(f"Exam {days}", now + dt.timedelta(days=days), "10:00")
+agenda._save(agenda.events() + [{"text": "Old", "date": (now - dt.timedelta(days=5)).isoformat(), "time": "", "warn": 0}])
+agenda.add("Exam 7", now + dt.timedelta(days=7), "10:00")                    # the past one makes room
+assert sorted(e["text"] for e in agenda.events()) == ["Exam 7", "Exam 8", "Exam 9"], agenda.events()
+said = agenda.add("Exam 6", now + dt.timedelta(days=6), "10:00")
+assert "full" in said and len(agenda.events()) == 3, said
+assert agenda.move("Exam 9", now + dt.timedelta(days=10)).startswith("Moved") and len(agenda.events()) == 3
+memory.forget_all()
+assert memory.add_fact("likes tea") and memory.add_fact("has a cat")
+assert not memory.add_fact("plays chess") and memory.load()["facts"] == ["likes tea", "has a cat"]
+said = tools.quick_reply("Remember that I play chess")
+assert "full" in said[0], said
+agenda.MAX_EVENTS, memory.MAX_FACTS = 500, 2000
+
 # a website with more than two problems: you hear that there are more
 import webcheck  # noqa: E402
 found = {"site": "example.com", "problems": ["The certificate is not trusted: expired.", "HTTP does not redirect to HTTPS.", "Old encryption: TLSv1."], "controls": []}

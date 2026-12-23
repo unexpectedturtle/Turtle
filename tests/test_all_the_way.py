@@ -51,6 +51,9 @@ for words in ("Cancel my alarm", "What's the date", "Add milk to my list", "What
     for polite in (f"{words} please", f"{words}, please.", f"Please {words[0].lower()}{words[1:]}"):
         assert tools.quick_reply(words) and tools.quick_reply(polite) == tools.quick_reply(words), (polite, tools.quick_reply(polite))
 assert does("Take a note: say please")["text"] == "say please" and does("Text Anna call me please")["say"] == "call me please"
+for words, own in (("Mute and text Anna call me please", "call me please"), ("Open YouTube and take a note: say please", "say please")):
+    got = tools.quick_reply(words)
+    assert got is None or not got[1] or own in [a.get("say") or a.get("text") for a in got[1]], (words, got)
 assert does("Type yes please")["text"] == "yes please" and does("Play Please Please Please")["query"] == "please please please"
 assert does("Play Please Please Me")["query"] == "please please me" and does("Please play some jazz please")["query"] == does("Can you play some jazz for me")["query"] == "some jazz"
 got = tools.quick_reply("Turn off the keyboard light, cancel my alarm and flip a coin please")[1]
@@ -64,6 +67,8 @@ for words, days, repeat in (("Set an alarm for 7 am on Monday and Tuesday", ["mo
 assert got[0]["text"] == "call Mom and Dad"
 got = tools.quick_reply("Remind me on Friday at 5 pm to ask about Monday and Tuesday")[1]
 assert len(got) == 1 and got[0]["day"] == "friday" and "Monday and Tuesday" in got[0]["text"], got
+got = tools.quick_reply("Remind me on Friday at 5 pm to ask about the plan on Monday and Tuesday")[1]
+assert len(got) == 1 and got[0]["day"] == "friday" and "on Monday and Tuesday" in got[0]["text"], got
 assert len(tools.quick_reply("Set an alarm for 7 am on Monday")[1]) == 1
 
 agenda.add("Meeting", today + dt.timedelta(days=1), "15:00")

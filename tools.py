@@ -496,7 +496,8 @@ def memory_reply(t: str, text=""):
         said, at = " ".join(text.split()), " ".join(text.split()).lower().find(m.group(1))
         own = said[at:at + len(m.group(1))] if at >= 0 else m.group(1)                       # your capitals: "IT", "Anna"
         fact = " ".join(swap.get(word.lower(), word) for word in own.split())
-        memory.add_fact(fact[:1].upper() + fact[1:])                  # "I study IT" -> "You study IT"
+        if not memory.add_fact(fact[:1].upper() + fact[1:]) and memory.full():                  # "I study IT" -> "You study IT"
+            return memory.FULL, []
         return "Okay, I'll remember that.", []
     if re.fullmatch(r"what do you (know|remember) about me|what do you remember", t):
         data = memory.load()
@@ -881,8 +882,6 @@ def quick_reply(text: str, remote=False, _split=True):
     Returns (spoken_reply, actions) or None if the brain should handle it.
     """
     text = said_once(fix_misheard(text.replace("\u2019", "'")))      # phones write don\u2019t with a curly apostrophe
-    if not _OWN_WORDS.match(_tidy(text)):                 # "flip a coin, please"
-        text = re.sub(r"^\W*please,? (?=what)|(?<=\w),? please[ .!?]*$", "", text, flags=re.I) or text
     if _split:                                            # only the name of a list: you want to hear it
         name = LIST_NAME.fullmatch(text)
         if name:
@@ -895,11 +894,14 @@ def quick_reply(text: str, remote=False, _split=True):
     several = _several(text, remote) if _split else False
     if several is not False:
         return several
+    if not _OWN_WORDS.match(_tidy(text)):                 # "flip a coin, please"
+        text = re.sub(r"^\W*please,? (?=what)|(?<=\w),? please[ .!?]*$", "", text, flags=re.I) or text
     day = rf"(?:{'|'.join(WEEKDAYS)})s?"
     days = re.search(rf"\b(?:on|every|each) ({day}(?:(?:, ?(?:and )?| and )(?:on |every )?{day})+)\b", text, re.I) if re.search(r"\b(?:remind|alarm|wake me)", text, re.I) else None
     if days:                                              # "an alarm for 7 on Monday and Tuesday": one for each day
         each = [quick_reply(text[:days.start(1)] + name + text[days.end(1):], remote, _split=False) for name in re.findall(rf"\b{day}\b", days[1], re.I)]
-        if all(one and [a["type"] for a in one[1]] == ["set_reminder"] for one in each):
+        if all(one and [a["type"] for a in one[1]] == ["set_reminder"] for one in each) \
+                and len({one[1][0]["text"] for one in each}) == 1 and len({one[1][0].get("day") for one in each}) == len(each):       # not "... to ask about the plan on Monday and Tuesday"
             return "", [one[1][0] for one in each]
     t = re.sub(r"[,!?]|\.(?!\w)", "", plain_meridiem(text.lower())).strip()   # keep dots inside "github.com"
     t = re.sub(rf"^(hey )?{CALLED} ", "", t)
@@ -2144,7 +2146,8 @@ def run_actions(actions, reminders: Reminders):
                 replace = sleep = True
             elif kind == "remember":
                 import memory
-                memory.add_fact(str(action.get("fact", "")))
+                if not memory.add_fact(str(action.get("fact", ""))) and memory.full():
+                    notes.append(memory.FULL)
             elif kind == "widget":
                 hook = UI_HOOKS.get("widget")
                 what = str(action.get("kind") or "all")

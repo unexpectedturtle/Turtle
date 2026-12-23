@@ -64,6 +64,13 @@ def forget_name():
         _save(data)
 
 
+FULL = "My memory is full, so I couldn't keep that. Tell me something to forget first."
+
+
+def full() -> bool:
+    return len(load()["facts"]) >= MAX_FACTS
+
+
 def add_fact(fact: str) -> bool:
     fact = " ".join(str(fact).split()).strip(" .")[:200]
     if len(fact) < 3:
@@ -72,7 +79,9 @@ def add_fact(fact: str) -> bool:
         data = load()
         if fact.lower() in (f.lower() for f in data["facts"]):
             return True
-        data["facts"] = (data["facts"] + [fact])[-MAX_FACTS:]
+        if len(data["facts"]) >= MAX_FACTS:              # never drop an old one silently
+            return False
+        data["facts"] = data["facts"] + [fact]
         data["when"] = {f: t for f, t in data["when"].items() if f in data["facts"]}
         data["when"][fact] = time.time()
         _save(data)
