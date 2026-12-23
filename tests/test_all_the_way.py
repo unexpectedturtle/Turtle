@@ -54,7 +54,7 @@ def after(saved, words):
         r.add(text, **more)
     assert len(r.items) == len(saved), r.items
     action = does(words)
-    said = r.cancel(action["kind"], action["what"]) if action and action.get("do") == "cancel" else ""
+    said = " ".join(tools.run_actions([action], r)[0]) if action and action.get("do") == "cancel" else ""
     return said, sorted(x["text"] for x in r.items)
 
 
@@ -74,8 +74,59 @@ for words in ("Cancel my reminders about", "Delete my reminders on", "Cancel my 
     assert len(left) == 2, (words, said, left)
 assert after([("call Mom", later), ("buy milk", tomorrow)], "Cancel my reminders")[1] == []
 
+# the other words and the time come first, then the day
+day_after = f"{today + dt.timedelta(days=4):%A}"
+next_day = {"at": "5 pm", "day": (today + dt.timedelta(days=4)).isoformat()}
+daily = ("Wake up! It's your alarm", {"at": "7 am", "repeat": "daily"})
+trash = ("take out the trash", {"at": "6 pm", "day": name, "repeat": "weekly"})
+said, left = after([daily, trash], f"Cancel my {name} reminder")
+assert left == [daily[0]] and "trash" in said, (said, left)
+said, left = after([(f"submit the {name} report", tomorrow), ("take pills", {"at": "8 pm", "repeat": "daily"})], f"Cancel the reminder for {name}")
+assert len(left) == 2 and "which one" in said, (said, left)
+said, left = after([(f"submit the {name} report", tomorrow), ("call Mom", later)], f"Cancel the reminder to submit the {name} report")
+assert left == ["call Mom"], (said, left)
+alarm = "Wake up! It's your alarm"
+assert after([(alarm, later), (alarm, next_day)], f"Cancel my alarms for {name} and {day_after}")[1] == []
+assert after([(alarm, later), (alarm, next_day), (alarm, tomorrow)], f"Cancel my alarm for {name} and {day_after}")[1] == [alarm]
+said, left = after([(alarm, later)], f"Cancel my alarms for {name} and {day_after}")
+assert left == [] and day_after in said, (said, left)
+# "every Monday" is the one that comes back, not everything on that day
+said, left = after([trash, ("dentist", {"at": "10 am", "day": (today + dt.timedelta(days=3)).isoformat()})], f"Cancel my reminder for every {name}")
+assert left == ["dentist"], (said, left)
+said, left = after([daily, (alarm, {"at": "9 am", "day": "tomorrow"})], "Cancel my alarm for tomorrow")
+assert left == [alarm] and "7 AM" in said, (said, left)                                # the other one still rings: say so
+assert after([daily, ("dentist", later)], "Cancel my daily alarm")[1] == ["dentist"]
+two = [(alarm, {"at": "7 am", "day": "tomorrow"}), (alarm, {"at": "9:30 am", "day": "tomorrow"})]
+said, left = after(two, "Cancel my alarm")
+assert len(left) == 2 and "7 AM" in said and "9:30 AM" in said, said                   # two alarms have the same name: their times say which
+said, left = after(two, "Cancel my next alarm")
+assert len(left) == 1 and "7:00 AM" in said, (said, left)
+assert after([("call Mom", tomorrow), ("buy milk", later)], "Cancel tomorrow's reminder")[1] == ["buy milk"]
+assert after([("call Mom", tomorrow), ("buy milk", later)], "Cancel the reminder that says call Mom")[1] == ["buy milk"]
+assert after([("call Mom", tomorrow), ("plan next week", later)], "Cancel my reminder to plan next week")[1] == ["call Mom"]
+# words that are not all there, and words that only look the same
+for words in ("Cancel my reminders about the", "Cancel my reminders about my", "Delete my reminders about that"):
+    assert len(after([("call Mom", later), ("buy milk", tomorrow)], words)[1]) == 2, words
+said, left = after([(alarm, later), (alarm, tomorrow), ("a", later), ("b", later), ("c", later)], "Cancel my alarm and my reminder")
+assert len(left) == 5 and "which one" in said, (said, left)
+assert len(after([("a", later), ("b", later)], "Cancel my reminder and")[1]) == 2
+assert after([("revise the times tables", later)], "Delete the reminder about Tim")[1] == ["revise the times tables"]
+for text, words in (("study C++", "Cancel my C++ reminder"), ("pay $50 back", "Delete the reminder to pay $50 back"), ("buy 5 apples", "Cancel the reminder to buy 5 apples"),
+                    ("dentist's bill", "Cancel my dentist reminder"), ("check-up at the doctor", "Cancel my check-up reminder")):
+    assert after([(text, later), ("call Mom", tomorrow)], words)[1] == ["call Mom"], words
+said, left = after([("call Mom", later), ("buy milk", {"at": "8 am", "day": "tomorrow"})], "Cancel the reminder to call Mom at 8 am")
+assert len(left) == 2, (said, left)                                                    # there is no such one: milk is not Mom
+assert after([(alarm, {"at": "7 pm", "day": "tomorrow"}), ("call Mom", later)], "Cancel my 7 o'clock alarm")[1] == ["call Mom"]
+assert after([(alarm, {"at": "7 pm", "day": "tomorrow"}), (alarm, {"at": "7 am", "day": "tomorrow"})], "Cancel my 7 am alarm")[1] == [alarm]
+assert after([(alarm, later), ("call Mom", later)], "Cancel all my alarms and reminders")[1] == []
+
 import memory  # noqa: E402
 memory.forget_all()
+r = tools.Reminders(config.DATA_DIR / "all_the_way.json")
+r.items = []
+tools.run_actions(tools.quick_reply("Don't forget to remind me on Monday and Tuesday at 9 am to train")[1], r)
+assert sorted(dt.datetime.fromtimestamp(x["due"]).weekday() for x in r.items) == [0, 1] and {x["text"] for x in r.items} == {"train"}, r.items
+assert does("Forget Telegram contact Anna please") == does("Forget Telegram contact Anna")
 tools.quick_reply("Remember that my alarm goes off on Monday and Tuesday")
 assert len(memory.load()["facts"]) == 1, memory.load()["facts"]
 memory.forget_all()

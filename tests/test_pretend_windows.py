@@ -215,6 +215,8 @@ assert set(Path(tempfile.gettempdir()).glob("turtle-*.bmp")) <= before
 # ------------------------------------------------------------------ closing apps: never Windows' own, never the wrong one
 opened = [(1, "chrome", "News - Google Chrome"), (2, "explorer", "word"), (3, "winword", "Letter - Word"), (4, "taskmgr", "Task Manager"),
           (5, "discord", "Friends - Discord"), (6, "notepad", "discord passwords.txt - Notepad")]
+folders = [(7, "explorer", "Downloads - File Explorer"), (8, "explorer", "Program Manager"), (9, "explorer", ""), (10, "chrome", "File Explorer tips - Google Chrome")]
+assert pc.matching("file explorer", folders) == pc.matching("explorer", folders) == [7]           # an open folder, never the desktop itself
 assert pc.matching("word", opened) == [3] and pc.matching("chrome", opened) == [1] and pc.matching("discord", opened) == [5]
 for never in ("explorer", "taskmgr", "windows security", "python", "svchost"):
     assert pc.matching(never, opened) == [], never

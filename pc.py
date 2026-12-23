@@ -41,7 +41,8 @@ def battery() -> str:
         return text + ", and it's plugged in."
     if power.seconds not in (0xFFFFFFFF, 0):
         hours, minutes = power.seconds // 3600, power.seconds % 3600 // 60
-        return text + f", about {f'{hours} hours ' if hours else ''}{minutes} minutes left."
+        parts = [f"{number} {unit}{'s' * (number != 1)}" for number, unit in ((hours, "hour"), (minutes, "minute")) if number or unit == "minute" and not hours]
+        return text + f", about {' and '.join(parts)} left."
     return text + ", running on battery."
 
 
@@ -228,6 +229,8 @@ def matching(name: str, open_windows) -> list:
     """The windows that belong to the app called `name`."""
     name = name.lower().strip()
     program = PROGRAMS.get(name, name.replace(" ", ""))
+    if name in ("file explorer", "explorer", "windows explorer"):         # open folders only: the desktop and the taskbar are explorer too
+        return [handle for handle, stem, title in open_windows if stem == "explorer" and title.lower().endswith((" - file explorer", " \u2013 file explorer"))]
     if name in PROTECTED or program in PROTECTED:
         return []
     picked = []
