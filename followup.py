@@ -7,7 +7,7 @@ import tools
 
 MAKERS = {"set_reminder", "note", "todo", "calendar", "focus", "pomodoro"}
 _LEAD = rf"(?:(?:no|nope|wait|oh|oops|sorry|actually|okay|ok|please|hey|and|but|i mean|i meant|or rather|rather|{tools.CALLED}|(?:can|could|would|will) you) )*"
-_IT = r"(?:it|that|this|(?:that|this|the last) (?:one|timer|alarm|reminder|note|task|event)|what you just (?:did|made|set|added))"
+_IT = r"(?:it|that|this|(?:that|this) one|(?:that|this|the last) (?P<named>timer|alarm|reminder|note|task|event)|what you just (?:did|made|set|added))"
 _ALL = r"(?:them|both|both of them|all of them|those|these|them both|them all)"
 _FROM = r"(?: (?:from|off|out of|on) (?:my |the )?(?:to-?do list|list|calendar|notes))?"
 CANCEL = re.compile(rf"{_LEAD}(?:cancel|delete|remove|undo|scrap|erase|take)(?: (?:{_IT}|(?P<all>{_ALL})))?{_FROM}(?: again| back)?(?P<both> (?:both|all)(?: of them)?)?(?: please)?")
@@ -48,6 +48,8 @@ def answer(text: str, made: list, reminders):
     """What to say when this was about what was just made, and what "it" is from now on. None: it was about something else."""
     words = _tidy(text)
     m = CANCEL.fullmatch(words)
+    if m and m["named"] and not all(_is_a(m["named"], *one, exact="the last" in words) for one in made):
+        return None                                             # "delete the last note" after a task was added
     if m and not (words.split()[-1] == "take" or re.search(r"\btake (?!.*\b(?:back|off|out of)\b)", words)):
         if len(made) > 1 and not (m["all"] or m["both"]):
             return f"You just gave me {len(made)}. Say cancel {'both' if len(made) == 2 else 'all of them'}, or tell me which one.", made
@@ -60,6 +62,15 @@ def answer(text: str, made: list, reminders):
     before = look(reminders)
     said = _change_event(one, m["rest"]) if kind == "calendar" else _change_reminder(one, m["rest"], bool(m["verb"]), reminders)
     return said and (said, new(before, look(reminders)) or made)
+
+
+def _is_a(name: str, kind: str, one, exact: bool) -> bool:
+    if kind != "reminder":
+        return name == {"note": "note", "todo": "task", "calendar": "event"}[kind]
+    if not exact:                                                # "that alarm" may well be the timer
+        return name in ("timer", "alarm", "reminder")
+    said = one["text"].lower()
+    return name == ("timer" if re.search(r"\btimer\b", said) else "alarm" if said.startswith("wake up") else "reminder")
 
 
 def _cancel(kind, one, reminders) -> str:

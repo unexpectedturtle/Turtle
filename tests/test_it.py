@@ -91,6 +91,16 @@ for then, day, clock in (("Move it to 4 pm.", 1, "16:00"), ("Make it 5.", 1, "17
     event = next(e for e in agenda.events() if e["text"] == "Dentist")
     assert (event["date"], event["time"]) == ((dt.date.today() + dt.timedelta(days=day)).isoformat(), clock) and not asked, (then, answer, event)
     agenda.remove("dentist")
+# a named kind must be that kind
+extras.add_note("the older note")
+answer, b, new = talk("Add milk to my to-do list.", "Delete the last note.")
+assert "Milk" in todo.open_tasks() and "The older note" not in extras.notes(), answer
+answer, b, new = talk("Set a timer for 5 minutes.", "Cancel that alarm.", ai=CLEAR)
+assert not new and not asked, answer                     # "that alarm" is the timer you have just set, never your daily alarm
+for first, then in (("Set a timer for 5 minutes.", "Cancel that timer."), ("Set an alarm for 7 am.", "Delete this alarm."), ("Remind me tomorrow at 6 pm to call Bob.", "Cancel that reminder.")):
+    answer, b, new = talk(first, then)
+    assert not new and not asked, (first, then, answer)
+todo.remove("milk")
 # other wishes that only look like it
 for then in ("Make it louder.", "Make it a good day.", "Cancel it at the end of the month and buy a new one.", "No, I like owls.", "Make it 8 people.", "Make it 8 and call Bob.", "No, the blue one at 8."):
     answer, b, new = talk("Set an alarm for 7 am.", then)
@@ -108,3 +118,18 @@ b.handle("Set a timer for 5 minutes.")
 reminders.items = []
 assert "any more" in b.handle("Cancel it.")[0]
 print("cancel it, make it: ok")
+
+for words in ("How many tasks do I have?", "How many things are on my list?", "How many tasks are left on my to-do list?", "how many things do i have to do today", "How many tasks have I got left?"):
+    assert tools.quick_reply(words) == ("", [{"type": "todo", "do": "read"}]), words
+assert tools.quick_reply("How many people are on the list of presidents?") is None
+# the AI says it did it, but did nothing: Turtle never repeats that
+for said, claim, honest in (("Get rid of my alarm somehow", "Okay, I've cancelled your alarm.", False), ("Shift the gym thing a bit", "Done, I moved your gym event to five.", False), ("Put the owl reminder at nine instead", "Your reminder is now set for nine.", False),
+                            ("Kill the timer thing", "Timer cancelled.", False), ("Wipe the third note", "I've deleted that note.", False), ("Did you set my alarm?", "Yes, I set your alarm for seven.", True), ("How do people set an alarm?", "Your alarm is set in the clock app.", True),
+                            ("Tell me a story about a timer", "The timer was set, and the owl deleted the note.", True), ("Get rid of my alarm somehow", "Which alarm should I cancel?", True), ("Get rid of my alarm somehow", "I can't cancel your alarm myself.", True)):
+    b = brain.Brain(tools.Reminders())
+    b.ask = lambda *a, claim=claim, **k: {"say": claim, "actions": []}
+    answer = b.handle(said)[0]
+    assert (answer == claim) == honest, (said, claim, answer)
+b.ask = lambda *a, **k: {"say": "Okay, I set your alarm.", "actions": [{"type": "set_reminder", "text": "Wake up!", "at": "07:00"}]}
+assert "7:00 AM" in b.handle("Get me up around seven somehow, use an alarm")[0]
+print("no empty claims: ok")

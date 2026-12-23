@@ -89,6 +89,13 @@ CLAIMS = re.compile(r"(?:(?:okay|ok|sure|alright)[,.!]? )?(?:i(?:'m| am) )?(?:no
                     r"|screen ?shot (?:saved|taken)\b[^.!?]{0,50})[.!]?(?: .{0,0})?", re.IGNORECASE)
 
 
+# The same for your own things: "I've cancelled your alarm" with nothing behind it.
+_THINGS = r"(?:alarm|reminder|timer|event|meeting|appointment|note|task|calendar|to-?do list)s?"
+_DID = r"(?:cancel+ed|deleted|removed|moved|changed|set|added|cleared|saved|rescheduled|updated|stopped|turned off)"
+CLAIMS_YOURS = re.compile(rf"\bi(?:'ve| have)?(?: just| now)? {_DID}\b[^.!?]*\b{_THINGS}\b|\b(?:your|the|that)\b[^.!?]*\b{_THINGS} (?:is|are|has been|have been)(?: now)? {_DID}\b|^\W*(?:(?:okay|ok|sure|done|alright)\W+)?{_THINGS} {_DID}\b", re.I)
+_ASKS = re.compile(r"\W*(?:(?:hey|so|and|but|okay|ok|well) )*(?:did|do|does|have|has|is|are|was|were|what|when|where|who|why|how|which|tell me)\b", re.I)
+
+
 ASKED = re.compile(r"\?|\b(tell me|give me|let me know)\b", re.IGNORECASE)     # Turtle is waiting for an answer
 # "Anything else?" asks for nothing in particular: the hint there made the small AI invent a job.
 OFFERS = re.compile(r"[^.!?]*\b(anything else|something else|what else|what can i|what do you need|what's next|"
@@ -270,6 +277,8 @@ class Brain:
             say, actions = reply["say"], reply["actions"]
             if not actions and self.last_source == "ollama" and CLAIMS.fullmatch(say.strip()):
                 say = "I can't do that one yet."
+            if not actions and CLAIMS_YOURS.search(say) and not _ASKS.match(text):
+                say = "I haven't changed anything yet. Say it plainly, for example: cancel my alarm at seven, or move my meeting to Friday."
             if self.last_source == "ollama" and NO_REQUEST.fullmatch(text):
                 actions = [a for a in actions if isinstance(a, dict) and a.get("type") == "sleep"]
             # From the phone, the stricter from_phone() below does this, and says so when it drops something.
