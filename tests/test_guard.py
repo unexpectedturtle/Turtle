@@ -268,6 +268,13 @@ touched()
 assert "couldn't lock" in told[-1]
 passes(200)
 assert touched() == []                                  # one alert, not one every few seconds
+assert "off" in say("turn off the guard")
+passes(3600)
+assert touched() == []                                  # off is off, also then
+say("turn on the guard")
+passes(3600)
+pc.lock = lambda: happened.append(("held", watch.held())) or "I couldn't lock the laptop."
+assert ("held", True) in touched() and not watch.held()                                   # not by voice either in the seconds before the lock
 passes(310)
 pc.lock = lock
 assert "lock" in touched()                              # but not 30 free minutes either

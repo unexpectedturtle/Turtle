@@ -131,8 +131,6 @@ def answer(text: str, it: Made, reminders):
 
 
 def _cancel_it(m, words: str, it: Made, reminders):
-    if it.phone and any(kind != "reminder" for kind, _ in it.items):
-        return ONLY_HERE, it
     place = {"calendar": "calendar", "notes": "note"}.get(m["place"], "todo") if m["place"] else None
     if place and any(kind != place for kind, _ in it.items) or m["named"] and any(_name(*one) != m["named"] for one in it.items):
         timed = m["named"] in ("timer", "alarm", "reminder") and all(kind == "reminder" for kind, _ in it.items)
@@ -145,6 +143,8 @@ def _cancel_it(m, words: str, it: Made, reminders):
         return None                                             # "all of them" is more than the one that was just made
     if len(it.items) > 1 and not several:
         return f"You just gave me {len(it.items)}. Say cancel {'both' if len(it.items) == 2 else 'all of them'}, or tell me which one.", it
+    if it.phone and any(kind != "reminder" for kind, _ in it.items):
+        return ONLY_HERE, it
     return " ".join(_cancel(kind, one, reminders) for kind, one in reversed(it.items)), Made()
 
 
@@ -204,15 +204,13 @@ def choose(text: str, it: Asked, reminders):
             or re.fullmatch(rf"{_LEAD}(?:that's|that is) (?:all|it|okay|ok|fine)(?: thanks| thank you)?", words):
         return "Okay, I changed nothing.", None
     calendar, do = it.action["type"] == "calendar", it.action["do"]
-    if it.phone and (do == "remove" or re.match(rf"{_LEAD}(?:cancel|delete|remove|undo|scrap|erase|clear|take)\b", words)) and (it.action["type"] != "reminders" or re.search(r"\b(?:all|both)\b", words)):
-        return ONLY_HERE, it
     if it.action["type"] in ("todo", "note"):
         return _from_the_list(words, it)
     if calendar and do == "list" and len(it.choices) == 1:                              # "Tomorrow you have: Dentist." - "Cancel it." - "Move it to 4."
         change = CHANGE.fullmatch(words)
         gone = CANCEL.fullmatch(words)
         if gone and re.search(r"\b(?:it|that|this)\b", words) and gone["place"] in (None, "calendar") and not gone["all"] and not gone["named"] and not re.search(r"\btake (?!.*\b(?:off|out of)\b)", words):
-            return _cancel("calendar", it.choices[0], reminders), None
+            return (ONLY_HERE, it) if it.phone else (_cancel("calendar", it.choices[0], reminders), None)
         if change and change["verb"]:
             said, _ = _change_event(it.choices[0], change["rest"])
             return (said, None) if said else None
@@ -248,7 +246,7 @@ def choose(text: str, it: Asked, reminders):
     if calendar:
         import agenda
         if do in ("remove", "list"):
-            return _cancel("calendar", one, reminders), None
+            return (ONLY_HERE, it) if it.phone else (_cancel("calendar", one, reminders), None)
         day, hour = str(action.get("date") or ""), str(action.get("at") or "")
         return agenda.move("", dt.date.fromisoformat(day) if day else None, hour, action.get("bare") is True and bool(hour), only=one), None
     if do == "move":
@@ -294,6 +292,8 @@ def _from_the_list(words: str, it: Asked):
     place = _PLACES[next(g for g in (done or gone).groups() if g)]
     if place >= len(it.choices):
         return f"There are only {len(it.choices)}." if len(it.choices) > 1 else "There is only one.", None
+    if gone and it.phone:
+        return ONLY_HERE, it
     one = it.choices[place]
     if it.action["type"] == "note":
         return ("I can delete only the last note, or all of them.", None) if not gone or one != it.choices[-1] else (_cancel("note", one, None), None)

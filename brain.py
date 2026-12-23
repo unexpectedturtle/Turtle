@@ -174,7 +174,7 @@ PHONE_CONTROL = ("open_app", "open_website", "play_music", "media", "google_sear
 def _all_of_them(action) -> bool:
     """"Cancel all my alarms", "delete my reminders": not one, but every one."""
     what, kind = str(action.get("what") or ""), str(action.get("kind") or "")
-    return bool(re.search(r"\b(?:all|every|each|both|everything)\b", what)) or kind.endswith("s") and set(what.split()) <= {"my", "the", "of"}
+    return bool(re.search(r"\b(?:all|every|each|both|everything)\b", what)) or (kind.endswith("s") or " and " in kind) and what not in ("focus", "pomodoro")
 
 
 def with_control(action, files=False) -> bool:
@@ -196,7 +196,8 @@ LOCKED = "The laptop is locked, and I can't tell who you are. Sign in first, or 
 
 def while_locked(action) -> bool:
     kind, do = action.get("type"), action.get("do")
-    return (kind in WHILE_LOCKED or kind == "laptop" and do in PHONE_LAPTOP or kind == "media" and from_phone(action) or kind == "reminders" and do == "left"
+    return (kind in WHILE_LOCKED or kind == "laptop" and do in PHONE_LAPTOP or kind == "media" and from_phone(action)
+            or kind == "reminders" and do == "cancel" and action.get("just_quiet") is True          # "turn off the alarm"
             or kind == "guard")                          # guard.py decides that itself
 
 

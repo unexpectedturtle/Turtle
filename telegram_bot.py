@@ -358,7 +358,7 @@ class Bot:
             return
         sent_at = message.get("date")
         if time.time() - (sent_at if isinstance(sent_at, (int, float)) and not isinstance(sent_at, bool) else 0) > OLD:
-            write_log(f"too old, not done: {text}")
+            write_log(f"too old, not done: {'(something to type)' if TYPING.search(text) else text}")
             if time.time() - self.told_offline < OLD:
                 return
             self.told_offline = time.time()
@@ -381,8 +381,9 @@ class Bot:
         if time.time() - self.asked_at > ASK_LIFE:           # you did something else in between
             self.asking = None
         sent = None if self.asking and not text.startswith("/") else self.wants_file(token, chat["id"], text)
-        reply = heard + (sent if sent is not None else self.answer(text))
-        write_log(f"turtle: {'(private)' if self.turtle.private else reply}")       # what is on your screen or in your messages
+        answer = sent if sent is not None else self.answer(text)
+        reply = heard + answer
+        write_log(f"turtle: {'(private)' if self.turtle.private else answer if TYPING.search(text) else reply}")       # what is on your screen or in your messages
         self.send(token, chat["id"], reply)
 
     # -------------------------------------------------------- your voice messages

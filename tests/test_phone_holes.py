@@ -71,12 +71,19 @@ for made in ("add water the plants to my to-do list", "take a note: something ne
     for words in ("cancel it", "undo that", "delete it again"):
         assert "at the laptop" in says(words) and kept() == now, (made, words, sent)
     before = now
+says("read my to-do list")                                             # other wishes right after a list are carried out
+says("/note call that plumber")
+assert extras.notes()[-1] != "something new" and "plumber" in str(extras.notes()[-1]), extras.notes()
+says("set an alarm for 7 am"), says("read my to-do list")
+assert len(reminders.items) == 1 and "at the laptop" not in says("cancel my alarm at 7") and not reminders.items, (reminders.items, sent)
+says("set a timer for 20 minutes"), says("add feed the cat to my to-do list")
+assert "at the laptop" not in says("cancel the last timer") and says("cancel my timer") and not reminders.items, (reminders.items, sent)
 says("read my to-do list")
 assert "Well done" in says("the first one is done")                    # finishing a task is no deleting
 says("set a timer for 10 minutes")
 assert len(reminders.items) == 1 and says("cancel it") and not reminders.items           # a timer may be cancelled ...
 says("set a timer for 10 minutes"), says("remind me to eat in 2 hours")
-for words in ("cancel all my reminders", "delete my reminders", "cancel all timers", "remove every alarm", "cancel my timers and reminders", "clear all my reminders"):
+for words in ("cancel all my reminders", "delete my reminders", "cancel all timers", "remove every alarm", "cancel my timers and reminders", "clear all my reminders", "cancel the reminders I set", "delete the timers and reminders"):
     says(words)
     assert len(reminders.items) == 2, words
 says("what are my reminders"), says("cancel all of them")
@@ -96,12 +103,13 @@ assert len(extras.notes()) == notes - 1                                 # at the
 here = brain.Brain(tools.Reminders())
 here.stranger = lambda: True
 memory.add_fact("The user's name is Pim") if hasattr(memory, "add_fact") else None
-for words in ("read my notes", "what's on my calendar", "what do you remember about me", "what's my name", "text Anna I'm late", "read my messages", "read my to-do list", "what are my reminders", "take a note: hello",
+for words in ("read my notes", "what's on my calendar", "what do you remember about me", "what's my name", "text Anna I'm late", "read my messages", "read my to-do list", "what are my reminders", "how long until my next reminder", "take a note: hello",
               "say that again", "read what I copied", "read my screen", "good morning", "send me a screenshot", "tell me about my day", "open spotify", "what did I miss", "let my phone get my files",
               "set a timer for 5 minutes and read my notes"):
     assert here.handle(words)[0] == brain.LOCKED, (words, here.last_said)
 assert here.handle("forget everything about me")[0].startswith("I only forget") and not wiped and len(extras.notes()) == notes - 1
 assert here.handle("set a timer for 5 minutes")[0] != brain.LOCKED and here.reminders.items
+assert here.handle("turn off the alarm")[0] != brain.LOCKED
 assert here.handle("what time is it")[0] != brain.LOCKED and here.handle("set the volume to 20")[0] != brain.LOCKED
 here.stranger = lambda: False
 assert here.handle("read my notes")[0] != brain.LOCKED
@@ -149,6 +157,11 @@ assert "4711" in says("read my messages") and "4711" in says("say that again")
 pc.type_text = lambda text: ""
 says("type hunter2")
 says("open notepad and type hunter3")
+bot.hear, bot.listen = True, lambda token, voice: ("type hunter four", "")
+import time
+bot.handle("T", {"chat": {"id": 1, "type": "private"}, "from": {"id": 1}, "date": time.time(), "voice": {"file_id": "x"}})
+assert sent[-1].startswith("I heard: type hunter four")
+bot.handle("T", {"chat": {"id": 1, "type": "private"}, "from": {"id": 1}, "date": time.time() - 3600, "text": "type hunter5"})
 assert not [w for w in written if "4711" in w or "hunter" in w], written
 says("battery")
 assert any("battery" in w.lower() for w in written)

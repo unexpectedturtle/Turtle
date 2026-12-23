@@ -64,7 +64,7 @@ class Guard:
         self.since = self.clock()              # when "guard my laptop" was said
         self.human = self.clock() - pc.quiet_for()     # the last touch that was not Turtle's own
         self.tick = pc.last_input()
-        self.was_locked = self.lock_failed = False
+        self.was_locked = self.lock_failed = self.busy = False          # busy: someone was seen, and the laptop is not locked yet
         self.next_check, self.ready, self.state = 0.0, False, saved()
         self.lock = threading.RLock()
         current = self
@@ -90,7 +90,7 @@ class Guard:
 
     def held(self) -> bool:
         """Is it on (or the laptop locked), and could anybody be speaking? Then nothing about it changes by voice."""
-        return (self.armed or pc.locked()) and not self.knows_voice()
+        return (self.armed or self.busy or pc.locked()) and not self.knows_voice()
 
     def here(self):
         """Your own voice: you are at the laptop. "Guard my laptop" goes on until you say so."""
@@ -135,7 +135,7 @@ class Guard:
             self.human = at
         if not self.armed:
             quiet = at - self.human
-            if self.lock_failed:
+            if self.lock_failed and (self.state["on"] or self.watching()):
                 self.armed = quiet >= TRY_AGAIN
             elif self.watching():
                 self.armed = quiet >= QUIET and at - self.since >= QUIET or at - self.since >= SURELY
@@ -152,7 +152,7 @@ class Guard:
     def _alarm(self):
         """First what proves it, then the lock, whatever went wrong before; the internet comes last."""
         import telegram_bot
-        self.armed, self.human, self.since = False, self.clock(), self.clock()
+        self.busy, self.armed, self.human, self.since = True, False, self.clock(), self.clock()
         log.info("Guard: someone touched the laptop")
         bot, allowed = self.bot(), telegram_bot.settings()
         control, files = allowed.get("phone_control") is True, bool(allowed.get("phone_files"))
@@ -188,6 +188,7 @@ class Guard:
             else:
                 problems.append("I couldn't get a photo from the camera.")
         bot.send_pictures(pictures)
+        self.busy = False
         if problems:
             bot.tell(" ".join(problems), waits=telegram_bot.AN_HOUR)
 
@@ -223,6 +224,7 @@ class Guard:
                 pictures = " with a photo and the screen" if telegram_bot.settings().get("phone_control") is True else ""
                 return (f"Okay, I'm guarding your laptop{f' for {tools._say_duration(minutes)}' if minutes else ''}. If someone touches it, "
                         f"I message you{pictures} and lock it.")
+            self.lock_failed = False
             if do == "stop" and self.watching():
                 change(until=0)
                 self.state, self.armed, self.human = saved(), False, self.clock()
