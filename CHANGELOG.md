@@ -39,6 +39,8 @@ next number and the date.
 - "Remind me at 11 to go to sleep" makes a reminder; it used to send Turtle to sleep
 - "Please" at the end no longer confuses short commands ("cancel my alarm, please"), and the song "Please Please Me" is found
 - A full calendar or memory says so; the oldest entries, even events still to come, used to be dropped silently
+- Cancelling is more careful: an alarm that repeats is not removed when you name one day, "about Tom" no longer finds "tomatoes", and an
+  unfinished "cancel my reminders about" asks which one
 - "Set an alarm for 7 am on Monday and Tuesday" sets both; the second day used to get lost
 - "Turn the brightness all the way up", "lowest volume", "stop playing", "go back one song", "delete the reminder about Mom", "cancel the
   reminder for tomorrow" and "cancel tomorrow's meeting" work at once

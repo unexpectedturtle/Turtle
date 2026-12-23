@@ -335,27 +335,44 @@ class Reminders:
 
     def _meant(self, kind: str, what: str):
         """The reminders meant by these words or this time, or (a string) what to say when that isn't clear."""
-        words = what.lower().split()
+        said = words = what.lower().split()
         everything = "all" in words or "every" in words or (kind == "reminders" and not words)
         words = [w for w in words if w not in ("all", "every", "of", "my", "the", "a", "an", "to", "for", "at", "that", "about", "on")]
-        days = [w for w in words if w in (*WEEKDAYS, "today", "tomorrow") and not any(w in r["text"].lower() for r in self.items)]        # "for Friday"
-        words = [w for w in words if w not in days]
-        clock = _parse_clock_time(" ".join(words)) if words else None
+        if said and not words and said[-1] in ("about", "on", "for", "at", "to", "of"):       # the end of the sentence was not heard
+            return "Which one do you mean?"
+
+        def has(reminder, word):                             # "pill" is in "take pills", "tom" is not in "tomatoes"
+            return re.search(rf"\b{re.escape(word)}(?:'?s|es)?\b", reminder["text"].lower())
         matches = [r for r in self.items if not r.get("routine")]   # timed routines have their own "stop"
         if kind.startswith("alarm"):
             matches = [r for r in matches if "alarm" in r["text"].lower() or "wake" in r["text"].lower()]
         elif kind.startswith("timer"):
             matches = [r for r in matches if re.search(r"timer|focus|pomodoro", r["text"].lower())]
-        for name in days:
+        for name in [w for w in words if w in (*WEEKDAYS, "today", "tomorrow")]:              # "the reminder for Friday"
+            words.remove(name)
+            today = dt.date.today()
             ahead = {"today": 0, "tomorrow": 1}.get(name)
             if ahead is None:
-                ahead = (WEEKDAYS.index(name) - dt.date.today().weekday()) % 7 or (0 if any(dt.date.fromtimestamp(r["due"]) == dt.date.today() for r in matches) else 7)
-            matches = [r for r in matches if dt.date.fromtimestamp(r["due"]) == dt.date.today() + dt.timedelta(days=ahead)]
+                ahead = (WEEKDAYS.index(name) - today.weekday()) % 7 or (0 if any(dt.date.fromtimestamp(r["due"]) == today for r in matches) else 7)
+            day = today + dt.timedelta(days=ahead)
+            by_text = [r for r in matches if has(r, name)]
+            by_day = [r for r in matches if r not in by_text and dt.date.fromtimestamp(r["due"]) == day and not r.get("repeat")]
+            again = [r for r in matches if r not in by_text and (r.get("repeat") == "daily" or r.get("repeat") == ("weekdays" if day.weekday() < 5 else "weekends")
+                     or r.get("repeat") == "weekly" and dt.date.fromtimestamp(r["due"]).weekday() == day.weekday())]
+            if again and name in WEEKDAYS and all(r["repeat"] == "weekly" for r in again):    # "my Monday reminder": the one for every Monday
+                by_day, again = by_day + again, []
+            if by_text and by_day:
+                return f"There are {len(by_text + by_day)}: {', '.join(r['text'] for r in (by_text + by_day)[:4])}. Tell me which one, by its words."
+            if again and not by_text and not by_day:
+                at = dt.datetime.fromtimestamp(again[0]["due"]).strftime("%I:%M %p").lstrip("0").replace(":00", "")
+                return f"{again[0]['text'].rstrip('.!')} repeats, so I didn't change it for one day. To stop it for good, name its time, {at}, without the day."
+            matches = by_text or by_day
+        clock = _parse_clock_time(" ".join(words)) if words else None
         if clock:
             matches = [r for r in matches
                        if dt.datetime.fromtimestamp(r["due"]).strftime("%H:%M") == clock.strftime("%H:%M")]
         elif words:
-            matches = [r for r in matches if all(w in r["text"].lower() for w in words)]
+            matches = [r for r in matches if all(has(r, w) for w in words)]
         if not matches:
             return "I couldn't find that one."
         if len(matches) > 1 and not (everything or kind.endswith("s")):
@@ -894,10 +911,10 @@ def quick_reply(text: str, remote=False, _split=True):
     several = _several(text, remote) if _split else False
     if several is not False:
         return several
-    if not _OWN_WORDS.match(_tidy(text)):                 # "flip a coin, please"
+    if not _OWN_WORDS.match(_tidy(text)) and not _YOUR_WORDS.match(_tidy(text)):                 # "flip a coin, please"
         text = re.sub(r"^\W*please,? (?=what)|(?<=\w),? please[ .!?]*$", "", text, flags=re.I) or text
     day = rf"(?:{'|'.join(WEEKDAYS)})s?"
-    days = re.search(rf"\b(?:on|every|each) ({day}(?:(?:, ?(?:and )?| and )(?:on |every )?{day})+)\b", text, re.I) if re.search(r"\b(?:remind|alarm|wake me)", text, re.I) else None
+    days = re.search(rf"\b(?:on|every|each) ({day}(?:(?:, ?(?:and )?| and )(?:on |every )?{day})+)\b", text, re.I) if re.search(r"\b(?:remind|alarm|wake me)", text, re.I) and not _REMEMBERS.match(_tidy(text)) else None
     if days:                                              # "an alarm for 7 on Monday and Tuesday": one for each day
         each = [quick_reply(text[:days.start(1)] + name + text[days.end(1):], remote, _split=False) for name in re.findall(rf"\b{day}\b", days[1], re.I)]
         if all(one and [a["type"] for a in one[1]] == ["set_reminder"] for one in each) \

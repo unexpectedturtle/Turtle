@@ -46,6 +46,43 @@ for words, left in (("Delete the reminder about Mom", ["buy milk", "pay rent"]),
     r.cancel(action["kind"], action["what"])
     assert sorted(x["text"] for x in r.items) == sorted(left), (words, action, r.items)
 
+# never the wrong one, and never more than you meant
+def after(saved, words):
+    r = tools.Reminders(config.DATA_DIR / "all_the_way.json")
+    r.items = []
+    for text, more in saved:
+        r.add(text, **more)
+    assert len(r.items) == len(saved), r.items
+    action = does(words)
+    said = r.cancel(action["kind"], action["what"]) if action and action.get("do") == "cancel" else ""
+    return said, sorted(x["text"] for x in r.items)
+
+
+tomorrow, later = {"at": "7 am", "day": "tomorrow"}, {"at": "5 pm", "day": (today + dt.timedelta(days=3)).isoformat()}
+for words in ("Cancel my alarm for tomorrow", f"Cancel my alarm for {today + dt.timedelta(days=1):%A}"):
+    said, left = after([("Wake up! It's your alarm", {"at": "7 am", "repeat": "daily"})], words)       # one day is not all days
+    assert len(left) == 1 and "repeats" in said and "7 AM" in said, (words, said, left)
+assert after([("Wake up! It's your alarm", {"at": "7 am", "repeat": "daily"})], "Cancel my 7 am alarm")[1] == []
+assert after([("Wake up! It's your alarm", tomorrow)], "Cancel my alarm for tomorrow")[1] == []
+assert after([("buy tomatoes", later)], "Delete the reminder about Tom")[1] == ["buy tomatoes"]
+assert after([("take pills", later), ("call Mom", later)], "Cancel my pill reminder")[1] == ["call Mom"]
+name = f"{today + dt.timedelta(days=3):%A}"
+said, left = after([(f"submit the {name} report", tomorrow), ("call Mom", later)], f"Cancel the reminder for {name}")
+assert len(left) == 2 and "which one" in said, (said, left)
+for words in ("Cancel my reminders about", "Delete my reminders on", "Cancel my alarms for"):
+    said, left = after([("call Mom", later), ("Wake up! It's your alarm", tomorrow)], words)
+    assert len(left) == 2, (words, said, left)
+assert after([("call Mom", later), ("buy milk", tomorrow)], "Cancel my reminders")[1] == []
+
+import memory  # noqa: E402
+memory.forget_all()
+tools.quick_reply("Remember that my alarm goes off on Monday and Tuesday")
+assert len(memory.load()["facts"]) == 1, memory.load()["facts"]
+memory.forget_all()
+assert does("Make a note: always say please")["text"] == "always say please" and does("Add a note: ask Bob please")["text"] == "ask Bob please"
+said = does("Call my phone and say call me back please")
+assert said is None or "please" in str(said), said
+
 # "please" changes nothing, except in your own words
 for words in ("Cancel my alarm", "What's the date", "Add milk to my list", "What's on my list", "Read my notes", "Tell me a joke", "Flip a coin", "What is 7 times 8", "Start a pomodoro", "Open my downloads", "What are my reminders", "Snooze", "Volume 30"):
     for polite in (f"{words} please", f"{words}, please.", f"Please {words[0].lower()}{words[1:]}"):
