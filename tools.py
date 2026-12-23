@@ -1939,10 +1939,13 @@ def parse_reminder(t: str):
       "remind me on december 25 at 3 pm to call mom", "set a timer for 5 minutes"
     Returns a set_reminder action, or None.
     """
-    snooze = re.fullmatch(r"(?:please )?snooze(?: (?:it|that|(?:the |my )?(?:alarm|reminder)))?(?: (?:for )?(\d{1,3}|five|ten|fifteen)(?: minutes?)?)?[.!]?", t.strip().lower())
+    snooze = re.fullmatch(r"(?:please )?snooze(?: (?:it|that|(?:the |my )?(?:alarm|reminder)))?(?: (?:for )?(?:another )?(?:(\d{1,3}|five|ten|fifteen)(?: more)?(?: minutes?)?|(?P<long>half an hour|" + _SPAN + r")(?: more)?))?[.!]?",
+                          re.sub(r"\bmore (?=minutes?\b|hours?\b)", "", t.strip().lower()))
     if snooze:
         said = snooze.group(1)
         minutes = {"five": 5, "ten": 10, "fifteen": 15}.get(said) or int(said or 10) or 10
+        if snooze["long"]:
+            minutes = 30 if "half" in snooze["long"] else _minutes(snooze["long"])
         return {"type": "set_reminder", "text": _last_rung(15) or "Wake up! It's your alarm", "minutes": minutes, "snooze": True}
     t = re.sub(r"\bping me\b", "remind me", plain_meridiem(t))
     t = re.sub(r"^(?:please )?(?:(?:can|could) you )?(?:get me up|i(?:'ve| have)? (?:need|want|have|got|must|should)(?: to)? (?:wake up|get up|be up|be awake)) (?=(?:at|by|on|tomorrow|in) )", "wake me up ", t)

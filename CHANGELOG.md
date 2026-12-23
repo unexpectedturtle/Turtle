@@ -67,6 +67,7 @@ next number and the date.
 - "How many tasks do I have?" is answered at once
 - "Hey Turtle" also counts when the hearing model writes "hey tardle"
 - Understood at once: "I need to wake up at six thirty", "how much time is left on the pizza timer", "what do I have this weekend", "what's happening next week", "how full is my disk", "put the laptop to sleep"
+- "Open Word and Excel" opens both programs; before, it looked for a file with that name. "Snooze for five more minutes" and "snooze for half an hour" work at once
 - Two wishes typed on the phone in small letters are kept apart: "remember that i like tea. set a timer for 5 minutes" does both
 - The quiz no longer counts "asymmetric" as right for "symmetric", "decryption" for "encryption" or "HTTPS" for "HTTP"
 - More files stay on the laptop when you ask for them on the phone: backup codes, access codes, security questions, LastPass lists and some names in other languages

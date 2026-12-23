@@ -231,7 +231,8 @@ def parse(t: str):
                      rf"(?:(?:file|document|folder) (?:called |named )(.+)|(.+? {KIND_WORD}))", t)
     if m:
         query = m.group(2) or m.group(3)
-        if not re.match(r"(?:new|screen ?shots?)\b", query):
+        apps = r"(?:word|excel|powerpoint|outlook|onenote)"                                                # "open Word and Excel": the programs
+        if not re.match(r"(?:new|screen ?shots?)\b", query) and not re.fullmatch(rf"{apps}|(?:[\w ]+ and )?{apps} and {apps}|(?:{apps}|\w+) and {apps}", query):
             return {"type": "file", "do": "open" if m.group(1) in ("open", "show") else "find", "query": query}
     m = re.fullmatch(r"(open|show|find|locate|search for|look for|where(?:'s| is))(?: me)? (?:(?:the|my) )?(?:file )?(\S.*\.[a-z]{1,4}\d?)", t)
     if m and Path(m.group(2)).suffix in SAFE:                                                              # "open notes.txt"

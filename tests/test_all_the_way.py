@@ -297,6 +297,16 @@ for words, left in (("How much time is left on the pizza timer?", "12 minutes"),
 for words in ("How much time is left until the exam?", "How much longer for the pizza?", "How long is left in the game?"):
     assert tools.quick_reply(words) is None, words
 assert "no egg timer" in tools.run_actions([does("How long is left on the egg timer?")], several)[0][0]
+# "word" and "excel" are kinds of files, but also apps
+for words, apps in (("Open Word and Excel", ["word", "excel"]), ("Open Word and PowerPoint please", ["word", "powerpoint"]), ("Open Excel and Word.", ["excel", "word"]), ("Open Spotify and Excel", ["spotify", "excel"])):
+    said = tools.quick_reply(words)
+    assert said and [(a["type"], a.get("name")) for a in said[1]] == [("open_app", app) for app in apps], (words, said)
+for words in ("Open my biology word document", "Open the salt and pepper excel file", "Open the budget excel"):
+    said = tools.quick_reply(words)
+    assert not said or said[1][0]["type"] == "file", (words, said)
+for words, minutes in (("Snooze for 5 more minutes", 5), ("Snooze for five more minutes", 5), ("Snooze 10 more minutes", 10), ("Snooze it for another 15 minutes", 15), ("Snooze for twenty minutes", 20), ("Snooze for half an hour", 30), ("Snooze", 10)):
+    action = does(words)
+    assert action["type"] == "set_reminder" and action.get("snooze") and action["minutes"] == minutes, (words, action)
 # typed on the phone in small letters: a full stop ends a wish there too
 for written in ("Take a note: buy paint. Set a timer for 5 minutes", "Text Anna I'm late. Take a screenshot and send it to me", "Remember that I like tea. Set a timer for 5 minutes.",
                 "Remind me at 5 to call Bob. Add milk to my list", "Text Anna I met Dr. Smith today", "Take a note: ask Dr. Smith about it"):
