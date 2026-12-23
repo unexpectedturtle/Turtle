@@ -131,8 +131,9 @@ import messages  # noqa: E402
 
 real_waiting, messages.waiting = messages.waiting, lambda app="": ([], "tests never read your messages")
 
-# ... or read the sign-in log or the password count of your account.
+# ... or read the sign-in log, the password count of your account or the USB devices.
 import alerts  # noqa: E402
 
 real_wrong_pins, alerts.wrong_pins = alerts.wrong_pins, lambda after: (0, [])
 real_bad_password_count, alerts.bad_password_count = alerts.bad_password_count, lambda: 0
+real_usb_devices, alerts.usb_devices = alerts.usb_devices, lambda: []

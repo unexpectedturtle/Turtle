@@ -19,6 +19,8 @@ alerts.Alerts.now = staticmethod(lambda: clock[0])
 pc.locked = lambda: state["locked"]
 alerts.wrong_pins = lambda after: (state["newest"], [e for e in state["events"] if after is not None and e[0] > after])
 alerts.bad_password_count = lambda: state["count"]
+plugged = {}
+alerts.usb_devices = lambda: [dict(device) for device in plugged.values()]
 told, popups = [], []
 
 
@@ -56,6 +58,8 @@ def fresh():
     for path in (alerts.FILE, alerts.RECORD):
         path.unlink(missing_ok=True)
     state.update(locked=False, count=0, events=[])
+    plugged.clear()
+    watch.armed = watch.busy = watch.on = False
     told.clear()
     popups.clear()
     watcher = new()
@@ -299,6 +303,117 @@ for control in (False, True):
 at_laptop.handle("something only the AI understands")
 assert alerts.saved()["password"]
 assert tools.run_actions([{"type": "alerts", "do": "status", "what": "password"}], at_laptop.reminders)[0]
+
+# ---- USB: what is in already is known and silent
+def plug(number, name="", storage=False):
+    plugged[number] = {"id": rf"USB\VID_0001&PID_0002\{number}", "name": name, "storage": storage}
+
+
+def settle(watcher):
+    told.clear()
+    passes(watcher, 10)
+    return list(told)
+
+
+def unplug(watcher, *numbers):
+    for number in numbers:
+        plugged.pop(number)
+    passes(watcher, 30)
+
+
+watcher = fresh()
+alerts.FILE.unlink()
+plug("cam", "Integrated Camera")
+watcher = new()
+assert settle(watcher) == [] and kinds("usb") == []
+
+# a new one: a message; the same one again: only written down, unless the laptop is locked or the guard is at work
+plug("kb", "USB Input Device")
+got = settle(watcher)
+assert len(got) == 1 and "USB Input Device" in got[0] and "USB" in got[0], got
+assert len(kinds("usb")) == 1
+unplug(watcher, "kb")
+plug("kb", "USB Input Device")
+assert settle(watcher) == [] and len(kinds("usb")) == 2
+for situation in ("locked", "armed", "busy", "on"):
+    unplug(watcher, "kb")
+    if situation == "locked":
+        state["locked"] = True
+    else:
+        setattr(watch, situation, True)
+    plug("kb", "USB Input Device")
+    got = settle(watcher)
+    assert len(got) == 1 and "USB Input Device" in got[0], (situation, got)
+    state["locked"], watch.armed, watch.busy, watch.on = False, False, False, False
+
+# a stick is called a stick; a nameless thing is a USB device
+plug("stick", "USB Mass Storage Device", storage=True)
+got = settle(watcher)
+assert len(got) == 1 and "a USB stick or disk" in got[0] and "Mass Storage" not in got[0], got
+plug("odd")
+assert "a USB device" in settle(watcher)[0]
+
+# several at once: one message with at most five names
+for number in range(8):
+    plug(f"dock{number}", f"Thing {number}")
+got = settle(watcher)
+assert len(got) == 1 and "Thing 0" in got[0] and "Thing 4" in got[0] and "Thing 5" not in got[0] and "and 3 more" in got[0], got
+
+# gone for a moment (built-in things do that when the laptop wakes up) is not plugged in again
+state["locked"] = True
+camera = plugged.pop("cam")
+told.clear()
+passes(watcher, 4)
+plugged["cam"] = camera
+assert settle(watcher) == [], told
+state["locked"] = False
+
+# the names are remembered across a restart, and the list stays short
+watcher = new()
+passes(watcher, 4)
+unplug(watcher, "kb")
+watcher = new()
+passes(watcher, 4)
+plug("kb", "USB Input Device")
+assert settle(watcher) == []
+for number in range(250):
+    plug(f"many{number}")
+settle(watcher)
+assert len(alerts.saved()["known"]) == alerts.KNOWN
+
+# off: written down, nothing sent
+watcher = fresh()
+tools.UI_HOOKS["alerts"] = watcher.run
+assert "off" in say("turn off the USB alerts") and "No" in say("are the USB alerts on")
+plug("new one", "Thing")
+assert settle(watcher) == [] and len(kinds("usb")) == 1
+assert "on" in say("turn on the USB alerts")
+for words, do in (("turn off the USB alerts", "off"), ("Turn the USB alert on", "on"), ("switch off the USB alerts", "off"), ("are the USB alerts on?", "status")):
+    assert tools.quick_reply(words) == ("", [{"type": "alerts", "do": do, "what": "usb"}]), words
+watch.armed = True
+assert say("turn off the USB alerts") == guard.NOT_BY_VOICE and alerts.saved()["usb"]
+assert "off" in phone.answer("turn off the USB alerts")
+phone.answer("turn on the USB alerts")
+watch.armed = False
+
+# ---- the real USB reader: the parts of one device and the hubs are left out
+alerts._usb_ids = lambda: [r"USB\ROOT_HUB30\4&1", r"USB\VID_1&PID_1\hub", r"USB\VID_2&PID_2\S1", r"USB\VID_2&PID_2&MI_00\7&1", r"USB\VID_2&PID_2&MI_01\7&2",
+                           r"USB\VID_3&PID_3\S2", r"USB\VID_4&PID_4\S3"]
+values = {r"USB\VID_1&PID_1\hub": {"Service": "USBHUB3", "DeviceDesc": "@usbhub3.inf,%x%;Generic USB Hub"},
+          r"USB\VID_2&PID_2\S1": {"Service": "usbccgp", "DeviceDesc": "@usb.inf,%x%;USB Composite Device"},
+          r"USB\VID_2&PID_2&MI_00\7&1": {"Service": "USBSTOR"},
+          r"USB\VID_3&PID_3\S2": {"Service": "UASPStor", "DeviceDesc": "@oem1.inf,%y%;Some Disk"},
+          r"USB\VID_4&PID_4\S3": {"Service": "HidUsb", "FriendlyName": "My Keyboard", "DeviceDesc": "@input.inf,%z%;USB Input Device"}}
+alerts._registry = lambda name: values.get(name, {})
+assert [(d["id"][-2:], d["name"], d["storage"]) for d in isolate.real_usb_devices()] == [("S1", "USB Composite Device", True), ("S2", "Some Disk", True), ("S3", "My Keyboard", False)]
+
+# ---- a USB reader that throws does not stop the others
+good_usb, alerts.usb_devices = alerts.usb_devices, broken
+watcher = fresh()
+for _ in range(3):
+    wrong_pin(watcher)
+assert len(told) == 1, told
+alerts.usb_devices = good_usb
 
 # ---- its own thread
 assert not [t for t in threading.enumerate() if t.name == "alerts"]
