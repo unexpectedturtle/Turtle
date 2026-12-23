@@ -993,7 +993,9 @@ _NEXT_WISH = re.compile(rf"((?:[.!?;,]+\s+|[,?]?\s+(?:and|then)\s+)(?:(?:and|the
 
 
 # "Take a screenshot. Then send it to my Telegram, to me, I mean." is one wish, and one new picture: the saved file may not be there yet
-_SHOT_TO_PHONE = re.compile(r"\b(?:take|capture|grab)(?: me)? (?:a|an|another|the|one)(?: new| quick| more)? (?:screen ?shot|screw ?shot|screen ?shut|picture of (?:my|the) screen)"
+_SHOT_TO_PHONE = re.compile(r"\b(?:take|capture|grab)(?: me)?(?: (?:a|an|another|the|one))?(?: new| quick| more)? (?:screen ?shot|screw ?shot|screen ?shut|picture of (?:my|the) screen|"
+                            r"(?P<photo>(?:photo|picture|pic|selfie|image) (?:with|from|through|using|on) (?:(?:my|the) )?(?:(?:laptop|computer|pc)(?:'s)? )?(?:web ?cam(?:era)?|camera)))"
+                            r"(?: (?:from|of|on) (?:my |the )?(?:laptop|computer|pc))?"
                             r"[.,!]?\s+(?:(?:and|then|also|now|please),?\s+)*sen[dt] "
                             r"(?:(?:it to me|me it|me that|it|that|this|me)(?: (?:to|on|via) (?:my |the )?(?:phone|telegram|mobile|cell))?|to me|(?:to|on|via) (?:my |the )?(?:phone|telegram|mobile|cell))"
                             r"(?:,? to me)?(?:,? i mean)?(?:,? please)?(?=\s*(?:$|[.,!?;]|(?:and|then)\b))", re.I)
@@ -1035,7 +1037,7 @@ def _wishes(text: str) -> list:
         before = text[:shot.start()]
         if _SOMEBODYS_WORDS.search(before) or _NOT_NOW.search(re.split(r"[.!?]\s", before)[-1]):
             return shot[0]
-        return ("S" if shot[0][0].isupper() else "s") + "end me a screenshot"        # a capital starts a new sentence below
+        return ("S" if shot[0][0].isupper() else "s") + ("end me a photo from my camera" if shot["photo"] else "end me a screenshot")        # a capital starts a new sentence below
 
     text = _SHOT_TO_PHONE.sub(one_picture, text)
     if not _YOUR_WORDS.match(_tidy(text)):
@@ -2701,7 +2703,7 @@ def run_actions(actions, reminders: Reminders):
                 hook = UI_HOOKS.get("contact")
                 notes.append(hook(dict(action)) if hook else "The Telegram bot only works with my window open.")
                 replace = True
-            elif kind == "telegram" and action.get("do") in ("send_file", "screenshot", "files_on", "files_off", "control_on", "control_off"):
+            elif kind == "telegram" and action.get("do") in ("send_file", "screenshot", "files_on", "files_off", "control_on", "control_off", "photo"):
                 hook = UI_HOOKS.get("phone_file")
                 notes.append(hook(str(action["do"]), str(action.get("query") or "")) if hook else "The Telegram bot only works with my window open.")
                 replace = True

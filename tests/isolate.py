@@ -111,6 +111,13 @@ apps._cache.update(time=_time.time() + 10 ** 9, apps={
 # ... or take a picture of your windows, or look where your mouse is.
 real_see, screen.see = screen.see, lambda point: ("", [], False, "I don't see an open window.", None)
 
+# ... or switch your camera on.
+import camera  # noqa: E402
+
+real_photo, camera.photo = camera.photo, lambda seconds=8: b""
+camera._open = lambda name: (_ for _ in ()).throw(OSError("tests never open the camera"))
+camera.names = lambda: []
+
 # ... or ask Windows about the sound.
 import laptop  # noqa: E402
 

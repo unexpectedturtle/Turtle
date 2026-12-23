@@ -177,7 +177,8 @@ def with_control(action, files=False) -> bool:
             or kind == "reminders" and do in ("cancel", "move")
             or kind == "calendar" and do == "move"
             or kind == "file" and do in ("find", "open", "open_found", "downloads", "last_download")
-            or kind == "telegram" and do in ("send_file", "screenshot") and files)
+            or kind == "telegram" and do in ("send_file", "screenshot") and files
+            or kind == "telegram" and do == "photo")
 
 
 def laptop_status() -> str:

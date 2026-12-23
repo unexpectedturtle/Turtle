@@ -142,6 +142,11 @@ def parse(t: str, remote=False):
         return "control_on", ""
     if re.fullmatch(rf"(?:stop letting|don't let|do not let) my phone (?:to )?(?:control|controlling|use|using) {laptop}(?: any ?more)?", t, re.I):
         return "control_off", ""
+    cam = r"(?:(?:my |the )?(?:(?:laptop|computer|pc)(?:'s)? )?(?:web ?cam(?:era)?|camera))"
+    shot = rf"(?:an? |the )?(?:(?:photo|picture|pic|image|selfie|shot) (?:with|from|through|using|on|of) {cam}|(?:web ?cam|camera) (?:photo|picture|pic|image|shot))"
+    if re.fullmatch(rf"(?:send|take and send)(?: me)? {shot}(?:{to})?|{shot}{to}|take {shot},?(?: and| then)* send (?:it|me it|it to me|to me|me)(?:{to})?", t, re.I) \
+            or remote and re.fullmatch(rf"(?:take|get|give|show)(?: me)? (?:{shot}|{cam})|(?:take|send me) an? (?:photo|picture|selfie)(?: and send it(?: to me)?)?", t, re.I):
+        return "photo", ""
     screen = r"(?:screen ?shot(?: of (?:my |the )?(?:screen|laptop|computer|pc))?|(?:picture|photo|image) of (?:my |the )?(?:(?:laptop|computer|pc)(?:'s)? )?screen)"
     verbs = r"(?:send|take and send|get|give|show)" if remote else r"(?:send|take and send)"
     if re.fullmatch(rf"{verbs}(?: me)? (?:an? |the )?{screen}(?:{to})?|{screen}{to}|take (?:an? |the )?{screen}(?: (?:from|of|on) (?:my |the )?(?:laptop|computer|pc))?,?(?: and| then)* send (?:it|me it|it to me|to me|me)(?:{to})?", t, re.I) \

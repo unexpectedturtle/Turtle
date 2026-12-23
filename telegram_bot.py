@@ -82,7 +82,7 @@ COMMANDS = [("today", "Morning briefing"), ("todo", "My to-do list"), ("add", "A
             ("volume", "Sound: /volume 30"), ("louder", "Sound a bit louder"), ("quieter", "Sound a bit quieter"), ("brightness", "Screen: /brightness 60"), ("mode", "Laptop mode: /mode turbo"),
             ("keys", "Keyboard light: /keys 50"), ("mute", "Mute (to undo it, write: unmute)"), ("lock", "Lock the laptop"),
             ("open", "Open an app: /open spotify"), ("play", "Play a song: /play Bohemian Rhapsody"),
-            ("screenshot", "A picture of the screen"), ("file", "Send me a file: /file my CV"), ("check", "Check Turtle is working"), ("pause", "Pause the music"), ("next", "Next song"), ("previous", "Previous song"), ("help", "What I can do"), ("off", "Switch the bot off")]
+            ("screenshot", "A picture of the screen"), ("photo", "A photo with the laptop's camera"), ("file", "Send me a file: /file my CV"), ("check", "Check Turtle is working"), ("pause", "Pause the music"), ("next", "Next song"), ("previous", "Previous song"), ("help", "What I can do"), ("off", "Switch the bot off")]
 HELP = "\n".join(f"/{name} - {what}" for name, what in COMMANDS) + "\n\nOr just write to me."
 LABELS = [*MENU, *ASK]
 KEYBOARD = {"keyboard": [[{"text": label} for label in LABELS[i:i + 2]] for i in range(0, len(LABELS), 2)],
@@ -399,6 +399,8 @@ class Bot:
             name, rest = name.split("@")[0].lower(), rest.strip()
             if name == "screenshot":
                 found = ("screenshot", "")
+            elif name == "photo":
+                found = ("photo", "")
             elif name == "file":
                 if not rest:
                     return "Write it like this: /file my CV"
@@ -413,7 +415,9 @@ class Bot:
         do, query = found
         if do in ("files_on", "files_off", "control_on", "control_off"):
             return "That only works at the laptop."
-        if not settings().get("phone_files"):
+        if do == "photo" and settings().get("phone_control") is not True:
+            return 'For the camera, say "let my phone control my laptop" at the laptop first.'
+        if do != "photo" and not settings().get("phone_files"):
             return 'For safety, say "let my phone get my files" at the laptop first.'
         return self._send_wanted(token, chat, do, query)
 
@@ -425,6 +429,13 @@ class Bot:
                     return "I couldn't take a picture of the screen. It may be locked."
                 self.send_file(token, chat, "screen.png", picture)
                 return "Here's your screen."
+            if do == "photo":
+                import camera
+                picture = camera.photo()
+                if not picture:
+                    return "I couldn't take a photo. The camera may be in use, covered, or switched off in Windows' settings."
+                self.send_file(token, chat, "photo.jpg", picture, "Photo")
+                return "Here's the photo."
             path, problem = phone_files.find(query)
             if problem:
                 return problem
@@ -434,9 +445,9 @@ class Bot:
             log.warning("Telegram file: %s", scrub(error)[:200])
             return "Sorry, I couldn't send that."
 
-    def send_file(self, token, chat, name: str, content: bytes):
-        answer = requests.post(f"{API}/bot{token}/sendDocument", data={"chat_id": chat},
-                               files={"document": (name, content)}, timeout=180)
+    def send_file(self, token, chat, name: str, content: bytes, kind="Document"):
+        answer = requests.post(f"{API}/bot{token}/send{kind}", data={"chat_id": chat},
+                               files={kind.lower(): (name, content)}, timeout=180)
         data = answer.json()
         if not data.get("ok"):
             raise RuntimeError(f"{data.get('error_code', answer.status_code)} {data.get('description', '')}")
