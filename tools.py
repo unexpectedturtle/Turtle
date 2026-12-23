@@ -596,7 +596,7 @@ class Reminders:
             self._save()
         return f"Okay, I'll remind you {_say_when(dt.datetime.fromtimestamp(only['due']))}: {text}."
 
-    def move(self, kind: str, what: str = "", at: str = "", day: str = None, minutes: float = 0, only: dict = None) -> str:
+    def move(self, kind: str, what: str = "", at: str = "", day: str = None, minutes: float = 0, only: dict = None, length: float = None) -> str:
         """The same alarm or reminder at another time ("move my alarm to 8"), or some minutes later or earlier."""
         with self.lock:
             found = self._this_one(only) if only else self._meant(kind.rstrip("s"), what)
@@ -629,7 +629,7 @@ class Reminders:
             while not minutes and when <= dt.datetime.now():
                 when += dt.timedelta(days=1)
             if "length" in matches[0]:           # a longer or shorter timer now
-                matches[0]["length"] += (when.timestamp() - matches[0]["due"]) / 60
+                matches[0]["length"] = length or matches[0]["length"] + (when.timestamp() - matches[0]["due"]) / 60
             matches[0]["due"] = when.timestamp()
             if repeats:
                 matches[0]["repeat"] = repeats

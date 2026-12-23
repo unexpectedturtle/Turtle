@@ -289,4 +289,51 @@ answer, now, ai = talk("Cancel my call reminder", "mom", have=(MOM, BOB, ("4 pm"
 assert now == ["16:00 flowers", "18:00 bob"], (answer, now)
 assert timers("Make it 15", "Cancel my 15 minute timer")[1] == [5], timers("Make it 15", "Cancel my 15 minute timer")
 assert timers("Add 5 minutes to my 10 minute timer", "Cancel my 15 minute timer")[1] == [5]
+for reply in ("Cancel my last alarm", "the first timer", "Delete the second task", "Cancel the last event"):
+    answer, now, ai = talk("Cancel my call reminder", reply, have=(MOM, BOB, SEVEN, EIGHT))
+    assert {"17:00 mom", "18:00 bob"} <= set(now), (reply, answer, now)
+# the second round of the review
+ONLY = f"What's on my calendar on {day[1]:%A}?"
+for reply in ("Cancel.", "Remove it from my to-do list", "Take", "Cancel all of it from my notes"):
+    assert lists(ONLY, reply)[2] == ["Lunch", "Dentist", "Gym"], (reply, lists(ONLY, reply))
+assert lists(ONLY, "Remove it from my calendar")[2] == ["Lunch", "Dentist"]
+for reply, left in (("The second one is done", ["Call Bob"]), ("Remove the third one", ["Bread"]), ("The first one is done", ["Bread", "Call Bob"])):
+    lists("What time is it?")
+    b.handle(LIST)
+    todo.set_done("Milk")                                                  # ticked in the widget meanwhile
+    answer = b.handle(reply)[0]
+    assert todo.open_tasks() == left, (reply, answer, todo.open_tasks())
+assert lists(LIST, "The 1st one is done")[1] == ["Bread", "Call Bob"]
+for saved, words in (("Class with Anna", "Cancel my meeting with Anna"), ("Math class", "Cancel my math meeting")):
+    for e in agenda.events():
+        agenda.remove("", only=e)
+    agenda.add(saved, day[0], "10:00")
+    assert talk(words) and len(agenda.events()) == 1, (saved, words)
+for reply in ("The 7 a.m. one.", "7 A.M.", "the one at 7 a.m."):
+    assert talk("Cancel my alarm", reply)[1] == ["08:00 alarm"], reply
+answer, _, plans, _ = lists(ONLY, "Move it to 4 p.m.")
+assert "16:00" in [e["time"] for e in agenda.events()], answer
+for reply in ("To do list.", "About what?", "To who?"):
+    reminders.items = []
+    b.handle("Remind me tomorrow at 5 pm")
+    b.handle(reply)
+    assert [r["text"] for r in reminders.items] == ["Your reminder"], (reply, reminders.items)
+todo.clear()
+for n in range(10):
+    todo.add(f"Task number {n}x")
+b.handle(LIST)
+b.handle("Remove the last one")
+assert len(todo.open_tasks()) == 10
+todo.clear()
+b.handle("What are my reminders?")
+assert b.handle("That's all.")[1] is True                                  # it goes quiet, as always
+b.handle("Set a timer for 10 minutes")
+[r.update(due=r["due"] - 40, length=r["length"]) for r in reminders.items if "timer" in r["text"]]
+b.made.items = [("reminder", dict(next(r for r in reminders.items if "timer" in r["text"])))]
+b.handle("Make it 15")
+b.handle("Cancel my 15 minute timer")
+assert not [r for r in reminders.items if "timer" in r["text"]], reminders.items
+b.handle("Set a timer for 1 minute")
+reminders.items = []                                                       # it rang
+assert "isn't there" not in b.handle("Stop it")[0]
 print("no wrong answers: ok")

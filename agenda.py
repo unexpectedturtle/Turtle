@@ -287,8 +287,9 @@ def find(words: str) -> list:
     today = dt.date.today().isoformat()
     ahead = [e for e in events() if e["date"] >= today]
     found = [e for e in ahead if said and said <= set(re.findall(r"\w+", e["text"].lower()))]
-    named = said - {"appointment", "event", "meeting", "class", "lesson"}                       # "my dentist appointment" is saved as "Dentist"
-    return found or [e for e in ahead if named and named == set(re.findall(r"\w+", e["text"].lower())) - {"the", "my", "a", "an", "with", "to", "appointment", "event", "meeting", "class", "lesson"}]
+    kinds = {"appointment", "event", "meeting", "class", "lesson"}
+    named = said - kinds                         # "my dentist appointment" is saved as "Dentist", but "my meeting with Anna" is not "Class with Anna"
+    return found or [e for e in ahead if named and named == set(re.findall(r"\w+", e["text"].lower())) - {"the", "my", "a", "an", "with", "to"}]
 
 
 def remove(words: str, only=None) -> str:
