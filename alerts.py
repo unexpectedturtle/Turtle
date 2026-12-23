@@ -96,12 +96,13 @@ def wrong_pins(after):
     newest = _query("*", 1)
     newest = _number(newest[0]) if newest else 0
     found = []
-    if after is not None:
+    if after is not None and newest > after:
         for xml in _query(f"*[System[(EventID=7001) and (EventRecordID>{int(after)})]]", 200):
             if re.search(rf"""Name=['"]AuthenticationErrorSubStatus['"]>{WRONG_PIN}<""", xml):
                 when = re.search(r"""<TimeCreated SystemTime=['"]([^'"]+)['"]""", xml).group(1)
                 found.append((_number(xml), dt.datetime.fromisoformat(when).timestamp()))
-    return newest, sorted(found)
+    found.sort()
+    return max([newest, *(number for number, _ in found)]), found        # one may have been written in between
 
 
 class _Account(ctypes.Structure):                 # Windows' USER_INFO_3
@@ -356,6 +357,7 @@ class Alerts:
         elif now - self.seen > GAP:                              # the clock jumped: the laptop slept
             record_gap("sleep", self.seen, now)
             self.alive = 0.0
+            self.gone = {}                                       # USB: what is missing now may just not be awake yet
         self.seen = now
         if now - self.alive >= ALIVE_EVERY:
             self.alive = now

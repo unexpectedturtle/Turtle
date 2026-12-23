@@ -598,6 +598,81 @@ for path in config.DATA_DIR.rglob("*"):
     if path.is_file() and path != alerts.RECORD:
         assert b"SECRETSTICK" not in path.read_bytes(), path
 
+# ---- a wrong PIN that lands between the two questions to the log counts once
+watcher = fresh()
+log_now = [XML.format(20, "0xc0000380")]
+alerts.wrong_pins, pretend_pins = isolate.real_wrong_pins, alerts.wrong_pins
+
+
+def growing(query, most):
+    after = int(query.split("EventRecordID>")[1].split(")")[0]) if "EventRecordID>" in query else 0
+    found = [xml for xml in log_now if alerts._number(xml) > after][:most]
+    if query == "*" and len(log_now) == 2:          # right after the first question, one more is written
+        log_now.insert(0, XML.format(22, "0xc0000380"))
+    return found
+
+
+alerts._query = growing
+watcher.state["record_id"] = 20
+log_now.insert(0, XML.format(21, "0xc0000380"))
+passes(watcher, 6)
+assert watcher.state["record_id"] == 22 and len(kinds("pin")) == 2, (watcher.state["record_id"], alerts.happened())
+alerts.wrong_pins = pretend_pins
+
+# ---- gone just before the sleep and back just after it: not plugged in again
+watcher = fresh()
+plug("cam", "Integrated Camera")
+passes(watcher, 20)
+camera = plugged.pop("cam")
+passes(watcher, 2)
+told.clear()
+clock[0] += 3 * 3600
+state["locked"] = True
+watcher.look()
+plugged["cam"] = camera
+assert settle(watcher) == [], told
+state["locked"] = False
+
+# ---- "read my screen and what happened last night": private, even when the screen can't be read
+alerts.record("usb", "SECRETSTICK was plugged in.")
+tools.UI_HOOKS["night_report"] = watcher.report
+both = brain.Brain(tools.Reminders())
+real_quick, tools.quick_reply = tools.quick_reply, lambda words, remote=False: ("", [{"type": "screen", "do": "read"}, {"type": "night_report"}])
+answer = both.handle("two wishes at once")[0]
+tools.quick_reply = real_quick
+assert "SECRETSTICK" in answer and both.private and both.last_private and both.to_send[1], (answer, both.private)
+assert "SECRETSTICK" not in repr(both.history), both.history
+
+# ---- the real guard writes down what it saw, after the lock; a problem with that doesn't stop the pictures
+import camera  # noqa: E402
+
+order = []
+
+
+class GuardBot(Bot):
+    def send_pictures(self, pictures):
+        order.append("pictures")
+
+
+def lock_as(answer):
+    pc.lock = lambda: order.append(("lock", len(kinds("guard")))) or answer
+
+
+fresh()
+telegram_bot.change(phone_control=False, phone_files=False)
+real_guard = guard.Guard(lambda: GuardBot())
+for answer, words in (("Locking your laptop.", "I locked it"), ("I couldn't lock the laptop.", "couldn't lock")):
+    before = len(kinds("guard"))
+    lock_as(answer)
+    order.clear()
+    real_guard._alarm()
+    assert order[0] == ("lock", before) and len(kinds("guard")) == before + 1 and words in kinds("guard")[-1]["text"], (order, alerts.happened())
+good_note, alerts.note_guard = alerts.note_guard, broken
+order.clear()
+real_guard._alarm()
+assert order[-1] == "pictures", order
+alerts.note_guard = good_note
+
 # ---- its own thread
 assert not [t for t in threading.enumerate() if t.name == "alerts"]
 print("test_alerts ok")

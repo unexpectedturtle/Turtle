@@ -412,6 +412,9 @@ class Brain:
             special = next((a for a in actions if isinstance(a, dict) and a.get("type") == kind), None)
             if special and kind == "screen" and not self.limited:          # "what is this, and set a timer": the timer too
                 said, rest = job(text, special, say_now), [a for a in actions if isinstance(a, dict) and a.get("type") not in ("screen", "copied", "quiz", "translate")]
+                report = any(a.get("type") == "night_report" for a in rest)
+                if report:                        # private also when the screen couldn't be read
+                    self.private = self.last_private = True
                 notes, sleep, _ = tools.run_actions(rest, self.reminders) if rest else ([], False, False)
                 if after_looking:                 # "what is this, and what is the weather?"
                     query = str(after_looking[0].get("query") or text)
@@ -424,7 +427,7 @@ class Brain:
                 if more and self.history:         # "say that again" and "send it to my phone" mean all of it
                     said = self.last_said = f"{said} {more}"
                     self.to_send = said, self.private
-                    if not any(a.get("type") == "night_report" for a in rest):          # the AI is never told what was in it
+                    if not report:                        # the AI is never told what was in it
                         self.history[-1] = (self.history[-1][0], f"{self.history[-1][1]} {more}")
                 return (f"{said} {NOT_ALL}" if refused else said), sleep
             if special:
