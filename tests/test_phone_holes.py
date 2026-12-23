@@ -109,7 +109,11 @@ for words in ("read my notes", "what's on my calendar", "what do you remember ab
     assert here.handle(words)[0] == brain.LOCKED, (words, here.last_said)
 assert here.handle("forget everything about me")[0].startswith("I only forget") and not wiped and len(extras.notes()) == notes - 1
 assert here.handle("set a timer for 5 minutes")[0] != brain.LOCKED and here.reminders.items
-assert here.handle("turn off the alarm")[0] != brain.LOCKED
+here.reminders.items.clear()
+tools.run_actions(tools.quick_reply("set an alarm for 7 am")[1], here.reminders)
+assert here.handle("turn off the alarm")[0] == brain.LOCKED and len(here.reminders.items) == 1          # tomorrow's alarm stays
+here.reminders.items[0]["snoozed"] = True
+assert here.handle("turn off the alarm")[0] != brain.LOCKED and not here.reminders.items                # what rang a moment ago may be stopped
 assert here.handle("what time is it")[0] != brain.LOCKED and here.handle("set the volume to 20")[0] != brain.LOCKED
 here.stranger = lambda: False
 assert here.handle("read my notes")[0] != brain.LOCKED

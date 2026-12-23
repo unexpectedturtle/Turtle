@@ -295,7 +295,8 @@ class Brain:
         if self.stranger and self.stranger():
             self.last_source, self.private = "instant", False
             quick = tools.quick_reply(text, remote=True)               # remote: nothing about you is read or forgotten
-            if quick is None or not all(while_locked(a) for a in quick[1]):
+            rings = tools._alarm_just_rang() or any(r.get("snoozed") for r in list(self.reminders.items))
+            if quick is None or not all(while_locked(a) and (a["type"] != "reminders" or rings) for a in quick[1]):       # not tomorrow's alarm
                 return LOCKED, False
             notes, sleep, replace = tools.run_actions(quick[1], self.reminders)
             return " ".join(part for part in ([] if replace else [quick[0]]) + notes if part).strip() or "Done.", sleep

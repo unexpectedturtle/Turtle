@@ -48,6 +48,7 @@ def lock():
 
 pc.lock = lock
 bot = Bot()
+real_boot = guard.Guard.booted; guard.Guard.booted = staticmethod(lambda: 0)
 watch = guard.Guard(lambda: bot)
 telegram_bot.change(owner=1, phone_control=True, phone_files=True)
 ALL = ["message", "camera", "screen", "lock", ("pictures", ["screen.png", "photo.jpg"])]
@@ -216,11 +217,17 @@ assert "10 minutes" in say("turn on the guard") and "10 minutes" in say("is the 
 say("guard my laptop")
 again = guard.Guard(lambda: bot)
 assert again.watching() and again.state["minutes"] == 10
+guard.Guard.booted = staticmethod(lambda: guard.Guard.now() + 1)
+assert not guard.Guard(lambda: bot).watching() and not guard.saved()["until"]             # the laptop was started again: you signed in
+assert 0 < time.time() - real_boot() < 400 * 86400
+guard.Guard.booted = staticmethod(lambda: 0)
+watch = guard.Guard(lambda: bot)
+say("guard my laptop")
 say("stop guarding", phone=True)
 watch = guard.Guard(lambda: bot)
 for damaged in ('{"minutes": "x", "until": "y", "on": 1}', "[1]", "{", '{"minutes": 1e999, "until": null}', '{"minutes": -5}'):
     guard.FILE.write_text(damaged, "utf-8")
-    assert guard.saved() == {"on": True, "minutes": 30, "until": 0}, (damaged, guard.saved())
+    assert {k: v for k, v in guard.saved().items() if k != "asked"} == {"on": True, "minutes": 30, "until": 0}, (damaged, guard.saved())
 guard.FILE.unlink()
 watch = guard.Guard(lambda: bot)
 

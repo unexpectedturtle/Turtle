@@ -39,6 +39,7 @@ def saved() -> dict:
     minutes, until = found.get("minutes"), found.get("until")
     good = isinstance(minutes, (int, float)) and not isinstance(minutes, bool) and SHORTEST <= minutes <= LONGEST
     return {"on": found.get("on") is not False, "minutes": minutes if good else MINUTES,
+            "asked": found.get("asked") if isinstance(found.get("asked"), (int, float)) else 0,
             "until": until if isinstance(until, (int, float)) and not isinstance(until, bool) else 0}      # 0: not now, -1: until you are back
 
 
@@ -67,10 +68,19 @@ class Guard:
         self.was_locked = self.lock_failed = self.busy = False          # busy: someone was seen, and the laptop is not locked yet
         self.next_check, self.ready, self.state = 0.0, False, saved()
         self.lock = threading.RLock()
+        if self.state["until"] and self.state["asked"] < self.booted():          # the laptop was started since, and you signed in
+            self._end_watch()
         current = self
 
     clock = staticmethod(time.monotonic)
     now = staticmethod(time.time)
+
+    @staticmethod
+    def booted() -> float:
+        """When Windows was started."""
+        import ctypes
+        ctypes.windll.kernel32.GetTickCount64.restype = ctypes.c_ulonglong
+        return time.time() - ctypes.windll.kernel32.GetTickCount64() / 1000
 
     def start(self):
         threading.Thread(target=self._loop, daemon=True, name="guard").start()
@@ -217,7 +227,7 @@ class Guard:
                     return NEEDS_BOT
                 if minutes and not 1 <= minutes <= MOST_HOURS * 60:
                     return f"I can guard it for one minute up to {MOST_HOURS} hours, or say: guard my laptop, and I do it until you are back."
-                change(until=self.now() + minutes * 60 if minutes else -1)
+                change(until=self.now() + minutes * 60 if minutes else -1, asked=self.now())
                 self.state, self.since, self.armed = saved(), self.clock(), self.armed and from_phone
                 import telegram_bot
                 import tools
