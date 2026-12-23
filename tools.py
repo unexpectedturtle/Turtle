@@ -1575,7 +1575,7 @@ def parse_music_or_web(t: str):
     if re.fullmatch(rf"(?:(?:can|could) you )?{play}.*? {late}|(?:{late}|(?:tomorrow|tonight|later)(?: (?:morning|afternoon|evening|night))?),? {play}.*", _plain_times(t)):
         return {"type": "answer", "text": "I can't start music later, only right away. I can remind you then, if you like."}
     # --- music controls
-    if re.fullmatch(r"(?:play |put on )?(?:(?:something|anything) else|(?:a |some |the )?(?:different|other|another) (?:song|track|music)|another one)|(?:change|switch)(?: the| this)? (?:song|track|music)", t):
+    if re.fullmatch(r"(?:play |put on )(?:(?:something|anything) else|another one)|(?:play |put on )?(?:a |some |the )?(?:different|other|another) (?:song|track|music)|(?:change|switch)(?: the| this)? (?:song|track|music)", t):
         return {"type": "media", "key": "next"}
     if re.fullmatch(r"(?:turn )?(?:the |my )?(?:music|song) off", t):
         return {"type": "media", "key": "play_pause_off"}

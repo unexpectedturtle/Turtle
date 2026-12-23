@@ -675,6 +675,8 @@ for words, value in (("Turn the music up to 50", 50), ("Turn it up to 50", 50), 
 for words, query in (("Play music at volume 20", ""), ("Play Queen at volume 20", "queen")):
     said = tools.quick_reply(words)[1]
     assert [a["type"] for a in said] == ["play_music", "laptop"] and said[0]["query"] == query and said[1]["value"] == 20, (words, said)
+for words in ("Another one", "Something else", "Anything else", "Another one please"):        # after a joke this means a joke: the AI knows
+    assert tools.quick_reply(words) is None, (words, tools.quick_reply(words))
 for words in ("Play Something Else Entirely by Bob", "Play Another Love", "Play Another One Bites the Dust", "Play Another Day in Paradise", "Play Last Christmas"):
     assert does(words)["type"] == "play_music", (words, does(words))
 # typed on the phone in small letters: a full stop ends a wish there too
