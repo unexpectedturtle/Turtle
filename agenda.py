@@ -189,14 +189,15 @@ def when_in(text: str):
             h, half = int(h), (m.group(2) or m.group(4) or "")[:1]
             if half == "p" and h < 12:
                 h += 12
-            elif half == "a" and h == 12:
+            elif h == 12 and (half == "a" or not half and morning):
                 h = 0
             elif half not in ("a", "p") and not morning and (1 <= h <= 7 or evening and h <= 11):
                 h += 12                             # "a meeting at 3" is in the afternoon
             hour = f"{h:02d}:{minute or '00'}" if h <= 23 else ""
         if hour:
             cut(m)
-    rest = re.sub(r"\b(?:in the )?(?:morning|afternoon|evening)\b|\bat night\b", " ", low_text, flags=re.IGNORECASE)
+    # next to the day or the time (cut out above, so there is a gap), but not the evening in "parents evening"
+    rest = re.sub(r"\b(?:in the |this )(?:morning|afternoon|evening)\b|(?:(?<=\s\s)|(?<=^\s))(?:morning|afternoon|evening)\b|\bat night\b", " ", low_text, flags=re.IGNORECASE)
     rest = re.sub(r"\s+", " ", rest).strip(" ,.!?")
     return day, hour, re.sub(r"\s+(?:on|at|for|the)$", "", rest)
 

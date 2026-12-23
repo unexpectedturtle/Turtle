@@ -1687,6 +1687,10 @@ def parse_reminder_control(t: str):
                     r"(do i have|have i got) (any )?(reminders|alarms|timers)( set)?", t):
         return {"type": "reminders", "do": "list"}
     digits = _in_digits(t)
+    if _MOVES.match(digits):                      # "to 7 o'clock in the morning" -> "to 7 am"
+        digits = _in_digits(re.sub(rf"\bto (?=(?:{'|'.join(HOURS)})\b)", "at ", t))               # "to seven thirty"
+        digits = re.sub(r"\b(\d{1,2}(?::\d\d)?)(?: ?o'?clock)?(?: (?:in the|at) (morning|afternoon|evening|night)\b| ?o'?clock\b)",
+                        lambda m: _morning_or_evening(m.group(1), m.group(2), "alarm", False), digits)
     if re.fullmatch(r"(?:(?:so|and|but|hey) )*(?:(?:do i(?: still)? have|have i(?: got| set)?|have you set|did (?:you|i) set|is there|is) (?:an?|any|the|my)|"
                     r"are there any|are my|(?:what|which|how many)|(?:when|what time|what|when's|what's)(?: is| are)? (?:my|the))(?: next| first| last)? (?:alarm|reminder|timer)s?"
                     rf"(?: (?:is|are|set|on|for|at|do i have|i have|have i set|still|running|already|there|to ring|go off|today|{_DAY}|{_PART_OF_DAY.pattern}|{_TIME}))*", digits):
@@ -1814,6 +1818,8 @@ def parse_reminder(t: str):
     t = re.sub(rf"\b(remind me in (?:\d+|{'|'.join(HOURS)}))(?= to [a-z]|$)", r"\1 minutes", t)      # "remind me in 5"
     if COMPLAINT.search(t.lower()) or not re.search(r"\b(remind\w*|alarms?|timers?|wake me)\b", t):
         return None
+    if _MOVES.match(t.lower()):                      # you have it already: never a second one
+        return None
     t = re.sub(r"\b(?:on )?weekday (?=(?:morning|afternoon|evening|night)s?\b)", "weekdays in the ", t)
     part = _PART_OF_DAY.search(t)
     if part:
@@ -1878,6 +1884,7 @@ def _morning_or_evening(clock: str, part, kind: str, on_a_day: bool) -> str:
 _NUMBER = r"(?:\d+(?:\.\d+)?|" + "|".join(sorted(NUMBER_WORDS, key=len, reverse=True)) + ")"
 _SPAN = (rf"(?:{_NUMBER} (?:hours?|hrs?)(?: (?:and )?{_NUMBER} (?:minutes?|mins?))?(?: (?:and )?{_NUMBER} (?:seconds?|secs?))?|"
          rf"{_NUMBER} (?:minutes?|mins?)(?: (?:and )?{_NUMBER} (?:seconds?|secs?))?|{_NUMBER} (?:seconds?|secs?))\b")
+_MOVES = re.compile(rf"{_POLITE}(?:move|change|shift|reschedule|postpone|delay)(?: back| forward)? (?:the |my )(?:\S+ ){{0,4}}?(?:alarm|reminder|timer)\b")
 _AT = rf"(?:\d{{1,2}}(?::\d\d)?(?: ?(?:am|pm|a m|p m)\b)?|noon|midnight)(?![\d:]|\s*(?:%|{UNIT}))\b"
 _TIME = rf"(?>{_SPAN}|{_AT})"
 _LONG = rf"(?:the |my )?(?P<long>{_SPAN})"

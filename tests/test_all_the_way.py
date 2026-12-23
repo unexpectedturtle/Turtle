@@ -1,6 +1,7 @@
 """"All the way up", "stop playing", "delete the reminder about Mom", "cancel tomorrow's meeting": ordinary words, done at once."""
 import isolate  # noqa: F401  (first: throwaway data folder)
 import datetime as dt
+import re
 
 import agenda
 import config
@@ -32,6 +33,11 @@ for words, key in (("Stop playing", "play_pause_off"), ("Stop playing music", "p
 assert does("Keep playing") == {"type": "play_music", "query": ""}
 for words in ("Stop playing games with me", "Go back"):
     assert (does(words) or {}).get("type") != "media", (words, does(words))
+
+for words, do, text in (("Check off call Bob on my to-do list", "done", "call bob"), ("Mark call Bob as done on my to-do list", "done", "call bob"), ("Tick call Bob off my list", "done", "call bob"),
+                        ("Check off call Bob", "done", "call bob"), ("Add milk to my list of tasks", "add", "milk"), ("Please add milk to my list of things to do", "add", "milk")):
+    assert does(words) == {"type": "todo", "do": do, "text": text}, (words, does(words))
+assert does("Check my to-do list") == {"type": "todo", "do": "read"}
 
 # reminders, by what they are about and by day
 today = dt.date.today()
@@ -119,6 +125,25 @@ assert len(left) == 2, (said, left)                                             
 assert after([(alarm, {"at": "7 pm", "day": "tomorrow"}), ("call Mom", later)], "Cancel my 7 o'clock alarm")[1] == ["call Mom"]
 assert after([(alarm, {"at": "7 pm", "day": "tomorrow"}), (alarm, {"at": "7 am", "day": "tomorrow"})], "Cancel my 7 am alarm")[1] == [alarm]
 assert after([(alarm, later), ("call Mom", later)], "Cancel all my alarms and reminders")[1] == []
+
+# moving: one alarm stays one alarm, however the new time is said
+for words, clock in (("Move my alarm to 7 o'clock in the morning", (7, 0)), ("Change my alarm to half past 8 in the morning", (8, 30)), ("Move my alarm to 8 in the evening", (20, 0)),
+                     ("Change my alarm to quarter to 6 am", (5, 45)), ("Can you move my alarm to seven thirty in the morning please", (7, 30)), ("Move my alarm to 12 at night", (0, 0))):
+    r = tools.Reminders(config.DATA_DIR / "all_the_way.json")
+    r.items = []
+    r.add(alarm, at="9 am", day=later["day"])
+    said = tools.run_actions([does(words)], r)[0]
+    rings = [dt.datetime.fromtimestamp(x["due"]) for x in r.items]
+    assert [(x.hour, x.minute) for x in rings] == [clock], (words, does(words), rings, said)
+for words in ("Change my alarm to every weekday at 7", "Move my alarm to when the sun comes up at 6 am"):
+    assert (does(words) or {}).get("type") != "set_reminder", (words, does(words))      # never a second one: the AI may think about it
+assert does("Add a flight to my calendar tomorrow at 12 in the morning")["at"] == "00:00" and does("Add lunch to my calendar tomorrow at 12")["at"] == "12:00"
+# what is part of the name stays in the name
+for words, name in (("Add parents evening to my calendar tomorrow at 7 pm", "Parents evening"), ("Put movie night in my calendar tomorrow at 8 pm", "Movie night"), ("Add dinner tomorrow evening at 8 to my calendar", "Dinner"),
+                    ("Add a morning run to my calendar on Friday at 7", "Morning run"), ("Add gym on Friday evening to my calendar", "Gym"), ("Add gym on Friday at 7 in the evening to my calendar", "Gym"),
+                    ("Add yoga this evening at 11 to my calendar", "Yoga")):
+    text = (does(words) or {}).get("text", "")
+    assert re.sub(r"^(?:a|an|the) ", "", text, flags=re.I).capitalize() == name, (words, does(words))
 
 import memory  # noqa: E402
 memory.forget_all()

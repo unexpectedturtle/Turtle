@@ -163,7 +163,7 @@ def changed():
 
 
 # ------------------------------------------------------------------ understanding what you said
-LIST = r"(?:(?:my|the|your) )?(?:(?:to[- ]?do|two do|task|shopping)s? )?(?:list|to[- ]?dos?|tasks)"
+LIST = r"(?:(?:my|the|your) )?(?:(?:to[- ]?do|two do|task|shopping)s? )?(?:list(?: of (?:my )?(?:tasks|to[- ]?dos|things to do))?|to[- ]?dos?|tasks)"
 
 
 def parse(raw: str):
@@ -191,11 +191,12 @@ def parse(raw: str):
         return {"type": "todo", "do": "clear"}
     if re.fullmatch(rf"(?:clear|delete|remove)(?: all)?(?: the| my)? (?:finished|done|completed) (?:tasks|things|ones|to[- ]?dos)(?: from {LIST})?", low):
         return {"type": "todo", "do": "clear_finished"}
-    m = re.fullmatch(rf"(?:remove|delete|take|cross) (.+?) (?:off|from|off of) {LIST}", low)
+    m = re.fullmatch(rf"(?:remove|delete|take|cross|tick|check) (.+?) (?:off|from|off of) {LIST}", low)
     if m:
-        return {"type": "todo", "do": "done" if low.startswith("cross") else "remove", "text": m.group(1)}
-    m = re.fullmatch(r"(?:mark|tick|check|cross) (?:off )?(.+?)(?: off| as (?:done|finished|complete[d]?)| done)", low) \
-        or re.fullmatch(r"(?:tick|check|cross) off (.+)", low)
+        return {"type": "todo", "do": "done" if low.startswith(("cross", "tick", "check")) else "remove", "text": m.group(1)}
+    here = re.sub(rf" (?:on|in|from) {LIST}$", "", low)                 # "check off milk on my to-do list"
+    m = re.fullmatch(r"(?:mark|tick|check|cross) (?:off )?(.+?)(?: off| as (?:done|finished|complete[d]?)| done)", here) \
+        or re.fullmatch(r"(?:tick|check|cross) off (.+)", here)
     if m:
         return {"type": "todo", "do": "done", "text": m.group(1)}
     # "I finished the homework" only counts when the homework really is on the list.
