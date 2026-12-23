@@ -711,7 +711,8 @@ def _wishes(text: str) -> list:
             site = re.fullmatch(rf"{_POLITE}open (?:up )?(youtube|spotify)", _tidy(whole[-1]))
             if site and re.match(r"play\b" if site[1] == "spotify" else r"(?:play|search|find|look up)\b", _tidy(piece)) \
                     and not re.search(r"\bon (?:youtube|spotify)\b", _tidy(piece)):
-                whole[-1] = f"{piece.rstrip(' .!?')} on {site[1]}"          # "open YouTube and play Hello": there, not on Spotify
+                song, *more = _halves(piece.rstrip(" .!?"), False)
+                whole[-1:] = [f"{song} on {site[1]}", *more]          # "open YouTube and play Hello": there, not on Spotify
             elif _goes_on(_tidy(whole[-1]), _tidy(piece)):
                 whole[-1] += glue + piece
             else:
@@ -749,16 +750,16 @@ def _halves(wish: str, remote: bool) -> list:
     def words(actions):                                  # what you said yourself: a note, a title, a name
         return " ".join(str(value) for action in actions or [] for key, value in action.items() if key in ("text", "say", "query", "name", "topic", "what"))
 
-    glues = list(re.finditer(r",?\s+(?:and|then)\s+(?:(?:and|then|also|please)\s+)*", wish, re.I)) if len(wish) < 200 else []
+    glues = list(re.finditer(r",?\s+(?:and|then)\s+(?:(?:and|then|also|please)\s+)*|,\s+(?!and\b|then\b)", wish, re.I)) if len(wish) < 200 else []
     whole = does(wish) if glues else None
     if any(action.get("open") for action in whole or []):              # "open Spotify and like this song" is one action
         return [wish]
     for glue in glues:
         first, second = wish[:glue.start()], wish[glue.end():]
-        if kinds(whole) == {"play_music"} and (len(second.split()) > 1 or _tidy(second) in _AFTER_A_SONG):       # "play some jazz and turbo mode"
+        if kinds(whole) in ({"play_music"}, {"calendar"}) and (len(second.split()) > 1 or _tidy(second) in _AFTER_A_SONG):       # "play some jazz and turbo mode"
             after = does(second)
             if after and kinds(after) <= {"laptop", "media", "fun", "calendar"} and all(a.get("do") != "keyboard" for a in after):
-                return [first, *_halves(second, remote)]
+                return [*_halves(first, remote), *_halves(second, remote)]
         around = re.findall(r"[\w']+", first)[-1:] + re.findall(r"[\w']+", second)[:1]
         in_its_text = r"\b(?:\W+(?:and|then|also|please))+\W+".join(map(re.escape, around))
         if len(around) < 2 or re.search(in_its_text, words(whole), re.I) and around[0].lower() in words(does(first)).lower():
@@ -777,7 +778,7 @@ def _halves(wish: str, remote: bool) -> list:
         else:
             two = whole and whole in answers and is_order(second if whole == answers[0] else first)
         if two:
-            return [first, *_halves(second, remote)]
+            return [*_halves(first, remote), *_halves(second, remote)]
     return [wish]
 
 
@@ -1019,9 +1020,9 @@ def quick_reply(text: str, remote=False, _split=True):
         return "", [managing]
     reminder = parse_reminder(t)
     if reminder:
-        own = text.lower().find(reminder["text"])        # keep your capitals: "call Sam"
-        if own >= 0:
-            reminder["text"] = text[own:own + len(reminder["text"])]
+        own = re.search(r"\W+".join(map(re.escape, re.findall(r"\w+", reminder["text"]))) or "$^", text, re.I)        # keep your capitals and commas: "call Sam"
+        if own:
+            reminder["text"] = re.sub(r",\s*(?:thanks|thank you)$", "", own[0], flags=re.I) or own[0]
         return "", [reminder]
     action = parse_laptop(t) or parse_music_or_web(t)
     if action:

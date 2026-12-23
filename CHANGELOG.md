@@ -35,6 +35,8 @@ next number and the date.
 - "Volume 30 and brightness 40" and "turn up the volume and brightness" do both things
 - Your settings can't get lost any more when the file is locked or damaged at the moment you change one, and files that
   Notepad saved are read correctly
+- Three wishes in one sentence ("set a timer for 5 minutes, brightness 40 and volume 30") are all done. Short commands in the
+  middle used to get lost without a word
 - "Play some jazz and turbo mode" does both; it used to look for a song with that name
 - Short commands in noise are understood more often: "triple mode", "rightness maximum", "it was me on biology" (quiz me on biology)
 - In Telegram, a button that waits for your words ("Add a task") stops waiting after ten minutes, so a later message is not added to

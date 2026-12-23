@@ -346,6 +346,7 @@ def _parse_move(raw: str):
 def parse(raw: str):
     """A calendar request as an action, or None."""
     raw = re.sub(r"\s+", " ", raw).strip(" .!?")
+    raw = re.sub(r",? please$", "", raw, flags=re.IGNORECASE)
     low = raw.lower()
     book = r"(?:my |the )?(?:calendar|schedule|agenda|diary)"
     # --- reading it
