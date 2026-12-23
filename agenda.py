@@ -250,6 +250,12 @@ def read(day=None, span="day", reminders=None) -> str:
             return "Your next seven days are free." if span == "week" else "Next week is free."
         more = f" And {len(coming) - 6} more." if len(coming) > 6 else ""
         return f"{'In the next seven days' if span == 'week' else 'Next week'}: " + ". ".join(_describe(e, True) for e in coming[:6]) + "." + more
+    if span in ("weekend", "next_weekend"):                 # Saturday and Sunday; on a Sunday, this weekend is today
+        first = today + dt.timedelta(days=5 - today.weekday() + (7 if span == "next_weekend" else 0))
+        coming = [e for e in events() if max(first, today).isoformat() <= e["date"] <= (first + dt.timedelta(days=1)).isoformat()]
+        name = "This weekend" if span == "weekend" else "Next weekend"
+        more = f" And {len(coming) - 6} more." if len(coming) > 6 else ""
+        return f"{name}: " + ". ".join(_describe(e, True) for e in coming[:6]) + "." + more if coming else f"{name} is free."
     found = [_describe(e) for e in on_day(day)]
     for r in reminders.items if reminders else []:
         due = dt.datetime.fromtimestamp(r["due"])
@@ -371,6 +377,8 @@ def parse(raw: str):
         m = re.fullmatch(r"what(?:'s| is) my next (.{3,60})", low) or re.fullmatch(r"(?:when|what time|what day|which day)(?:'s| is| does| do i have) (?:my|the) (.{3,60}?)(?: start| begin| again)?", low)
         if m and find(m.group(1)):                  # only what is really in the calendar: "when is the concert?"
             return {"type": "calendar", "do": "when", "text": m.group(1)}
+        if re.fullmatch(r"what(?:'s| is) (?:happening|going on|on|planned)(?: for me)? (?:this|next) week(?:end)?", low):
+            low = f"what do i have {' '.join(low.split()[-2:])}"
         asks = re.match(rf"(?:what am i doing (?=on|today|tomorrow|tonight|this|next)|what(?:'s| is)(?: there)?(?: next| coming up)? (?:on|in) {book}|what(?:'s| is) {book}(?: like)?|what(?:'s| is) (?:my day|my week) like|what do i have(?: on| planned)?|"
                         rf"what have i got(?: on)?|(?:show|read|tell|check)(?: me)? {book}|do i have (?:anything|something|any (?:meetings?|events?|plans?|appointments?|exams?|class(?:es)?|lessons?))(?: on| planned)?|"
                         rf"am i (?:free|busy)|what(?:'s| is) next in {book})\b", low)
@@ -378,6 +386,9 @@ def parse(raw: str):
             day, hour, rest = when_in(low[asks.end():])
             if re.search(r"\bnext\b", low[:asks.end()]):
                 return {"type": "calendar", "do": "read", "span": "next"}
+            weekend = re.search(r"\b(next |this |the )?weekend\b", low)
+            if weekend:
+                return {"type": "calendar", "do": "read", "span": "next_weekend" if weekend[1] == "next " else "weekend"}
             if re.search(r"\bnext week\b", low):
                 return {"type": "calendar", "do": "read", "span": "next_week"}
             if re.search(r"\bweek\b", low):

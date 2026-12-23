@@ -268,6 +268,35 @@ for words in ("Move my alarm from five to seven", "Move my alarm from ten to eig
     assert action["type"] == "reminders" and action["do"] == "move", (words, action)
 for words in ("I have a class tomorrow 9am to 11am", "I have a class tomorrow 9 to 11 am", "I have a class tomorrow 9am - 11am"):
     assert (does(words)["text"], does(words)["at"]) == ("class", "09:00"), (words, does(words))
+# five things the AI can't know, or answered slowly
+for words, at, day in (("I need to wake up at six thirty tomorrow", "6:30", "tomorrow"), ("Get me up at 7", "7", None), ("I have to get up at 5:45 am", "5:45 am", None), ("I want to wake up at 8 on Friday", "8", "friday"), ("I must be up at 6", "6", None)):
+    action = does(words)
+    assert action["type"] == "set_reminder" and action["text"].startswith("Wake up") and (action["at"], action.get("day")) == (at, day), (words, action)
+for words in ("I wake up at 7 every day", "Do I need to get up at 7?", "He has to get up at 7", "I had to wake up at 7", "I have to get up", "I need to get up early"):
+    assert not tools.quick_reply(words) or not any(a["type"] == "set_reminder" for a in tools.quick_reply(words)[1]), words
+for words in ("How much space is left on my disk?", "How much space do I have on my laptop?", "How full is my disk?", "How much storage do I have left?", "Is my disk full?"):
+    assert does(words) == {"type": "disk"}, words
+assert "I don't" in does("Put the laptop to sleep")["text"] and "I don't" in does("Put my computer in sleep mode")["text"] and "I don't" in does("Hibernate my laptop")["text"]
+for words, span in (("What do I have this weekend?", "weekend"), ("What's happening next week?", "next_week"), ("Am I free this weekend?", "weekend"), ("Do I have anything next weekend?", "next_weekend"), ("What's happening this week?", "week"), ("What's on my calendar this weekend?", "weekend")):
+    assert does(words) == {"type": "calendar", "do": "read", "span": span}, (words, does(words))
+assert tools.quick_reply("What's happening next week in Oslo?") is None and tools.quick_reply("What's happening in the world?") is None
+for event in agenda.events():
+    agenda.remove("", only=event)
+today = dt.date.today()
+saturday = today + dt.timedelta(days=(5 - today.weekday()) % 7 if today.weekday() != 6 else -1)
+assert agenda.read(span="weekend") == "This weekend is free." and agenda.read(span="next_weekend") == "Next weekend is free."
+agenda.add("Party", saturday + dt.timedelta(days=1), "23:58"), agenda.add("Hike", saturday + dt.timedelta(days=7), "09:00"), agenda.add("School", saturday + dt.timedelta(days=9), "09:00")
+assert "Party" in agenda.read(span="weekend") and "Hike" not in agenda.read(span="weekend"), agenda.read(span="weekend")
+assert "Hike" in agenda.read(span="next_weekend") and "Party" not in agenda.read(span="next_weekend") and "School" not in agenda.read(span="next_weekend")
+several = tools.Reminders()
+several.items = []
+several.add("Your pasta timer is done", minutes=9), several.add("Your timer for the pizza is done", minutes=12)
+for words, left in (("How much time is left on the pizza timer?", "12 minutes"), ("How long is left on the pasta timer?", "9 minutes"), ("How long is left on my timer?", "9 minutes")):
+    notes, _, _ = tools.run_actions([does(words)], several)
+    assert left in notes[0], (words, notes)
+for words in ("How much time is left until the exam?", "How much longer for the pizza?", "How long is left in the game?"):
+    assert tools.quick_reply(words) is None, words
+assert "no egg timer" in tools.run_actions([does("How long is left on the egg timer?")], several)[0][0]
 # typed on the phone in small letters: a full stop ends a wish there too
 for written in ("Take a note: buy paint. Set a timer for 5 minutes", "Text Anna I'm late. Take a screenshot and send it to me", "Remember that I like tea. Set a timer for 5 minutes.",
                 "Remind me at 5 to call Bob. Add milk to my list", "Text Anna I met Dr. Smith today", "Take a note: ask Dr. Smith about it"):

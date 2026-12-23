@@ -559,11 +559,15 @@ class Reminders:
         clock = dt.datetime.fromtimestamp(min(later)).strftime("%I:%M %p").lstrip("0")
         return f"Okay, the alarm is off. Your next alarm is still set for {clock}."
 
-    def time_left(self) -> str:
-        """How long until the next timer (or, without one, the next reminder)."""
+    def time_left(self, what="") -> str:
+        """How long until the next timer (or, without one, the next reminder). what: the one with these words ("pizza")."""
         with self.lock:
             self._catch_up()
             timers = [r for r in self.items if re.search(r"timer|focus|pomodoro", r["text"].lower())]
+            if what:
+                timers = [r for r in self.items if all(_has_word(r["text"], w) for w in what.lower().split())]
+                if not timers:
+                    return IN_USE if self.unread else f"You have no {what} timer."
             item = (timers or self.items or [None])[0]
         if not item:
             return IN_USE if self.unread else "Nothing is running."
@@ -1675,6 +1679,9 @@ def parse_daily(t: str):
                      r"(?:news|headlines)(?: (?:today|please))?|(?:what(?:'s| is) )?(?:the )?(?:latest )?(?:(cyber ?security|security|hacking|tech|technology) )news", t)
     if m:
         return {"type": "news", "topic": "tech" if re.search(r"tech", t) else "cybersecurity"}
+    if re.fullmatch(r"how much (?:disk |storage |free )*(?:space|storage) (?:is (?:left|free)|do i (?:still )?have|have i got)(?: left)? (?:on|in) (?:my |the |this )?(?:disk|drive|hard drive|laptop|computer|pc)|how much storage (?:do i have|is|have i got)(?: left)?|"
+                    r"(?:how full is|is) (?:my |the )?(?:disk|drive|hard drive|storage)(?: (?:almost )?full)?", t) and t not in ("is my disk", "is the disk", "is disk"):
+        return {"type": "disk"}
     if re.fullmatch(r"(?:what(?:'s| is) )?(?:filling|using|taking(?: up)?|eating)(?: up)? (?:my )?(?:disk|storage|hard drive|drive)(?: space)?"
                     r"|how much (?:disk |storage |free )?space (?:do i have|is left|have i (?:got|left))(?: left)?"
                     r"|(?:disk|storage) space|(?:check|show) (?:my )?(?:disk|storage)(?: space)?", t):
@@ -1694,7 +1701,7 @@ def parse_pc(t: str):
     if re.fullmatch(r"(how much battery( do i have)?( (is )?left)?|(what's|what is|how's|how is|check)( my| the)?( laptop's)? battery( level| percentage| doing)?|"
                     r"(my )?battery( level| percentage| status)?)", t):
         return {"type": "laptop", "do": "battery"}
-    if re.fullmatch(r"(turn off|shut ?down|switch off|power off|restart|reboot)( my| the)? (laptop|computer|pc)", t):
+    if re.fullmatch(r"(turn off|shut ?down|switch off|power off|restart|reboot|hibernate)( my| the)? (laptop|computer|pc)|put( my| the)? (laptop|computer|pc) (to sleep|in(to)? (sleep|hibernat\w+)( mode)?)", t):
         return {"type": "answer", "text": "I don't turn the laptop off, so you can't lose work by accident. I can lock it."}
     if re.fullmatch(r"lock( down)?( my| the)? (laptop|computer|pc|screen)|lock it", t):
         return {"type": "laptop", "do": "lock"}
@@ -1834,6 +1841,9 @@ def parse_reminder_control(t: str):
                     r"( (on|for|until|in)( my| the)? (timer|alarm|focus( timer| session| time)?|next reminder))?", t) \
             and re.search(r"left|remaining|timer|alarm|focus|reminder|longer", t):
         return {"type": "reminders", "do": "left"}
+    m = re.fullmatch(r"how (?:long|much time|much longer|many minutes)(?: is| are| do i have)?(?: (?:left|remaining))? (?:on|for|until|in) (?:my |the )(?P<name>[a-z][\w ]{1,30}?) (?:timer|alarm)(?: is done| goes off| rings)?", t)
+    if m:
+        return {"type": "reminders", "do": "left", "what": m["name"]}
     m = re.fullmatch(r"(?:cancel|stop|end|finish)(?: the| my)? (focus|pomodoro)(?: session| mode| time| timer)?", t)
     if m:
         return {"type": "reminders", "do": "cancel", "kind": "timers", "what": m.group(1)}
@@ -1935,6 +1945,7 @@ def parse_reminder(t: str):
         minutes = {"five": 5, "ten": 10, "fifteen": 15}.get(said) or int(said or 10) or 10
         return {"type": "set_reminder", "text": _last_rung(15) or "Wake up! It's your alarm", "minutes": minutes, "snooze": True}
     t = re.sub(r"\bping me\b", "remind me", plain_meridiem(t))
+    t = re.sub(r"^(?:please )?(?:(?:can|could) you )?(?:get me up|i(?:'ve| have)? (?:need|want|have|got|must|should)(?: to)? (?:wake up|get up|be up|be awake)) (?=(?:at|by|on|tomorrow|in) )", "wake me up ", t)
     t = re.sub(r"^(?:please )?(?:don't|do not) (?:let me forget|forget to remind me)\b", "remind me", t)
     t = re.sub(r"\ba couple(?: of)? (?=minutes|hours|days|weeks)", "2 ", t)
     t = re.sub(rf"\b({_SPAN}) from now\b", r"in \1", t)                    # "10 minutes from now"
@@ -2351,7 +2362,7 @@ def run_actions(actions, reminders: Reminders):
                     notes.append(reminders.move(str(action.get("kind") or "alarm"), str(action.get("what") or ""), str(action.get("at") or ""),
                                                 action.get("day"), float(action.get("minutes") or 0)))
                 elif action.get("do") == "left":
-                    notes.append(reminders.time_left())
+                    notes.append(reminders.time_left(str(action.get("what") or "")))
                 else:
                     listed = reminders.describe()
                     notes.append("You have no reminders." if listed == "none" else IN_USE if listed.startswith("not known") else f"Your reminders: {listed}.")
