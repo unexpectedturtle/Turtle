@@ -1158,6 +1158,9 @@ def quick_reply(text: str, remote=False, _split=True):
     text = re.sub(rf"^\W*{_POLITE}(?:reset|restart) (?:the |my )?timer (?:to|for|at|with) (?={_SPAN})", "Cancel my timer and set a timer for ", text, flags=re.I)
     text = re.sub(rf"^(\W*{_POLITE})(turn|switch) ((?:(?:all|my|the|of) )*(?:\d{{1,2}}(?::\d\d)?(?: ?[ap]\.?m\.?)? )?(?:alarms?|timers?)) off\b", r"\1\2 off \3", text, flags=re.I)       # "turn my 7 am alarm off"
     text = re.sub(rf"^(\W*{_POLITE})(?:nudge|notify|alert) me (?=(?:at|in|on|tomorrow|every)\b)", r"\1remind me ", text, flags=re.I)
+    text = re.sub(rf"^(\W*{_POLITE}(?:cancel|delete|remove) (?:(?:the|my) )?(?:[\w:]+ ){{0,3}}?(alarm|timer|reminder)\b[^.!?]{{0,30}}?,? (?:and|then|and then) (?:set|make|start|create)) (?:a new one|another one|one|a new)(?= (?:for|at|in|on|to)\b)",
+                  lambda m: f"{m[1]} {'an' if m[2].lower() == 'alarm' else 'a'} {m[2]}", text, flags=re.I)               # "cancel the 7 am alarm and set one for 8"
+    text = re.sub(rf"^(\W*{_POLITE}(?:cancel|delete|remove)) ((?:the |my )?(?:alarm|timer|reminder)) and ((?:the |my )?(?:alarm|timer|reminder))(?=\W*$)", r"\1 \2 and cancel \3", text, flags=re.I)
     several = _several(text, remote) if _split else False
     if several is not False:
         return several

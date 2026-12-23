@@ -591,6 +591,18 @@ for when, saved in (({"date": "25 December", "at": "23:58"}, (next_date(12, 25),
 for when in ({"date": "next week", "at": "15:00"}, {"date": "2026-13-45", "at": "15:00"}, {"date": "soon"}, {"date": "next week"}):
     assert event_by_ai(**when)[0] == [] and "Which day" in event_by_ai(**when)[1], (when, event_by_ai(**when))
 assert len(event_by_ai(at="15:00")[0]) == 1
+# "cancel it and set one for 8"; "my alarm and my reminder"
+for words, new in (("Cancel the 7 am alarm and set one for 8 am", "8 am"), ("Cancel my 7 am alarm and set a new one for 8 am", "8 am"), ("Cancel my 7 am alarm and set another one for 8 am tomorrow", "8 am"), ("Cancel the 7 am alarm, then make a new one for 8 am", "8 am")):
+    said = tools.quick_reply(words)
+    assert said and [a["type"] for a in said[1]] == ["reminders", "set_reminder"] and said[1][1]["at"] == new and said[1][1]["text"].startswith("Wake up"), (words, said)
+said = tools.quick_reply("Cancel my timer and set a new one for 10 minutes")
+assert said and said[1][1].get("timer") and said[1][1]["minutes"] == 10, said
+for words, left in (("Cancel my alarm and my reminder", ["Your timer is done"]), ("Cancel my alarm and my timer", ["call Bob"]), ("Cancel the alarm and the timer", ["call Bob"])):
+    fresh((ALARM, "7 am"), ("call Bob", "1 pm"))
+    several.add("Your timer is done", minutes=20)
+    notes = tools.run_actions(tools.quick_reply(words)[1], several)[0]
+    assert [r["text"] for r in several.items] == left, (words, notes, several.items)
+assert does("Open Notion and start focus mode for 45 minutes") == {"type": "open_app", "name": "notion"} and tools.quick_reply("Open Notion and start focus mode for 45 minutes")[1][1]["minutes"] == 45
 # typed on the phone in small letters: a full stop ends a wish there too
 for written in ("Take a note: buy paint. Set a timer for 5 minutes", "Text Anna I'm late. Take a screenshot and send it to me", "Remember that I like tea. Set a timer for 5 minutes.",
                 "Remind me at 5 to call Bob. Add milk to my list", "Text Anna I met Dr. Smith today", "Take a note: ask Dr. Smith about it"):
