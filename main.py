@@ -148,6 +148,7 @@ class Assistant(threading.Thread):
         """For the right-hand panel of the window: which AI answers, the voice lock, the internet."""
         import brain
         online = brain.internet_available()
+        self.claude_ready = self.claude_ready or bool(self.brain and self.brain.last_source == "claude")      # it answered: it works
         claude = online and self.claude_ready and self.brain and time.time() >= self.brain.claude_skip_until
         return {"core": "Claude" if claude else "Offline AI",
                 "voice": "Only your voice" if self.knows_voice() else "Off",
@@ -155,6 +156,15 @@ class Assistant(threading.Thread):
 
     def check_brains(self):
         import brain
+        if not brain.internet_available():       # started together with Windows, before the Wi-Fi: that says nothing about Claude
+            brain.warm_up_ollama()
+            for _ in range(120):
+                time.sleep(5)
+                if brain.internet_available():
+                    break
+            else:
+                log.info("Claude Code: not checked, no internet")
+                return
         status = brain.claude_status()
         self.claude_ready = status == "ok"
         log.info("Claude Code: %s", status)
@@ -903,7 +913,13 @@ def run_gui():
     tray.pause_toggled.connect(lambda paused: setattr(assistant, "paused", paused))
     tray.pause_toggled.connect(board.set_paused)
     board.listening_switched.connect(tray.pause_action.setChecked)
-    tray.startup_toggled.connect(toggle_startup)
+
+    def startup_from_tray(on):                              # the Settings window shows it too
+        toggle_startup(on)
+        import settings
+        config.START_WITH_WINDOWS = on
+        settings.save({"START_WITH_WINDOWS": on})
+    tray.startup_toggled.connect(startup_from_tray)
     tray.settings_requested.connect(settings_window.open)
     tray.telegram_requested.connect(telegram_window.open)
     tools.UI_HOOKS["settings"] = bridge.settings.emit        # "open your settings"
@@ -922,6 +938,9 @@ def run_gui():
             pet.setVisible(config.SHOW_MASCOT)
         if "START_WITH_WINDOWS" in changed:
             toggle_startup(config.START_WITH_WINDOWS)
+            tray.startup_action.blockSignals(True)          # only the tick: it is done already
+            tray.startup_action.setChecked(config.START_WITH_WINDOWS)
+            tray.startup_action.blockSignals(False)
 
     def test_voice(name, rate):
         def run():

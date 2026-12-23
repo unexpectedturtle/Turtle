@@ -56,31 +56,56 @@ settings.reset()                                             # "Reset to default
 settings.save(kept)
 assert settings.load() == kept
 
-# another list that could not be read, but can be written a moment later: its old content is kept next to it
+# a list that can't be read for a second: "add milk" must not turn it into a list with only milk
+import extras  # noqa: E402
+import telegram_bot  # noqa: E402
 import todo  # noqa: E402
+import tools  # noqa: E402
+
 todo.add("Call Bob")
-held = config.DATA_DIR / "todo.json"
+extras.add_note("The code is on the fridge")
+telegram_bot.change(owner=5, enabled=True)
+held = [None]
 
 
-def locked_list(self, *a, **k):
-    if self == held:
+def held_for_a_second(self, *a, **k):
+    if self == held[0]:
         raise PermissionError("in use")
     return real(self, *a, **k)
 
 
-held.with_suffix(".bad").unlink(missing_ok=True)
-copyfile, store.shutil.copyfile = store.shutil.copyfile, lambda *a, **k: (_ for _ in ()).throw(PermissionError("in use"))
-Path.read_text = locked_list
-assert store.read_json(held, list) == []
-Path.read_text, store.shutil.copyfile = real, copyfile
-store.write_json(held, [])
-assert "Call Bob" in held.with_suffix(".bad").read_text("utf-8")
-Path.read_text, store.shutil.copyfile = locked_list, lambda *a, **k: (_ for _ in ()).throw(PermissionError("in use"))
-assert store.read_json(held, list) == []
-Path.read_text, store.shutil.copyfile = real, copyfile
-store.write_json(held, [{"text": "short"}])
-assert "Call Bob" in held.with_suffix(".bad").read_text("utf-8")              # a second time doesn't push out the first copy
-held.with_suffix(".bad").unlink()
+Path.read_text = held_for_a_second
+for name, change in (("todo.json", lambda: todo.add("Buy milk")), ("todo.json", todo.clear), ("notes.json", lambda: extras.add_note("Short")),
+                     ("telegram.json", lambda: telegram_bot.change(copy_all=True))):
+    held[0], before = config.DATA_DIR / name, (config.DATA_DIR / name).read_bytes()
+    try:
+        change()
+        raise SystemExit(f"{name} was saved without knowing what was in it")
+    except OSError:
+        pass
+    assert held[0].read_bytes() == before, name
+    held[0] = None
+assert todo.add("Buy milk") and [t["text"] for t in todo.tasks()] == ["Call Bob", "Buy milk"]
+assert not list(config.DATA_DIR.glob("todo.bad*")), "nothing was damaged"
+
+# the reminders are only read at the start: what couldn't be read then comes back, and still rings
+file = config.DATA_DIR / "held_reminders.json"
+first = tools.Reminders(file)
+first.add("Take the pills", minutes=30)
+first.add("Call Mom", minutes=60)
+held[0] = file
+late = tools.Reminders(file)
+assert late.items == [] and late.add("Tea", minutes=5)
+held[0] = None
+late.next_look = 0
+assert late.pop_due() == [] and [r["text"] for r in late.items] == ["Tea", "Take the pills", "Call Mom"], late.items
+assert [r["text"] for r in tools.Reminders(file).items] == ["Tea", "Take the pills", "Call Mom"]
+held[0] = file
+late = tools.Reminders(file)
+held[0] = None
+late.add("Water the plants", minutes=90)                     # a new one before it looked again
+assert len(late.items) == 4 and len(tools.Reminders(file).items) == 4, late.items
+Path.read_text = real
 
 # many savers at once
 jobs = [threading.Thread(target=settings.save, args=({key: value},)) for key, value in

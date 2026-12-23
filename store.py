@@ -35,7 +35,8 @@ def read_json(path, kind):
             except PermissionError:              # Windows: the file is being replaced this very moment. That is not damage: wait.
                 if attempt == 7:
                     _locked.add(path)
-                    raise
+                    log.warning("%s is in use by another program: it can't be read now", path.name)
+                    return kind()
                 time.sleep(0.02 * (attempt + 1))
         _locked.discard(path)
         data = json.loads(text)
@@ -80,9 +81,8 @@ def try_write_json(path, data) -> bool:
 def write_json(path, data):
     """Save in one step, so a crash halfway can't leave half a file."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    if path in _locked and path.exists():
-        _keep_aside(path)                       # what is in it was never read, so keep it
-        _locked.discard(path)
+    if path in _locked and path.exists():       # `data` was made without knowing what is in the file: saving it would lose that
+        raise PermissionError(f"{path.name} is in use")
     spare = path.with_name(f"{path.stem}.{os.getpid()}.{threading.get_ident()}.tmp")      # two threads never share a spare file
     spare.write_text(json.dumps(data, indent=2, ensure_ascii=False), "utf-8")
     for attempt in range(8):

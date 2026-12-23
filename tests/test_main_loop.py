@@ -269,6 +269,24 @@ for status, ready in (("ok", True), ("not logged in", False)):
     assert turtle.claude_ready is ready and bool(warmed) is not ready
     assert turtle.facts() == {"core": "Claude" if ready else "Offline AI", "voice": "Off", "online": "Connected"}
 
+# Turtle starts together with Windows, before the Wi-Fi is there: that is no reason to say "log in"
+for comes_after, status, told in ((3, "ok", 0), (10 ** 6, "ok", 0), (3, "not logged in", 1)):
+    warmed.clear()
+    turtle, looks, waited = make(), [], []
+    before = len([1 for n, _ in events if n == "notify"])
+    brain.internet_available = lambda: looks.append(1) or len(looks) > comes_after
+    brain.claude_status = lambda: status if len(looks) > comes_after else "no answer in 25 seconds"
+    main.time = types.SimpleNamespace(time=real_main_time.time, sleep=waited.append)
+    turtle.check_brains()
+    main.time = real_main_time
+    assert turtle.claude_ready is (status == "ok" and comes_after == 3), (comes_after, status)
+    assert len([1 for n, _ in events if n == "notify"]) - before == told, (comes_after, status)
+    assert warmed and 0 < sum(waited) < 3600, waited             # the offline AI is ready meanwhile
+brain.internet_available = lambda: True
+turtle = make()                                                   # it answered after all: the window says so
+turtle.brain.last_source, turtle.brain.claude_skip_until = "claude", 0
+assert turtle.facts()["core"] == "Claude"
+
 # ------------------------------------------------------------------ brightness and Spotify say what really happened
 answers = iter(["50", ""])
 laptop._powershell = lambda command: next(answers)

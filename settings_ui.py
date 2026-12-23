@@ -362,7 +362,11 @@ class SettingsWindow(HudWidget):
             self.status.setText(f"Couldn't clear the log (it's in use). Try again after quitting {config.NAME}.")
 
     def reset_defaults(self):
-        settings.reset()
+        try:
+            settings.reset()
+        except OSError:
+            self.status.setText("Your settings file is in use. Please try again in a moment.")
+            return
         changed = {k: v for k, v in settings.DEFAULTS.items() if getattr(config, k) != v}
         for key, value in changed.items():
             setattr(config, key, value)

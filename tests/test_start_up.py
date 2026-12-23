@@ -96,6 +96,18 @@ def use_everything():
     assert registry[-1] == "off" and off.exists()
     tray.startup_toggled.emit(True)
     assert registry[-1] == "on" and not off.exists()
+    # the tray and the Settings window always say the same about it
+    tray.startup_toggled.emit(False)
+    assert config.START_WITH_WINDOWS is False and settings.load()["START_WITH_WINDOWS"] is False
+    tray.startup_toggled.emit(True)
+    assert config.START_WITH_WINDOWS is True and settings.load()["START_WITH_WINDOWS"] is True
+    tray.startup_action.setChecked(True)
+    config.START_WITH_WINDOWS = False
+    window.saved.emit({"START_WITH_WINDOWS": False})
+    assert registry[-1] == "off" and off.exists() and not tray.startup_action.isChecked()
+    config.START_WITH_WINDOWS = True
+    window.saved.emit({"START_WITH_WINDOWS": True})
+    assert registry[-1] == "on" and not off.exists() and tray.startup_action.isChecked()
 
     # what Turtle does reaches the windows
     turtle.reminders = tools.Reminders()

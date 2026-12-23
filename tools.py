@@ -227,9 +227,18 @@ class Reminders:
         self.path = path
         self.lock = threading.Lock()
         self.items = [r for r in store.read_json(path, list) if _is_reminder(r)]
+        self.next_look = 0.0
+
+    def _catch_up(self):
+        """The file was in use when Turtle started (a virus scan, a backup): read it now, or no saved alarm would ring."""
+        if store.locked(self.path) and time.time() >= self.next_look:
+            self.next_look = time.time() + 10
+            saved = [r for r in store.read_json(self.path, list) if _is_reminder(r)]
+            self.items = sorted(self.items + saved, key=lambda r: r["due"])
 
     def _save(self) -> bool:
         """False if the disk is full or the file is locked: the reminders still ring as long as Turtle runs."""
+        self._catch_up()
         return store.try_write_json(self.path, self.items)
 
     def any_due(self) -> bool:
@@ -270,6 +279,8 @@ class Reminders:
     def pop_due(self):
         """Remove and return reminders whose time has come."""
         with self.lock:
+            if store.locked(self.path) and time.time() >= self.next_look:
+                self._save()
             now = time.time()          # looked at once: a reminder must never fall between two looks at the clock
             due = [r for r in self.items if r["due"] <= now]
             if due:
