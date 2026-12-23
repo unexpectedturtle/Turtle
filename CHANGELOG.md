@@ -30,6 +30,8 @@ next number and the date.
 - "Clear my shopping list" takes only the things to buy off your list. It used to empty the whole to-do list
 - "Turn the brightness up by 20" and "up one notch" change it step by step, like the volume
 - Passwords and codes in messages stay silent in more cases, and "text mom please" no longer sends the word "please"
+- "Move my dentist appointment to Friday" and "move the meeting to 5" work, and "next week" means Monday to Sunday
+- "Volume 30 and brightness 40" and "turn up the volume and brightness" do both things
 - Short commands in noise are understood more often: "triple mode", "rightness maximum", "it was me on biology" (quiz me on biology)
 - In Telegram, a button that waits for your words ("Add a task") stops waiting after ten minutes, so a later message is not added to
   the list by mistake. Long answers with many emojis arrive, and long answers are no longer cut in the middle of a word

@@ -52,7 +52,7 @@ Claude Code.
 - **Dictation**: click where you want the words, then *"type see you at five"*. It never presses Enter and won't type into a terminal.
 - **Voice**: *"talk slower"*, *"talk louder"*, *"use Emma's voice"*, *"use Jarvis voice"*. Natural voices: butler, George, Fable, Emma, Michael, Fenrir, Heart, Bella.
 - **To-do list**: *"add milk to my list"*, *"what's on my list"*, *"I finished the homework"*, *"make me a to-do widget"*.
-- **Calendar**: *"add dentist on Friday at 3 pm"*, *"what do I have tomorrow"*, *"cancel the dentist"*. It tells you 15 minutes before. The calendar lives on this laptop only; it isn't connected to Google or Outlook.
+- **Calendar**: *"add dentist on Friday at 3 pm"*, *"what do I have tomorrow"*, *"move the dentist to Monday"*, *"cancel the dentist"*. It tells you 15 minutes before. The calendar lives on this laptop only; it isn't connected to Google or Outlook.
 - **Read to me**: copy some text, then *"read this"*, *"summarise this"*, *"explain this text"* or *"translate this into Spanish"*. Text that a password manager marks as secret is refused.
 - **Find my files**: *"find my CV"*, *"open my downloads"*, *"open my newest download"*. Documents, pictures, music and videos open; programs and scripts are only shown in their folder.
 - **Screen helper**: *"read my screen"*, *"explain this error"*. It reads the window in front with the text recognition built into Windows, and deletes the picture straight away.

@@ -200,7 +200,8 @@ def when_in(text: str):
 
 
 # ------------------------------------------------------------------ changing and reading it
-def add(text, day: dt.date, hour="") -> str:
+def add(text, day: dt.date, hour="", instead=None) -> str:
+    """instead: the event this one replaces, in one step, so a failure can't lose it."""
     text = " ".join(str(text).split()).strip(" .,")[:120]
     text = text[:1].upper() + text[1:] or "Something"
     if not dt.date.today() - dt.timedelta(days=1) <= day <= dt.date.today() + dt.timedelta(days=3650):
@@ -213,13 +214,13 @@ def add(text, day: dt.date, hour="") -> str:
         early = start.timestamp() - WARN_MINUTES * 60        # real minutes, also in a night when the clocks change
         event["warn"] = early if early > now.timestamp() + 300 else start.timestamp()
     with _lock:
-        saved = events()
+        saved = [e for e in events() if e != instead]
         if any((e["text"].lower(), e["date"], e["time"]) == (text.lower(), event["date"], hour) for e in saved):
             return f"{_describe(event, True)} is already in your calendar."
         _save(saved + [event])
         clash = next((e for e in saved if hour and e["date"] == event["date"] and e["time"]
                       and abs((_start(e) - start).total_seconds()) < 1800), None)
-    return f"It's in your calendar: {_describe(event, True)}." + (f" Careful, you also have {_describe(clash)}." if clash else "")
+    return f"{'Moved' if instead else "It's in your calendar"}: {_describe(event, True)}." + (f" Careful, you also have {_describe(clash)}." if clash else "")
 
 
 def on_day(day: dt.date) -> list:
@@ -232,13 +233,14 @@ def read(day=None, span="day", reminders=None) -> str:
     if span == "next":
         coming = [e for e in events() if _start(e) >= dt.datetime.now() or (not e["time"] and e["date"] >= today.isoformat())]
         return f"Next: {_describe(coming[0], True)}." if coming else "There's nothing coming up in your calendar."
-    if span == "week":
-        last = (today + dt.timedelta(days=7)).isoformat()
-        coming = [e for e in events() if today.isoformat() <= e["date"] <= last]
+    if span in ("week", "next_week"):
+        first = today if span == "week" else today + dt.timedelta(days=7 - today.weekday())        # next week: Monday to Sunday
+        last = (first + dt.timedelta(days=7 if span == "week" else 6)).isoformat()
+        coming = [e for e in events() if first.isoformat() <= e["date"] <= last]
         if not coming:
-            return "Your next seven days are free."
+            return "Your next seven days are free." if span == "week" else "Next week is free."
         more = f" And {len(coming) - 6} more." if len(coming) > 6 else ""
-        return "In the next seven days: " + ". ".join(_describe(e, True) for e in coming[:6]) + "." + more
+        return f"{'In the next seven days' if span == 'week' else 'Next week'}: " + ". ".join(_describe(e, True) for e in coming[:6]) + "." + more
     found = [_describe(e) for e in on_day(day)]
     for r in reminders.items if reminders else []:
         due = dt.datetime.fromtimestamp(r["due"])
@@ -267,6 +269,19 @@ def remove(words: str) -> str:
             return f"There are {len(matches)}: " + ". ".join(_describe(e, True) for e in matches[:4]) + ". Tell me which day."
         _save([e for e in events() if e != matches[0]])
     return f"I took {_describe(matches[0], True)} out of your calendar."
+
+
+def move(words: str, new_day=None, new_hour="") -> str:
+    """"Move my dentist appointment to Friday": what you don't name, the day or the time, stays the same."""
+    day, hour, rest = when_in(words)
+    with _lock:
+        matches = [e for e in find(rest) if (day is None or e["date"] == day.isoformat()) and (not hour or e["time"] == hour)]
+        if not matches:
+            return f"I can't find {rest or 'that'} in your calendar."
+        if len(matches) > 1:
+            return f"There are {len(matches)}: " + ". ".join(_describe(e, True) for e in matches[:4]) + ". Tell me which one."
+        old = matches[0]
+        return add(old["text"], new_day or dt.date.fromisoformat(old["date"]), new_hour or old["time"], instead=old)
 
 
 def pop_soon() -> list:
@@ -311,11 +326,19 @@ def parse(raw: str):
             day, hour, rest = when_in(low[asks.end():])
             if re.search(r"\bnext\b", low[:asks.end()]):
                 return {"type": "calendar", "do": "read", "span": "next"}
+            if re.search(r"\bnext week\b", low):
+                return {"type": "calendar", "do": "read", "span": "next_week"}
             if re.search(r"\bweek\b", low):
                 return {"type": "calendar", "do": "read", "span": "week"}
             if rest in ("", "for", "planned", "else") and (day or "what do i have" not in low and "what have i got" not in low):
                 return {"type": "calendar", "do": "read", "date": (day or dt.date.today()).isoformat()}
         return None
+    # --- moving something
+    m = re.fullmatch(r"(?:please )?(?:move|change|reschedule|push|postpone|shift) (?:my |the )?(.+?) (?:to|until|till) (.+?)(?: please)?", raw, re.IGNORECASE)
+    if m and not re.search(r"\b(?:reminder|alarm|timer|list|note)s?\b", low) and find(when_in(m.group(1))[2]):
+        day, hour, rest = when_in(re.sub(r"^(?=\d{1,2}(?::\d\d)?(?: ?[ap]\.?m\.?)?$)|^(?=(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)$)", "at ", m.group(2)))
+        if (day or hour) and not rest:
+            return {"type": "calendar", "do": "move", "text": m.group(1), "date": day.isoformat() if day else "", "at": hour}
     # --- taking something out
     m = re.fullmatch(rf"(?:cancel|delete|remove|take) (.+?)(?: (?:from|out of|off) {book})?(?: (?:on |for )?({_DAY}))?", raw, re.IGNORECASE)
     if m and re.match(r"cancel|delete|remove|take", low):
@@ -364,6 +387,9 @@ def run(action, reminders=None) -> str:
         return add(text, day, hour)
     if do == "remove":
         return remove(text)
+    if do == "move":
+        hour = str(action.get("at") or "")
+        return move(text, day, hour if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", hour) else "")
     if do == "when":
         found = find(re.sub(r"\bnext\b", "", text))
         return f"{_describe(found[0], True)}." if found else "I can't find that in your calendar."
