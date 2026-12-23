@@ -99,6 +99,11 @@ def _length_in(what: str):
     return (_minutes(f"{m[1]} {m[2]}s"), what[:m.start()] + what[m.end():]) if m else None
 
 
+def _so_long(timer: dict, minutes: float) -> bool:
+    """Whether this is the timer of so many minutes. One that was made longer after a few seconds is not exact."""
+    return abs(timer.get("length", -99) - minutes) < (0.45 if minutes >= 2 else 0.01)
+
+
 def _is_reminder(item) -> bool:
     return (isinstance(item, dict) and isinstance(item.get("text"), str) and isinstance(item.get("repeat", ""), str)
             and isinstance(item.get("due"), (int, float)) and 0 < item["due"] < 4e9 and isinstance(item.get("length", 0), (int, float))
@@ -251,6 +256,17 @@ def _what_and_when(reminder) -> str:
     """"Take pills, at 7 AM" """
     text = reminder["text"].rstrip(".!")
     return f"{text[:1].upper()}{text[1:]}, at {dt.datetime.fromtimestamp(reminder['due']).strftime('%I:%M %p').lstrip('0').replace(':00', '')},"
+
+
+def _told_apart(alike: list) -> str:
+    """Several with the same words: "your alarm tomorrow at 7:00 AM, and your alarm every day at 8:00 AM"."""
+    named = []
+    for r in alike:
+        due, text = dt.datetime.fromtimestamp(r["due"]), r["text"].rstrip(".!")
+        text = "your alarm" if text == "Wake up! It's your alarm" else "a timer that ends" if text == "Your timer is done" else text
+        often = r.get("repeat")
+        named.append(f"{text} {f'every {due:%A}' if often == 'weekly' else REPEATS[often][1]} at {due.strftime('%I:%M %p').lstrip('0')}" if often in REPEATS else f"{text} {_say_when(due)}")
+    return ", and ".join(named).replace(":00", "")
 
 
 _RINGS = re.compile(r"\balarm\b|^wake up\b|\b(?:timer|focus|pomodoro)\b")
@@ -425,6 +441,7 @@ class Reminders:
             times = re.findall(_AT, several[1])
             half = re.search(r" ?[ap]m$", times[-1])
             found = [self._meant(kind.rstrip("s"), t + (half[0] if half and t.isdigit() else "")) for t in times]
+            self.choices = []                                                           # they may belong to another of these times
             unclear = next((f"{f} So I cancelled nothing." for f in found if isinstance(f, str)), None)
             return unclear or ([r for r in self.items if any(r in f[0] for f in found)], "")
         said = [w for w in (re.sub(rf"^({'|'.join(WEEKDAYS)}|today|tomorrow)'s$", r"\1", w.strip(".,!?;:\"'")) for w in what.lower().split()) if w]
@@ -445,7 +462,7 @@ class Reminders:
         if kind.startswith("alarm"):
             matches = [r for r in matches if "alarm" in r["text"].lower() or "wake" in r["text"].lower()]
         elif kind.startswith("timer"):
-            matches = [r for r in matches if re.search(r"timer|focus|pomodoro", r["text"].lower()) and (not long or abs(r.get("length", -1) - long[0]) < 0.01)]
+            matches = [r for r in matches if re.search(r"timer|focus|pomodoro", r["text"].lower()) and (not long or _so_long(r, long[0]))]
         for word, repeat in (("daily", "daily"), ("weekly", "weekly"), ("weekday", "weekdays"), ("weekdays", "weekdays"), ("weekends", "weekends"), ("weekend", "weekends")):
             if word in words and not any(_has_word(r["text"], word) for r in matches):  # "my daily alarm"
                 words.remove(word)
@@ -501,7 +518,7 @@ class Reminders:
         if len(matches) > 1 and not (everything or kind.endswith("s")):
             self.choices = [dict(r) for r in matches]
             alike = len({r["text"] for r in matches[:4]}) < len(matches[:4])            # two alarms: only their times differ
-            names = " ".join(map(_what_and_when, matches[:4])).rstrip(",") if alike else ", ".join(r["text"] for r in matches[:4])
+            names = _told_apart(matches[:4]) if alike else ", ".join(r["text"] for r in matches[:4])
             return f"There are {len(matches)}: {names}. Tell me which one, or say cancel all {kind.rstrip('s')}s."
         return matches, remark
 
@@ -611,6 +628,8 @@ class Reminders:
                 when = _next_time(when, often)                                   # a weekly one stays on its day
             while not minutes and when <= dt.datetime.now():
                 when += dt.timedelta(days=1)
+            if "length" in matches[0]:           # a longer or shorter timer now
+                matches[0]["length"] += (when.timestamp() - matches[0]["due"]) / 60
             matches[0]["due"] = when.timestamp()
             if repeats:
                 matches[0]["repeat"] = repeats
@@ -647,7 +666,7 @@ class Reminders:
             timers = [r for r in self.items if re.search(r"timer|focus|pomodoro", r["text"].lower())]
             long = _length_in(what)
             if long:
-                timers = [r for r in timers if abs(r.get("length", -1) - long[0]) < 0.01]
+                timers = [r for r in timers if _so_long(r, long[0])]
                 if not timers:
                     return IN_USE if self.unread else f"You have no {what} timer."
             elif what:
@@ -2169,6 +2188,8 @@ def parse_reminder(t: str):
     if re.search(r"\b(?:on|for) (?:easter|thanksgiving|(?:my|\w+'s) birthday|ramadan|eid)\b" if kind == "alarm" else r"^on (?!time\b|top\b|foot\b)[\w' ]+? to [a-z]", about) and not day:
         return None                              # a day that Turtle doesn't know: never simply today
     what = _what_to_say(about, kind, before)
+    if what is None:
+        return None
     if "at" in when and kind == "timer" and re.fullmatch(r"\d+", when["at"]):
         when = {"minutes": float(when["at"])}    # "a timer for five" means minutes
     if "minutes" in when:
@@ -2319,6 +2340,8 @@ def _what_to_say(about: str, kind: str, before: str) -> str:
     about = re.sub(r"^(?:for |on |at )?(?:to|that|about|of|for|saying|called|named|labell?ed)\b\s*", "", about)
     if about in ("again", "it", "this", "that", "it again", "that again", "this again"):
         about = _last_rung(60)                   # "remind me again in 10 minutes", just after it rang
+        if not about:
+            return None                          # the AI knows what "it" is
     if not about:                                # "call mom reminder at 6", "set a homework reminder for 6"
         name = re.fullmatch(r"(?:please )?(?:(?:set|add|make|create|put|give me)(?: me| up)? (?:an? |the |my )|(?:an? |the |my )?(?!(?:set|add|make|create|put|give|please|i|you|we|can|could|would|will|do|does|did|is|are|there|what|when|which|why|how|no|not|don't|cancel|delete|remove|change|move|show|read|snooze|push|stop|skip|turn)\b))"
                             r"((?!(?:new|another|quick|short|small|little|daily|weekly|second|other|one|next|last|first|just|only|important)\b)[a-z][\w']*(?: [\w']+){0,3})", before.strip())

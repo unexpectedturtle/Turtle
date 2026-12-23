@@ -98,6 +98,9 @@ next number and the date.
 - When Turtle asks "Tell me which one", you can simply answer "the 7 am one", "the second one", "both" or "never mind"; before, the answer went to the AI, which may not cancel anything. After "Which day is dentist?" you can answer "on Friday at 3"
 - Timers are known by their length: "cancel my 10 minute timer", "add 5 minutes to my 10 minute timer" (before, that set a new one), "how long is left on the 5 minute timer"
 - After "what are my alarms?" you can say "cancel the first one". After "remind me at 5" you can say "to call Mom", and after "dentist on Friday" you can say "at 3"
+- "Turn it off" and "stop it" right after an alarm or a timer was set cancel it; before, Turtle said "Okay" and it still rang. "Pause it" says that a timer can't be paused
+- After your to-do list, calendar or notes were read out, "remove the first one" and "the second one is done" work
+- When two reminders have the same words, Turtle names their days and times, so you can tell them apart
 - "Cancel my dentist appointment" and "move my dentist appointment to 4" also find an event that is saved as "Dentist"
 - Two wishes typed on the phone in small letters are kept apart: "remember that i like tea. set a timer for 5 minutes" does both
 - The quiz no longer counts "asymmetric" as right for "symmetric", "decryption" for "encryption" or "HTTPS" for "HTTP"

@@ -251,7 +251,9 @@ class Brain:
                 return answer, False
         asked, self.asked = self.asked, None
         if asked and not self.remote:
+            self.asked = asked                    # if a file is in use, it can be said again
             picked = followup.choose(text, asked, self.reminders)
+            self.asked = None
             if picked:
                 final, self.asked = (store.held(), asked) if store.held() else picked
                 self.last_source, self.private, self.made = "instant", False, None

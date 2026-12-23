@@ -8,6 +8,7 @@ import config
 import followup
 import tools
 
+tools.media.play_music = lambda query="", app="": f"Playing {query}."            # no search in the web, no waiting for Spotify
 ALARM = "Wake up! It's your alarm"
 SEVEN, EIGHT = ("7 am", ALARM), ("8 am", ALARM)
 
@@ -144,3 +145,148 @@ for reply, hour in (("at 3 pm", "15:00"), ("3 pm", "15:00"), ("At 10 am.", "10:0
     talk(f"Add dentist on {day[0]:%A}", reply)
     assert [(e["date"], e["time"]) for e in agenda.events()] == [(day[0].isoformat(), hour)], (reply, agenda.events())
 print("what was missing: ok")
+
+
+# "turn it off" and "stop it" right after a timer or an alarm was set
+def after(*said, late=0, rang=False):
+    reminders = tools.Reminders(config.DATA_DIR / "which.json")
+    reminders.items = []
+    reminders.add(ALARM, at="6:15 am", repeat="daily")
+    b, asked = brain.Brain(reminders), []
+    b.ask = lambda prompt, *a, **k: asked.append(prompt) or {"say": "Hm.", "actions": []}
+    for s in said[:-1]:
+        b.handle(s)
+    if late and b.made:
+        b.made.when -= late
+    kept, tools._alarm_just_rang = tools._alarm_just_rang, lambda: rang
+    answer = b.handle(said[-1])[0]
+    tools._alarm_just_rang = kept
+    return answer, len(reminders.items) - 1, len(asked)
+
+
+for start in ("Set an alarm for 7 am tomorrow", "Set a timer for 5 minutes", "Start focus mode"):
+    for words in ("Turn it off", "Stop it.", "Switch it off, please", "Turn that off", "End it"):
+        answer, new, ai = after(start, words)
+        assert new == 0 and "ancelled" in answer, (start, words, answer)
+    for words in ("Stop", "Stop talking", "Thanks", "Turn off the music"):
+        assert after(start, words)[1] == 1, (start, words)
+    assert after(start, "Stop it", late=600)[1] == 1 and after(start, "Stop it", rang=True)[1] == 1, start      # that is about something else
+answer, new, ai = after("Set a timer for 5 minutes", "Pause it")
+assert new == 1 and "can't pause" in answer, answer
+assert after("Remind me tomorrow at 5 pm to call mom", "Stop it")[1] == 1
+# "it" in a reminder is something the AI knows
+assert tools.quick_reply("Remind me about it at 2 pm") is None and tools.quick_reply("Remind me of that tomorrow at 9") is None
+
+
+# the to-do list, the calendar and the notes, just read out
+import extras
+import todo
+
+
+def lists(*said):
+    todo.clear()
+    for e in agenda.events():
+        agenda.remove("", only=e)
+    extras.delete_notes()
+    for task in ("Milk", "Bread", "Call Bob"):
+        todo.add(task)
+    agenda.add("Lunch", today + dt.timedelta(days=1), "12:00")
+    agenda.add("Dentist", today + dt.timedelta(days=1), "15:00")
+    agenda.add("Gym", day[1], "10:00")
+    for note in ("one", "two"):
+        extras.add_note(note)
+    answer = talk(*said)[0]
+    return answer, todo.open_tasks(), [e["text"] for e in agenda.events()], [n["text"] if isinstance(n, dict) else n for n in extras.notes()]
+
+
+LIST, TOMORROW, NOTES = "What's on my to-do list?", "What's on my calendar tomorrow?", "Read my notes"
+for reply, left in (("Remove the first one", ["Bread", "Call Bob"]), ("The first one is done", ["Bread", "Call Bob"]), ("Delete the second one, please", ["Milk", "Call Bob"]), ("I did the last one", ["Milk", "Bread"]), ("Mark the second one as done", ["Milk", "Call Bob"]), ("Check off the third one", ["Milk", "Bread"]),
+                    ("the first one", None), ("Remove the ninth one", None), ("Remove the fourth one", None), ("Play the first one", None), ("Cancel it", None)):
+    answer, tasks, _, _ = lists(LIST, reply)
+    assert tasks == (left or ["Milk", "Bread", "Call Bob"]), (reply, answer, tasks)
+for reply, left in (("Cancel the first one", ["Dentist", "Gym"]), ("Cancel the dentist", ["Lunch", "Gym"]), ("Delete the one at 3 pm", ["Lunch", "Gym"]), ("the first one", None), ("Cancel it", None), ("What time is it?", None)):
+    answer, _, plans, _ = lists(TOMORROW, reply)
+    assert plans == (left or ["Lunch", "Dentist", "Gym"]), (reply, answer, plans)
+answer, _, plans, _ = lists(f"What's on my calendar on {day[1]:%A}?", "Cancel it")
+assert plans == ["Lunch", "Dentist"], (answer, plans)
+answer, _, plans, _ = lists(f"What's on my calendar on {day[1]:%A}?", "Move it to 11 am")
+assert [e["time"] for e in agenda.events()] == ["12:00", "15:00", "11:00"], (answer, agenda.events())
+for reply, left in (("Delete the last one", ["One"]), ("the last one", None), ("Delete the first one", None)):
+    answer, _, _, notes = lists(NOTES, reply)
+    assert notes == (left or ["One", "Two"]), (reply, answer, notes)
+print("read out before: ok")
+
+# more ways to say the time, and a question that tells them apart
+HALF = ("7:30 am", ALARM)
+for reply, left in (("eight o'clock", ["07:30 alarm"]), ("seven thirty", ["08:00 alarm"]), ("half past seven", ["08:00 alarm"]), ("the 7:30 one", ["08:00 alarm"]), ("um, the first", ["08:00 alarm"])):
+    assert talk("Cancel my alarm", reply, have=(HALF, EIGHT))[1] == left, (reply, talk("Cancel my alarm", reply, have=(HALF, EIGHT)))
+reminders = tools.Reminders(config.DATA_DIR / "which.json")
+reminders.items = []
+for when in ("tomorrow", f"{day[1]:%A}"):
+    reminders.add("call mom", at="5 pm", day=when)
+said = reminders.cancel("reminder", "call mom")
+assert "tomorrow" in said and f"{day[1]:%A}" in said, said
+assert "ake up" not in talk("Cancel my alarm")[0] and "7 AM" in talk("Cancel my alarm")[0], talk("Cancel my alarm")
+b.handle("Remind me tomorrow at 8 pm")
+b.handle("about it")
+assert "it" not in [r["text"] for r in b.reminders.items]
+print("times in words: ok")
+
+# what a review found: these are no answers, or not that answer
+for reply in ("That's all", "No, that's all.", "that's it", "Is the first one at 7?", "Cancel it", "Cancel that", "Cancel that one", "Which one is the first one?", "Are both on?"):
+    answer, now, ai = talk("Cancel my alarm", reply)
+    assert now == ["07:00 alarm", "08:00 alarm"], (reply, answer, now)
+CALL = ("6 am", "call mom")
+for reply, left in (("Cancel the first alarm", ["06:00 mom", "08:00 alarm"]), ("Cancel the last timer", ["06:00 mom", "07:00 alarm", "08:00 alarm"]), ("Delete the last event", ["06:00 mom", "07:00 alarm", "08:00 alarm"]), ("Cancel the first one", ["07:00 alarm", "08:00 alarm"]), ("Cancel it", ["06:00 mom", "07:00 alarm", "08:00 alarm"]),
+                    ("Cancel that one", ["06:00 mom", "07:00 alarm", "08:00 alarm"])):
+    answer, now, ai = talk("What are my alarms?", reply, have=(CALL, SEVEN, EIGHT))
+    assert now == left, (reply, answer, now)
+answer, now, ai = talk("What are my reminders?", "Cancel it", have=(("5 pm", "call mom"), SEVEN))
+assert len(now) == 2, (answer, now)
+# both sevens were read out, not the eights
+answer, now, ai = talk("Cancel my 7 and 8 alarms", "the first one", have=(SEVEN, ("7 pm", ALARM), EIGHT, ("8 pm", ALARM)))
+assert {"08:00 alarm", "20:00 alarm"} <= set(now), (answer, now)
+# timed modes stay when all are cancelled
+reminders = tools.Reminders(config.DATA_DIR / "which.json")
+reminders.items = []
+reminders.add(ALARM, at="7 am", day="tomorrow")
+reminders.add("call mom", at="8 am", day="tomorrow")
+reminders.items.append({"text": "study mode", "due": reminders.items[0]["due"] + 60, "repeat": "daily", "clock": "07:01", "routine": "study"})
+b = brain.Brain(reminders)
+b.ask = lambda *a, **k: {"say": "Hm.", "actions": []}
+b.handle("What are my reminders?")
+answer = b.handle("Cancel all of them")[0]
+assert [r["text"] for r in reminders.items] == ["study mode"] and "2" in answer, (answer, reminders.items)
+# one that has changed meanwhile is not counted
+reminders.items = []
+for at in ("7 am", "8 am"):
+    reminders.add(ALARM, at=at, day="tomorrow")
+b.handle("Cancel my alarm")
+reminders.items[0]["due"] += 86400
+answer = b.handle("both")[0]
+assert len(reminders.items) == 1 and "Cancelled 2" not in answer, answer
+# a day, or a time that belongs to a wish of its own
+for reply, texts in (("That is fine.", ["Your reminder"]), ("That was wrong", ["Your reminder"]), ("to 6 pm", ["Your reminder"]), ("No, to 6 pm", ["Your reminder"]), ("That I must call mom", ["I must call mom"]), ("that my show starts", ["my show starts"])):
+    reminders.items = []
+    b.handle("Remind me tomorrow at 5 pm")
+    b.handle(reply)
+    assert [r["text"] for r in reminders.items] == texts, (reply, reminders.items)
+for reply in ("Tomorrow at 3 pm", f"{day[1]:%A}"):
+    for e in agenda.events():
+        agenda.remove("", only=e)
+    answer = talk(f"Add dentist on {day[0]:%A}", reply)[0]
+    assert [(e["date"], e["time"]) for e in agenda.events()] == [(day[0].isoformat(), "")], (reply, answer, agenda.events())
+# "class" and "meeting" may be left out only when the rest is all there is
+for saved, words, stays in (("Math exam", "Cancel my math class", True), ("Lunch with Anna", "Cancel my meeting with Anna", True), ("Anna's birthday", "Cancel my appointment with Anna", True), ("Math", "Cancel my math class", False), ("Dentist", "Cancel my dentist appointment", False), ("Anna", "Cancel my meeting with Anna", False)):
+    for e in agenda.events():
+        agenda.remove("", only=e)
+    agenda.add(saved, day[0], "10:00")
+    answer = talk(words)[0]
+    assert bool(agenda.events()) == stays, (saved, words, answer)
+answer, now, ai = timers("Cancel my timer", "Is the pasta done?", have=("Set a timer for 5 minutes", "Set a pasta timer for 10 minutes"))
+assert now == [5, 10], (answer, now)
+answer, now, ai = talk("Cancel my call reminder", "mom", have=(MOM, BOB, ("4 pm", "buy mom flowers")))
+assert now == ["16:00 flowers", "18:00 bob"], (answer, now)
+assert timers("Make it 15", "Cancel my 15 minute timer")[1] == [5], timers("Make it 15", "Cancel my 15 minute timer")
+assert timers("Add 5 minutes to my 10 minute timer", "Cancel my 15 minute timer")[1] == [5]
+print("no wrong answers: ok")

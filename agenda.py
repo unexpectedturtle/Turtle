@@ -269,10 +269,12 @@ def read(day=None, span="day", reminders=None) -> str:
         more = f" And {len(coming) - 6} more." if len(coming) > 6 else ""
         return f"{name}: " + ". ".join(_describe(e, True) for e in coming[:6]) + "." + more if coming else f"{name} is free."
     found = [_describe(e) for e in on_day(day)]
+    choices[:] = on_day(day)[:8]
     for r in reminders.items if reminders else []:
         due = dt.datetime.fromtimestamp(r["due"])
         if due.date() == day:
             found.append(f"a reminder, {r['text']}, at {clock(due)}")
+            choices.append(None)                 # read out too, but not from the calendar
     name = day_name(day)
     name = name[:1].upper() + name[1:]
     more = f" And {len(found) - 8} more." if len(found) > 8 else ""
@@ -286,7 +288,7 @@ def find(words: str) -> list:
     ahead = [e for e in events() if e["date"] >= today]
     found = [e for e in ahead if said and said <= set(re.findall(r"\w+", e["text"].lower()))]
     named = said - {"appointment", "event", "meeting", "class", "lesson"}                       # "my dentist appointment" is saved as "Dentist"
-    return found or [e for e in ahead if named and named <= set(re.findall(r"\w+", e["text"].lower()))]
+    return found or [e for e in ahead if named and named == set(re.findall(r"\w+", e["text"].lower())) - {"the", "my", "a", "an", "with", "to", "appointment", "event", "meeting", "class", "lesson"}]
 
 
 def remove(words: str, only=None) -> str:

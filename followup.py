@@ -16,6 +16,8 @@ CHANGE = re.compile(rf"(?P<lead>{_LEAD})(?P<verb>(?:make|change|move|set|put|pus
 _CORRECTS = re.compile(r"\b(?:no|nope|wait|oops|sorry|actually|mean|meant|rather)\b")
 _A_MOMENT = re.compile(r"(?:for )?(?:just )?(?:a|one) (?:minute|min|second|sec|moment)s?")
 _SHIFT = re.compile(rf"(?:back |by )?(?P<span>{tools._SPAN}) (?P<way>later|longer|more|earlier|sooner|shorter|less)|back (?:by )?(?P<back>{tools._SPAN})")
+_STOP_IT = re.compile(rf"{_LEAD}(?:stop|end|turn off|switch off) (?:it|that)|{_LEAD}(?:turn|switch) (?:it|that) off(?: again)?(?: please)?")
+_PAUSE_IT = re.compile(rf"{_LEAD}pause (?:it|that)(?: please)?")
 WHICH = "Which one should I cancel? Say, for example: cancel my alarm at seven, or cancel all my reminders."
 GONE = "That one isn't there any more."
 # The AI knows only "clear all reminders", so your own words must speak of all of them ("I don't need it any more, that's all" does not).
@@ -26,6 +28,7 @@ class Made:
     """The things your last wish made, and how you said it."""
 
     def __init__(self, items=(), day=False, unit=""):
+        self.when = time.monotonic()
         self.items = list(items)            # (kind, the thing itself)
         self.day = day                      # you named a day
         self.unit = unit                    # you said "in 10 minutes", so "make it 15" means minutes too; "" after a clock time
@@ -99,13 +102,19 @@ def answer(text: str, it: Made, reminders):
         return _cancel_it(m, words, it, reminders)
     if len(it.items) != 1:
         return None
+    if _STOP_IT.fullmatch(words) or _PAUSE_IT.fullmatch(words):
+        kind, one = it.items[0]
+        if kind != "reminder" or _name(kind, one) == "reminder" and "focus" not in one["text"].lower() or time.monotonic() - it.when > LONG_AGO or tools._alarm_just_rang():
+            return None                                         # the music, or what rings now
+        return (f"I can't pause {'an alarm' if _name(kind, one) == 'alarm' else 'a timer'}. Say cancel it to stop it.", it) if _PAUSE_IT.fullmatch(words) else (_cancel(kind, one, reminders), Made())
     m, (kind, one) = CHANGE.fullmatch(words), it.items[0]
-    about = re.fullmatch(rf"{_LEAD}(?:it's |it is |that's )?(?:to|about|that) (\S.*)", words)
-    if about and kind == "reminder" and one["text"] == "Your reminder":                  # "Remind me at 5." - "To call Mom."
+    about = re.fullmatch(rf"{_LEAD}(?:it's |it is |that's )?(?:to|about|that(?= (?:i|we|my|the|our)\b)) (\S.*)", words)
+    if about and not _only_a_time(about[1]) and kind == "reminder" and one["text"] == "Your reminder" and about[1] not in ("it", "this", "that"):                  # "Remind me at 5." - "To call Mom."
         return reminders.name_it(one, text.strip(" .!?")[-len(about[1]):] if text.lower().strip(" .!?").endswith(about[1]) else about[1]), Made()
     if kind == "calendar" and not one["time"] and _only_a_time(words):                   # "Dentist on Friday." - "At 3."
-        said, day = _change_event(one, words)
-        return (said, Made()) if said and not day else None
+        import agenda
+        said = _change_event(one, words)[0] if not agenda.when_in(words)[0] else None
+        return (said, Made()) if said else None
     if not m or kind not in ("reminder", "calendar") or _A_MOMENT.fullmatch(m["rest"]) and not m["verb"] and "wait" in m["lead"]:
         return None
     if not (m["verb"] or _CORRECTS.search(m["lead"]) or _SHIFT.fullmatch(m["rest"])):
@@ -163,10 +172,17 @@ def asked(actions: list, notes: list, reminders):
         return Asked(action, reminders.choices) if reminders.choices else None
     if action.get("type") == "reminders" and action.get("do") == "list" and said.startswith("Your reminders:"):
         return Asked(action, _look("reminder", reminders))             # "cancel the first one"
+    if action.get("type") == "todo" and action.get("do") in ("read", "show"):
+        import todo
+        return Asked({"type": "todo", "do": "list"}, todo.open_tasks()) if todo.open_tasks() else None
+    if action.get("type") == "note" and action.get("do") == "read":
+        return Asked({"type": "note", "do": "list"}, _look("note", reminders)) if _look("note", reminders) else None
     if action.get("type") == "calendar":
         import agenda
         if action.get("do") in ("remove", "move") and "ell me which" in said and agenda.choices:
             return Asked(action, agenda.choices)
+        if action.get("do") == "read" and any(agenda.choices):
+            return Asked({"type": "calendar", "do": "list"}, agenda.choices)
         if action.get("do") == "add" and said.startswith("Which day is"):
             return Asked(action, [])
     return None
@@ -177,32 +193,46 @@ def choose(text: str, it: Asked, reminders):
     words = _tidy(text)
     if len(words.split()) > 9 or time.monotonic() - it.when > LONG_AGO:
         return None
-    if re.fullmatch(rf"{_LEAD}(?:none|neither|nothing|never ?mind|forget it|no)(?: of (?:them|those|these))?(?: please| thanks| thank you)?", words) or words in ("no", "nope"):
+    if re.fullmatch(rf"{_LEAD}(?:none|neither|nothing|never ?mind|forget it|no)(?: of (?:them|those|these))?(?: please| thanks| thank you)?", words) or words in ("no", "nope") \
+            or re.fullmatch(rf"{_LEAD}(?:that's|that is) (?:all|it|okay|ok|fine)(?: thanks| thank you)?", words):
         return "Okay, I changed nothing.", None
     calendar, do = it.action["type"] == "calendar", it.action["do"]
-    if do == "list" and not re.match(rf"{_LEAD}(?:cancel|delete|remove) ", words):
+    if it.action["type"] in ("todo", "note"):
+        return _from_the_list(words, it)
+    if calendar and do == "list" and len(it.choices) == 1:                              # "Tomorrow you have: Dentist." - "Cancel it." - "Move it to 4."
+        change = CHANGE.fullmatch(words)
+        if CANCEL.fullmatch(words) and not CANCEL.fullmatch(words)["all"] and not CANCEL.fullmatch(words)["named"]:
+            return _cancel("calendar", it.choices[0], reminders), None
+        if change and change["verb"]:
+            said, _ = _change_event(it.choices[0], change["rest"])
+            return (said, None) if said else None
+    if tools._QUESTION.match(re.sub(rf"^{_LEAD}", "", words)) or re.search(r"\b(?:is|are|was|were|does|do|did)\b", words):
+        return None
+    if do == "list" and (not re.match(rf"{_LEAD}(?:cancel|delete|remove) ", words) or re.search(r"\b(?:alarm|reminder|timer|event|note|task)s?\b", words)):
         return None                                     # nothing was asked: only "cancel the first one" is about the list
     if not it.choices:
         return _the_day(re.sub(rf"^{_LEAD}(?:it's |it is |that's )?", "", words), it, reminders)
     verb = r"(?:cancel|delete|remove) " if do != "move" else r"(?:move|change) "
     said = re.sub(rf"^{_LEAD}(?:{verb})?(?:it's |it is |that's )?", "", re.sub(r" please$", "", words))
     many, named = len(it.choices), re.fullmatch(r"(?:the )?(both|all)(?: of)?(?: them| these| those)?(?: (two|three|four))?|(?:them|these|those) (both|all)", said)
+    if named and None in it.choices:
+        return None
     if named:
         if do == "move":
             return "I move one at a time. Tell me which one.", Asked(it.action, it.choices)
         if "both" in said and many != 2 or named[2] and {"two": 2, "three": 3, "four": 4}[named[2]] != many:
             return f"There are {many}. Say all of them, or tell me which one.", Asked(it.action, it.choices)
-        for one in it.choices:
-            _cancel("calendar" if calendar else "reminder", one, reminders)
-        return f"Cancelled {many}.", None
+        modes = [one for one in it.choices if one.get("routine")]              # "study mode every day" has its own stop
+        done = [_cancel("calendar" if calendar else "reminder", one, reminders) != GONE for one in it.choices if one not in modes]
+        return f"Cancelled {sum(done)}.{' One has changed meanwhile, so it is still there.' if not all(done) else ''}{' Your timed modes stay.' if modes else ''}", None
     said = re.sub(r"^(?:the |my )?(?:ones? )?(?:about |with |on |for |called |named |that says )?(?:the )?|(?: ones?| alarm| reminder| timer| event)$", "", said).strip()
     one = _picked(said, it, reminders, calendar)
-    if one is None:
-        return None
+    if one is None or one not in _look("calendar" if calendar else "reminder", reminders):
+        return None                                     # changed meanwhile: the sentence speaks for itself
     action = it.action
     if calendar:
         import agenda
-        if do == "remove":
+        if do in ("remove", "list"):
             return _cancel("calendar", one, reminders), None
         day, hour = str(action.get("date") or ""), str(action.get("at") or "")
         return agenda.move("", dt.date.fromisoformat(day) if day else None, hour, action.get("bare") is True and bool(hour), only=one), None
@@ -219,21 +249,43 @@ def _picked(said: str, it: Asked, reminders, calendar: bool):
         place = _PLACES[said]
         return it.choices[place] if place < many and (place >= 0 or many <= 4) else None      # four are read out
     key = (lambda e: (e["date"], e["time"])) if calendar else (lambda r: r["due"])
-    if said in ("earlier", "later", "shorter", "longer") and many == 2:
+    if said in ("earlier", "later", "shorter", "longer") and many == 2 and None not in it.choices:
         return (min if said in ("earlier", "shorter") else max)(it.choices, key=key)
-    if not said:
+    if said in ("", "it", "that", "this"):
         return None
-    said = str(tools.HOURS.get(re.sub(r"^at ", "", said), said))                  # "seven"
+    said = re.sub(r" ?\bo'?clock$", "", said)
+    clock = re.fullmatch(rf"(?:at )?({'|'.join(tools.HOURS)})(?: (thirty|fifteen|forty five|ten|twenty))?( [ap]m)?", said)           # "seven", "seven thirty"
+    if clock:
+        said = f"{tools.HOURS[clock[1]]}{ {'thirty': ':30', 'fifteen': ':15', 'forty five': ':45', 'ten': ':10', 'twenty': ':20'}.get(clock[2], '')}{clock[3] or ''}"
     if calendar:
         import agenda
         day, hour, rest = agenda.when_in(f"at {said}" if re.fullmatch(r"\d{1,2}(?::\d\d)?(?: ?[ap]\.?m\.?)?", said) else said)
         rest = {w for w in re.findall(r"\w+", rest.lower()) if w not in ("the", "my", "one", "on", "at", "with", "a", "an")}
-        fits = [e for e in it.choices if (day or hour or rest) and (day is None or e["date"] == day.isoformat()) and (not hour or e["time"] == hour) and rest <= set(re.findall(r"\w+", e["text"].lower()))]
+        fits = [e for e in it.choices if e and (day or hour or rest) and (day is None or e["date"] == day.isoformat()) and (not hour or e["time"] == hour) and rest <= set(re.findall(r"\w+", e["text"].lower()))]
     else:
         with reminders.lock:
             found = reminders._meant(str(it.action.get("kind") or "reminder").rstrip("s"), tools._plain_times(said))
-        fits = [r for r in it.choices if not isinstance(found, str) and r in found[0]]
+        fits = [r for r in it.choices if not isinstance(found, str) and r in found[0]] or [r for r in it.choices if all(tools._has_word(r["text"], w) for w in said.split())]
     return fits[0] if len(fits) == 1 else None
+
+
+def _from_the_list(words: str, it: Asked):
+    """"Remove the first one", "the second one is done", right after the list was read."""
+    nth = "|".join(_PLACES)
+    done = re.fullmatch(rf"{_LEAD}(?:(?:the )?({nth}) (?:one|task) is (?:done|finished)|(?:mark|check|tick)(?: off)? the ({nth}) (?:one|task)(?: off| as done| as finished| done)?|i(?: have|'ve)? (?:did|done|finished) the ({nth}) (?:one|task))(?: please)?", words)
+    gone = re.fullmatch(rf"{_LEAD}(?:cancel|delete|remove) the ({nth})(?: one)?(?: please)?", words)
+    if not done and not gone:
+        return None
+    place = _PLACES[next(g for g in (done or gone).groups() if g)]
+    if place >= len(it.choices):
+        return f"There are only {len(it.choices)}." if len(it.choices) > 1 else "There is only one.", None
+    one = it.choices[place]
+    if it.action["type"] == "note":
+        return ("I can delete only the last note, or all of them.", None) if not gone or one != it.choices[-1] else (_cancel("note", one, None), None)
+    import todo
+    if one not in todo.open_tasks():
+        return GONE, None
+    return (todo.remove(one, exactly=True), None) if gone else (todo.run({"type": "todo", "do": "done", "text": f"the {next(g for g in done.groups() if g)} task"}), None)
 
 
 def _the_day(words: str, it: Asked, reminders):
