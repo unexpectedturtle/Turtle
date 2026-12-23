@@ -138,7 +138,10 @@ def ahead_in(low: str):
 def when_in(text: str):
     """Take the day and time out of a sentence: (date or None, "15:00" or "", the rest of the words)."""
     from tools import HOURS, _plain_times
-    low = _plain_times(re.sub(r"\s+", " ", text.lower()))
+    text = re.sub(r"(?<=\d)(?=[ap]\.?m\b)", " ", re.sub(r"\s+", " ", text), flags=re.IGNORECASE)                       # "9am to 11am"
+    text = re.sub(rf"\b(from|between|at) ({'|'.join(HOURS)}) (to|until|till|and) ({'|'.join(HOURS)})\b(?! (?:days?|weeks?|people|minutes?|hours?)\b)",
+                  lambda m: f"{m[1]} {HOURS[m[2].lower()]} {m[3]} {HOURS[m[4].lower()]}", text, flags=re.IGNORECASE)
+    low = _plain_times(text.lower())
     low = re.sub(r"\b(at|from|around|by) (" + "|".join(HOURS) + r")\b", lambda m: f"{m.group(1)} {HOURS[m.group(2)]}", low)
     if len(low) == len(text):                       # nothing rewritten: keep the capitals you would expect
         low_text = text
@@ -327,10 +330,11 @@ def _parse_move(raw: str):
     m = _MOVE.fullmatch(raw)
     if not m or re.search(r"\b(?:reminder|alarm|timer|list|note|volume|name|city|voice|mode)s?\b", raw, re.IGNORECASE):
         return None
+    from tools import HOURS
     known = False
     for to in reversed(list(re.finditer(r" (?:to|until|till) ", m.group(1), re.IGNORECASE))):
         words, target = m.group(1)[:to.start()], m.group(1)[to.end():]
-        words = re.sub(r"\bfrom (?=\d)", "at ", re.sub(r"['\u2019]s\b", "", words), flags=re.IGNORECASE)
+        words = re.sub(rf"\bfrom (?=\d|(?:{'|'.join(HOURS)})\b)", "at ", re.sub(r"['\u2019]s\b", "", words), flags=re.IGNORECASE)
         words = re.sub(r"\bfrom\b ?", "", words, flags=re.IGNORECASE)
         _, _, rest = when_in(words)
         here = bool(find(rest))
@@ -343,7 +347,7 @@ def _parse_move(raw: str):
         day, hour, left = when_in(target)
         part = re.search(r"\b(?:morning|afternoon|evening|night|tonight)\b", target, re.IGNORECASE)
         if (day or hour) and not left and (hour or not part):
-            bare = bool(hour and not part and not re.search(r"\b(?:[ap]\.?m|noon|midnight)\b|\b(?:at|around|by|from) (?:1[3-9]|2\d)\b|\b(?:1[3-9]|2\d|0\d):", target, re.IGNORECASE))
+            bare = bool(hour and not part and not re.search(r"(?:\b|(?<=\d))(?:[ap]\.?m|noon|midnight)\b|\b(?:at|around|by|from) (?:1[3-9]|2\d)\b|\b(?:1[3-9]|2\d|0\d):", target, re.IGNORECASE))
             return {"type": "calendar", "do": "move", "text": words, "date": day.isoformat() if day else "", "at": hour, **({"bare": True} if bare else {})}
     return {"type": "answer", "text": "To which day and time? Say, for example: move my meeting to Friday at 9 am."} if known else None
 

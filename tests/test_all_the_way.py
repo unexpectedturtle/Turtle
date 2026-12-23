@@ -1,6 +1,7 @@
 """"All the way up", "stop playing", "delete the reminder about Mom", "cancel tomorrow's meeting": ordinary words, done at once."""
 import isolate  # noqa: F401  (first: throwaway data folder)
 import datetime as dt
+import json
 import re
 
 import agenda
@@ -203,6 +204,35 @@ for words, clock in (("Move my alarm to seven tomorrow", "07:00"), ("Change my a
     said, left = moved([(alarm, {"at": "6:30 am", "day": "tomorrow"})], words)
     assert left == [(f"{tomorrow_name} {clock}", "")], (words, said, left)
 assert moved(seven, f"Move my alarm at 7 to {name}")[1] == [(f"{name} 07:00", "")]
+# the way speech recognition writes it changes nothing
+for plain, *others in (("Take a screenshot", "Take a screenshot, Turtle.", "Um, take a screenshot", "Uh, Turtle, take a screenshot.", "So, take a screenshot", "Turtle, um, take a screenshot"),
+                       ("remind me at 6 pm to buy 2 breads", "Remind me at 6 pm to buy 2 breads, Turtle.", "Okay, so, remind me at 6 pm to buy 2 breads"),
+                       ("quiz me on biology", "So, quiz me on biology.", "Um, quiz me on biology, Turtle"), ("could you open notion for me", "Okay, could you open notion for me?", "Um, could you open notion for me, Turtle?"),
+                       ("i have a meeting on 25 December 2030 at 3 pm", "Okay, I have a meeting on 25 December 2030 at 3 pm", "I have a meeting on 25 December 2030 at 3pm, Turtle"),
+                       ("text Anna call me please", "Okay, text Anna call me please"), ("next song", "Turtle, Turtle, next song"), ("never mind", "Turtle, never mind", "Um, never mind, Turtle."),
+                       ("schedule a class tomorrow from 9 am to 11 am", "Schedule a class tomorrow from 9am to 11am", "schedule a class tomorrow at 9am to 11am"),
+                       ("schedule a class tomorrow from 11 to 1 pm", "schedule a class tomorrow from 11 to 1pm", "schedule a class tomorrow from eleven to one pm"),
+                       ("schedule a class tomorrow between 2 and 4", "schedule a class tomorrow between two and four"),
+                       ("open youtube and play Rock and Roll", "Open you tube and play Rock and Roll"), ("Move my alarm to 12 at night", "Move my alarm to twelve at night"),
+                       ("Set the volume to 90%", "Set the volume to 90%, Turtle."), ("Delete that node", "Um, delete that node.", "Delete that node, Turtle"), ("Start pomodora", "So, start pomodora."),
+                       ("set an alarm for 8:15 pm", "set an alarm for quarter past 8pm", "set an alarm for quarter past eight pm"), ("turn off the 5 am alarm", "turn off the five am alarm"),
+                       ("Change the alarm from 7 to 8:30", "change the alarm from seven to 8:30"), ("move my alarm from 7 to 8 on friday", "move my alarm from seven to eight on friday"),
+                       ("make my alarm 8 instead of 7", "make my alarm eight instead of seven"),
+                       ("Change my alarm to 5:45 am", "Change my alarm to quarter to six am")):
+    for other in others:
+        one, two = (json.dumps(tools.quick_reply(w), sort_keys=True).lower() for w in (plain, other))
+        assert one == two and one != "null", (plain, other, one, two)
+for words, clock in (("one at night", "1 am"), ("ten at night", "10 pm"), ("twelve at night", "12 am"), ("seven in the evening", "7 pm"), ("two in the afternoon", "2 pm")):
+    spoken_at, written_at = does(f"Remind me at {words} to call Bob")["at"], does(f"Remind me at {clock} to call Bob")["at"]
+    assert spoken_at == written_at == clock, (words, spoken_at, written_at)
+# typed on the phone in small letters: a full stop ends a wish there too
+for written in ("Take a note: buy paint. Set a timer for 5 minutes", "Text Anna I'm late. Take a screenshot and send it to me", "Remember that I like tea. Set a timer for 5 minutes.",
+                "Remind me at 5 to call Bob. Add milk to my list", "Text Anna I met Dr. Smith today", "Take a note: ask Dr. Smith about it"):
+    one, two = (json.dumps(tools.quick_reply(w), sort_keys=True).lower() for w in (written, written.lower()))
+    assert one == two, (written, one, two)
+assert "bare" not in does("Reschedule my meeting to 11:30am")
+store_text = json.dumps(tools.quick_reply("Take a note: the hero is called Turtle"))
+assert "Turtle" in store_text and "So" in json.dumps(tools.quick_reply("Take a note: So, that was it"))
 # a weekly one stays on its day, also when that day is today and the new time has passed
 r = tools.Reminders(config.DATA_DIR / "all_the_way.json")
 if 1 <= dt.datetime.now().hour < 23:

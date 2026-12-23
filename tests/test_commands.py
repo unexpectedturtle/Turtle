@@ -80,7 +80,7 @@ for sentence in ("go to sleep", "shut up", "i'm not talking to you"):
 assert action("wake me up at half past seven")["at"] == "7:30"
 assert action("wake me up at quarter to 8")["at"] == "7:45"
 assert action("set an alarm for 7 30")["at"] == "7:30"
-assert action("set alarm 6am")["at"] == "6am"
+assert action("set alarm 6am")["at"] == "6 am"
 assert action("set a timer for one minute and 30 seconds")["minutes"] == 1.5
 assert action("remind me in 2 and a half hours to eat")["minutes"] == 150
 for sentence, weekday in (("remind me to submit homework on friday at 5 pm", 4),

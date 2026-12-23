@@ -737,6 +737,7 @@ def fix_misheard(text: str) -> str:
     text = re.sub(r"^((?:please )?(?:(?:switch|set|go|put|turn on|change)(?: (?:it|my laptop|the laptop))?(?: (?:to|on|in|into))?(?: the)? )?(?:windows|silent|turbo|performance|balanced|game|sleep|focus)) mod(?=[\s.!?]*$)", r"\1 mode", text, flags=re.IGNORECASE)
     text = re.sub(r"^((?:start|stop|cancel|pause)(?: the| a)?),? (?:pomodora|polo[- ]?dota|pomodoros?|promo ?doro|pomodor)(?=[\s.!?]*$)", r"\1 pomodoro", text, flags=re.IGNORECASE)
     text = re.sub(r"^to let (?=(?:my|all my|the|that|this) (?:\w+ )?(?:notes?|reminders?|tasks?|alarms?)\b)", "delete ", text, flags=re.IGNORECASE)
+    text = re.sub(r"\byou tube\b", "YouTube", text, flags=re.IGNORECASE)
     text = re.sub(r"\b(can|could|should|must|will|would) to-do(?=[\s.!?]*$)", r"\1 do", text, flags=re.IGNORECASE)      # Turtle's own word list makes it hear "to-do"
     # typed on a phone (or misheard): the words for the two settings people ask for most
     text = re.sub(r"\b(?:valume|volum|volyume|vollume|volumn|volumme)\b", "volume", text, flags=re.IGNORECASE)
@@ -750,6 +751,12 @@ def fix_misheard(text: str) -> str:
 
 
 _STEP = re.compile(r"\b(?:up|down|next|previous|back|skip|louder|quieter|softer|brighter|darker|dimmer|more|less|no|yes)\b", re.I)
+
+
+def without_sounds(text: str) -> str:
+    """"Um, so, take a screenshot, Turtle." -> "take a screenshot": the name and the little words around a wish."""
+    text = re.sub(rf"^\W*(?:(?:(?:u+m+|u+h+|e+r+m*|h+m+),?|(?:so|okay|ok|alright|all right|well|hey|{CALLED}),|hey {CALLED},?)\s+)+(?=\w)", "", text, flags=re.I)
+    return re.sub(rf"(?<=[\w%)'\"])[.!?]?,\s*(?:hey )?{CALLED}\W*$", "", text, flags=re.I)
 
 
 def said_once(text: str) -> str:
@@ -843,6 +850,8 @@ def _wishes(text: str) -> list:
     """What you said, one wish at a time."""
     found = []
     ends = r"(?<=[a-z0-9])[.!?]+\s+(?=[A-Z])"
+    if text == text.lower():                             # typed without capitals: the next word must be one that starts a wish
+        ends = rf"(?<=[a-z0-9])[.!?]+\s+(?=(?:{_VERB}|what|how)\b)"
 
     def one_picture(shot):                               # never in what Anna gets, or in a task or reminder
         before = text[:shot.start()]
@@ -1024,7 +1033,7 @@ def quick_reply(text: str, remote=False, _split=True):
     Answer the simplest requests instantly, without asking the AI (saves a few seconds).
     Returns (spoken_reply, actions) or None if the brain should handle it.
     """
-    text = said_once(fix_misheard(text.replace("\u2019", "'")))      # phones write don\u2019t with a curly apostrophe
+    text = said_once(fix_misheard(without_sounds(text.replace("\u2019", "'"))))      # phones write don\u2019t with a curly apostrophe
     if _split:                                            # only the name of a list: you want to hear it
         name = LIST_NAME.fullmatch(text)
         if name:
@@ -1671,6 +1680,7 @@ UNIT = r"(?:minutes?|mins?|hours?|hrs?|seconds?|secs?)"
 def _plain_times(t: str) -> str:
     """'half past seven' -> '7:30', 'quarter to 8' -> '7:45', '7 30' -> '7:30', '2 and a half hours' -> '2.5 hours'."""
     hour = r"(\d{1,2}|" + "|".join(HOURS) + ")"
+    t = re.sub(r"(?<=\d)(?=[ap]\.?m\b)", " ", t)                                   # "quarter past 8pm"
 
     def clock(m):
         h = HOURS.get(m.group(2)) or int(m.group(2))
@@ -1708,7 +1718,8 @@ def _plain_times(t: str) -> str:
     suffix = r"(a m|p m|am|pm|o'?clock|in the morning|in the afternoon|in the evening|at night|tonight)"
     t = re.sub(rf"\b(at|for|alarm|by) ({'|'.join(HOURS)})(?: {suffix})?(?= *$| to\b| and\b| *{suffix}|\b)(?! ?{UNIT})",
                lambda m: f"{m.group(1)} {HOURS[m.group(2)]}" + {"in the morning": " am", "in the afternoon": " pm",
-                                                               "in the evening": " pm", "at night": " pm", "tonight": " pm",
+                                                               "in the evening": " am" if HOURS[m.group(2)] == 12 else " pm",
+                                                               **dict.fromkeys(("at night", "tonight"), " pm" if 5 <= HOURS[m.group(2)] < 12 else " am"),         # "at one at night"
                                                                "a m": " am", "p m": " pm", "am": " am", "pm": " pm"}.get(m.group(3) or "", ""),
                t)
     t = re.sub(r"\b(at|for) (\d{1,2}) ([0-5]\d)\b(?! ?" + UNIT + ")", r"\1 \2:\3", t)
@@ -1719,6 +1730,7 @@ def _plain_times(t: str) -> str:
 
 def parse_alarm_off(t: str):
     """"Turn off the alarm", "stop all my alarms", "switch off the 5 am alarm" - and nothing longer than that."""
+    t = re.sub(rf"\b({'|'.join(HOURS)}) (?=[ap]\.?m\b)", lambda m: f"{HOURS[m[1]]} ", t)                 # "the five am alarm"
     m = re.fullmatch(r"(?:please |can you |could you )?(?:stop|turn off|switch off)"
                      r"((?: (?:all|of|my|the|every|daily|focus|pomodoro|\d{1,2}(?::\d\d)?(?: ?[ap]\.?m\.?)?))*)"
                      r" (alarms?|timers?|reminders?)(?: please)?[.!]?", t)
@@ -1747,7 +1759,8 @@ def parse_reminder_control(t: str):
         return {"type": "reminders", "do": "list"}
     digits = _in_digits(t)
     if _MOVES.match(digits):                      # "to 7 o'clock in the morning" -> "to 7 am"
-        digits = _in_digits(re.sub(rf"\bto (?=(?:{'|'.join(HOURS)})\b)", "at ", t))               # "to seven thirty"
+        digits = _in_digits(re.sub(rf"(?<!quarter )(?<!ten )(?<!five )(?<!twenty )\bto (?=(?:{'|'.join(HOURS)})\b)", "at ", t))               # "to seven thirty"
+        digits = re.sub(rf"\b(from|of|alarm) ({'|'.join(HOURS)})\b(?! ?{UNIT})", lambda m: f"{m[1]} {HOURS[m[2]]}", digits)      # "from seven to eight"
         digits = re.sub(r"\b(\d{1,2}(?::\d\d)?)(?: ?o'?clock)?(?: (?:in the|at) (morning|afternoon|evening|night)\b| ?o'?clock\b)",
                         lambda m: _morning_or_evening(m.group(1), m.group(2), "alarm", False), digits)
     if re.fullmatch(r"(?:(?:so|and|but|hey) )*(?:(?:do i(?: still)? have|have i(?: got| set)?|have you set|did (?:you|i) set|is there|is) (?:an?|any|the|my)|"
