@@ -180,7 +180,7 @@ assert [url for _, url in isolate.opened] == ["https://www.youtube.com", "https:
 # ------------------------------------------------------------------ voice ID
 seen = []
 voice = speaker.VoiceID.__new__(speaker.VoiceID)
-voice.voiceprint = None
+voice.voiceprint, voice.look_again = None, 0.0
 voice.session = types.SimpleNamespace(run=lambda names, feeds: seen.append(feeds["feats"].shape) or [np.array([[3.0, 4.0]])])
 tone = (np.sin(np.arange(16000) / 5) * 8000).astype(np.int16)
 assert voice.similarity(tone) == 1.0 and voice.enroll([tone[:100]]) == 0 and voice.voiceprint is None       # too short to learn from
@@ -199,6 +199,19 @@ for broken in (b"", b"\x93NUMPY\x01\x00v\x00", b"nonsense" * 50):
     voice.voiceprint = None
     voice.load_voiceprint()
     assert np.allclose(voice.voiceprint, [0.6, 0.8]) and np.allclose(np.load(speaker.VOICEPRINT), [0.6, 0.8]), broken
+kernel = ctypes.WinDLL("kernel32", use_last_error=True)                  # another program holds the file: it is not damaged, so it stays as it is
+kernel.CreateFileW.restype = ctypes.c_void_p
+kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+np.save(speaker.VOICEPRINT, np.array([0.0, 1.0]))
+handle = kernel.CreateFileW(str(speaker.VOICEPRINT), 0x80000000, 0, None, 3, 0, None)
+voice.voiceprint = None
+voice.load_voiceprint(tries=2)
+assert np.allclose(voice.voiceprint, [0.6, 0.8]) and voice.look_again
+assert voice.enroll([tone]) == 1                                            # it can't be saved now, but it works
+kernel.CloseHandle(handle)
+assert np.allclose(np.load(speaker.VOICEPRINT), [0.0, 1.0])
+voice.look_again = 1.0
+assert abs(voice.similarity(tone) - 0.8) < 1e-6 and np.allclose(voice.voiceprint, [0.0, 1.0]) and not voice.look_again
 speaker.VOICEPRINT.write_bytes(b"nonsense")
 [path.unlink() for path in speaker.SAMPLES.glob("*.wav")]
 voice.voiceprint = None

@@ -124,6 +124,26 @@ assert len(left) == 1 and "7:00 AM" in said, (said, left)
 assert after([("call Mom", tomorrow), ("buy milk", later)], "Cancel tomorrow's reminder")[1] == ["buy milk"]
 assert after([("call Mom", tomorrow), ("buy milk", later)], "Cancel the reminder that says call Mom")[1] == ["buy milk"]
 assert after([("call Mom", tomorrow), ("plan next week", later)], "Cancel my reminder to plan next week")[1] == ["call Mom"]
+# "at 5" is a time, "5" can be a word
+apples = [("buy 5 apples", {"at": "3 pm", "day": "tomorrow"}), ("call Mom", {"at": "5 pm", "day": "tomorrow"})]
+assert after(apples, "Cancel my reminder at 5")[1] == ["buy 5 apples"] and after(apples, "Cancel the reminder to buy 5 apples")[1] == ["call Mom"]
+assert after([("be at 5 Main Street", later), ("call Mom", tomorrow)], "Cancel the reminder to be at 5 Main Street")[1] == ["call Mom"]
+# only the daily ones; a reminder is not an alarm; next Friday is not today; one alarm for each day
+once = (alarm, {"at": "9 am", "day": "tomorrow"})
+assert after([daily, once, ("call Mom", later)], "Turn off my daily alarms")[1] == ["call Mom", alarm] or after([daily, once, ("call Mom", later)], "Turn off my daily alarms")[1] == [alarm, "call Mom"]
+assert after([daily, once], "Cancel all my reminders now")[1] == []
+said, left = after([once, ("call Mom", later)], "Cancel my reminder for tomorrow")
+assert len(left) == 2 and "alarm" in said, (said, left)
+assert after([once, ("call Mom", later)], "Cancel my reminder")[1] == [alarm]
+if dt.datetime.now().hour < 23:
+    now_name = f"{today:%A}"
+    assert after([("tonight", {"at": "11:58 pm", "day": "today"}), ("in a week", {"at": "5 pm", "day": (today + dt.timedelta(days=7)).isoformat()})], f"Cancel my reminder for next {now_name}")[1] == ["tonight"]
+said, left = after([(alarm, later), (alarm, {"at": "8 am", "day": later["day"]})], f"Cancel my alarm for {name} and {day_after}")
+assert len(left) == 2 and "There are 2" in said, (said, left)
+start = __import__("time").time()
+tools.quick_reply("Is my alarm" + " on monday" * 40 + " x")
+assert __import__("time").time() - start < 1
+assert does("Turn off for now") == {"type": "sleep"}
 # words that are not all there, and words that only look the same
 for words in ("Cancel my reminders about the", "Cancel my reminders about my", "Delete my reminders about that"):
     assert len(after([("call Mom", later), ("buy milk", tomorrow)], words)[1]) == 2, words
@@ -152,6 +172,30 @@ for words, clock in (("Move my alarm to 7 o'clock in the morning", (7, 0)), ("Ch
 for words in ("Change my alarm to every weekday at 7", "Move my alarm to when the sun comes up at 6 am"):
     assert (does(words) or {}).get("type") != "set_reminder", (words, does(words))      # never a second one: the AI may think about it
 assert does("Add a flight to my calendar tomorrow at 12 in the morning")["at"] == does("Add a flight to my calendar tomorrow at 12 o'clock in the morning")["at"] == "00:00" and does("Add lunch to my calendar tomorrow at 12")["at"] == "12:00"
+def moved(saved, words):
+    r = tools.Reminders(config.DATA_DIR / "all_the_way.json")
+    r.items = []
+    for text, more in saved:
+        r.add(text, **more)
+    action = does(words)
+    said = " ".join(tools.run_actions([action], r)[0]) if action else ""
+    return said, [(f"{dt.datetime.fromtimestamp(x['due']):%A %H:%M}", x.get("repeat", "")) for x in r.items]
+
+
+seven, tomorrow_name = [(alarm, {"at": "7 am", "day": "tomorrow"})], f"{today + dt.timedelta(days=1):%A}"
+for words, clock in (("Push my alarm to 8 o'clock", "08:00"), ("Bring my alarm forward to 6:30", "06:30"), ("Make my alarm 8 o'clock", "08:00"), ("Move tomorrow's alarm to 8 o'clock", "08:00"),
+                     ("Move my alarm to noon", "12:00"), ("Move alarm to 8", "08:00"), ("Put my alarm at 9", "09:00")):
+    assert moved(seven, words)[1] == [(f"{tomorrow_name} {clock}", "")], (words, moved(seven, words))
+# one that rings every day is not silently moved to one day, or changed for good without saying so
+said, left = moved([daily], f"Move my alarm to {name}")
+assert left[0][0].endswith("07:00") and left[0][1] == "daily" and "every day" in said and "it's now" not in said, (said, left)
+said, left = moved([daily], "Move my alarm to 8 tomorrow")
+assert left[0][0].endswith("07:00") and "every day" in said, (said, left)
+said, left = moved([daily], "Move my alarm to 8")
+assert left[0][0].endswith("08:00") and "every day" in said, (said, left)
+said, left = moved([trash], f"Move my trash reminder to {day_after}")
+assert left == [(f"{day_after} 18:00", "weekly")] and "every week" in said, (said, left)
+
 # what is part of the name stays in the name
 for words, name in (("Add parents evening to my calendar tomorrow at 7 pm", "Parents evening"), ("Put movie night in my calendar tomorrow at 8 pm", "Movie night"), ("Add dinner tomorrow evening at 8 to my calendar", "Dinner"),
                     ("Add a morning run to my calendar on Friday at 7", "Morning run"), ("Add gym on Friday evening to my calendar", "Gym"), ("Add gym on Friday at 7 in the evening to my calendar", "Gym"),

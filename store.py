@@ -15,11 +15,17 @@ import shutil
 log = logging.getLogger("turtle.store")
 
 
-_locked = set()                     # files that could not be read the last time, because another program held them
+_mine = threading.local()           # .locked: files that this thread could not read the last time, because another program held them
+
+
+def _locked() -> set:
+    if not hasattr(_mine, "locked"):
+        _mine.locked = set()
+    return _mine.locked
 
 
 def locked(path) -> bool:
-    return path in _locked
+    return path in _locked()
 
 
 _seen = threading.local()           # the lists this request could not read or save, because another program held them
@@ -45,7 +51,7 @@ def read_json(path, kind):
     """The file's contents if it holds a `kind` (dict or list), otherwise an empty one."""
     try:
         if not path.exists():
-            _locked.discard(path)
+            _locked().discard(path)
             return kind()
         for attempt in range(8):
             try:
@@ -53,12 +59,12 @@ def read_json(path, kind):
                 break
             except PermissionError:              # Windows: the file is being replaced this very moment. That is not damage: wait.
                 if attempt == 7:
-                    _locked.add(path)
+                    _locked().add(path)
                     _in_use(path)
                     log.warning("%s is in use by another program: it can't be read now", path.name)
                     return kind()
                 time.sleep(0.02 * (attempt + 1))
-        _locked.discard(path)
+        _locked().discard(path)
         data = json.loads(text)
         if isinstance(data, kind):
             return data
@@ -101,7 +107,7 @@ def try_write_json(path, data) -> bool:
 def write_json(path, data):
     """Save in one step, so a crash halfway can't leave half a file."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    if path in _locked and path.exists():       # `data` was made without knowing what is in the file: saving it would lose that
+    if path in _locked() and path.exists():       # `data` was made without knowing what is in the file: saving it would lose that
         _in_use(path)
         raise PermissionError(f"{path.name} is in use")
     spare = path.with_name(f"{path.stem}.{os.getpid()}.{threading.get_ident()}.tmp")      # two threads never share a spare file

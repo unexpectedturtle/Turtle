@@ -247,6 +247,10 @@ def _what_and_when(reminder) -> str:
     return f"{text[:1].upper()}{text[1:]}, at {dt.datetime.fromtimestamp(reminder['due']).strftime('%I:%M %p').lstrip('0').replace(':00', '')},"
 
 
+_RINGS = re.compile(r"\balarm\b|^wake up\b|\b(?:timer|focus|pomodoro)\b")
+IN_USE = "Another program is using your reminders right now. Please try again in a moment."
+
+
 class Reminders:
     """A small to-remind list saved as JSON. Thread-safe."""
 
@@ -254,20 +258,25 @@ class Reminders:
         self.path = path
         self.lock = threading.Lock()
         self.items = [r for r in store.read_json(path, list) if _is_reminder(r)]
+        self.unread = store.locked(path)         # in use when Turtle started: what is in it is not known yet
         self.next_look = 0.0
         self.unsaved = False                     # the file was in use when something changed: a cancelled alarm must not come back after a restart
 
     def _catch_up(self):
         """The file was in use when Turtle started (a virus scan, a backup): read it now, or no saved alarm would ring."""
-        if store.locked(self.path) and time.time() >= self.next_look:
+        if self.unread and time.time() >= self.next_look:
             self.next_look = time.time() + 10
             saved = [r for r in store.read_json(self.path, list) if _is_reminder(r)]
+            self.unread = store.locked(self.path)
             self.items = sorted(self.items + saved, key=lambda r: r["due"])
 
     def _save(self) -> bool:
         """False if the disk is full or the file is locked: the reminders still ring as long as Turtle runs."""
         self._catch_up()
-        self.unsaved, self.next_look = not store.try_write_json(self.path, self.items), time.time() + (10 if store.locked(self.path) else 60)
+        if self.unread:                          # saving now would lose what is in it
+            self.unsaved = True
+            return False
+        self.unsaved, self.next_look = not store.try_write_json(self.path, self.items), time.time() + 60
         return not self.unsaved
 
     def any_due(self) -> bool:
@@ -308,7 +317,7 @@ class Reminders:
     def pop_due(self):
         """Remove and return reminders whose time has come."""
         with self.lock:
-            if (self.unsaved or store.locked(self.path)) and time.time() >= self.next_look:
+            if (self.unsaved or self.unread) and time.time() >= self.next_look:
                 self._save()
             now = time.time()          # looked at once: a reminder must never fall between two looks at the clock
             due = [r for r in self.items if r["due"] <= now]
@@ -344,8 +353,9 @@ class Reminders:
     def describe(self) -> str:
         """Upcoming reminders as text (the brain sees this so it can answer questions)."""
         with self.lock:
+            self._catch_up()
             if not self.items:
-                return "none"
+                return "not known now: another program is using the file" if self.unread else "none"
             soon = time.time() + 6 * 86400
             return "; ".join(
                 f"{dt.datetime.fromtimestamp(r['due']).strftime('%a %I:%M %p' if r['due'] < soon else '%a %d %b %I:%M %p')}: {r['text']}"
@@ -375,7 +385,16 @@ class Reminders:
 
     def _meant(self, kind: str, what: str):
         """(the reminders meant by these words, this time or this day, a remark), or a string: what to say when that isn't clear."""
+        self._catch_up()
+        if self.unread and not self.items:
+            return IN_USE
         said = [w for w in (re.sub(rf"^({'|'.join(WEEKDAYS)}|today|tomorrow)'s$", r"\1", w.strip(".,!?;:\"'")) for w in what.lower().split()) if w]
+        after_next = {w for before, w in zip(said, said[1:]) if before == "next" and w in WEEKDAYS}                          # "next Friday" is never today
+        said = [w for w, after in zip(said, [*said[1:], ""]) if not (w == "next" and after in WEEKDAYS)]
+        at = next(([w, after] if re.fullmatch(r"[ap]\.?m", after) else [w] for before, w, after in zip(said, said[1:], [*said[2:], ""])
+                   if before == "at" and _parse_clock_time(w)), [])                    # "at 5" is a time, not the 5 of "buy 5 apples"
+        if at and any(f"at {at[0]}" in r["text"].lower() for r in self.items):          # "be at 5 Main Street"
+            at = []
         every = {w for before, w in zip(said, said[1:]) if before in ("every", "each") and w.rstrip("s") in WEEKDAYS}        # "every Monday"
         days = list(dict.fromkeys(w.rstrip("s") for w in said if w.rstrip("s") in (*WEEKDAYS, "today", "tomorrow")))
         everything = any(w in ("all", "every", "each") and not (w != "all" and after.rstrip("s") in WEEKDAYS) for w, after in zip(said, [*said[1:], ""]))
@@ -397,25 +416,34 @@ class Reminders:
             if word in words and not any(_has_word(r["text"], word) for r in matches):  # "my next alarm", "the one that says call Mom"
                 words.remove(word)
                 soonest = soonest or word in ("next", "first")
+        if at:
+            words = [w for i, w in enumerate(words) if w not in at]
+            matches = _at_a_time(matches, at)
         if words:
             matches = [r for r in matches if all(_has_word(r["text"], w) for w in words)] or _at_a_time(matches, words)
         if soonest and matches and not days:
             matches = [min(matches, key=lambda r: r["due"])]
             remark = f" That was the one {_say_when(dt.datetime.fromtimestamp(matches[0]['due']))}."
         if days:
-            picked, none = [], []
+            picked, none, most = [], [], 0
             for name in days:
-                found = self._on_that_day(matches, name, name in {w.rstrip("s") for w in every})
+                found = self._on_that_day(matches, name, name in {w.rstrip("s") for w in every}, name in after_next)
                 if isinstance(found, str):
                     return found
                 on_day, still = found
                 picked += [r for r in on_day if r not in picked]
+                most = max(most, len(on_day))
                 none += [name.title() if name in WEEKDAYS else name] * (not on_day)
                 if still and on_day:
                     remark = f" {_what_and_when(still[0])} still comes, because it repeats."
             if picked and none:
                 remark += f" I found none for {' and '.join(none)}."
-            matches, everything = picked, everything or 1 < len(days) and len(picked) <= len(days)
+            matches, everything = picked, everything or len(days) > 1 and most == 1        # one for each day
+        if matches and not words and kind.startswith("reminder") and (days or at or not everything):         # "my reminder for tomorrow" is not the alarm
+            real = [r for r in matches if not _RINGS.search(r["text"].lower())]
+            if (days or at) and not real:
+                return f"I found no reminder then, only an alarm or timer: {_what_and_when(matches[0]).rstrip(',')}. Say alarm or timer if you mean that one."
+            matches = real or matches
         if not matches:
             return "I couldn't find that one."
         if len(matches) > 1 and not (everything or kind.endswith("s")):
@@ -425,12 +453,12 @@ class Reminders:
         return matches, remark
 
     @staticmethod
-    def _on_that_day(matches, name: str, every: bool):
+    def _on_that_day(matches, name: str, every: bool, not_today=False):
         """Of these reminders (the ones for "Friday", the ones that come that day too but also on others), or what to ask."""
         today = dt.date.today()
         ahead = {"today": 0, "tomorrow": 1}.get(name)
         if ahead is None:
-            ahead = (WEEKDAYS.index(name) - today.weekday()) % 7 or (0 if any(dt.date.fromtimestamp(r["due"]) == today for r in matches) else 7)
+            ahead = (WEEKDAYS.index(name) - today.weekday()) % 7 or (0 if not not_today and any(dt.date.fromtimestamp(r["due"]) == today for r in matches) else 7)
         day = today + dt.timedelta(days=ahead)
         weekly = [r for r in matches if r.get("repeat") == "weekly" and dt.date.fromtimestamp(r["due"]).weekday() == day.weekday()]
         if every:
@@ -462,7 +490,7 @@ class Reminders:
             self._save()
         if len(matches) > 1:
             return f"Cancelled {len(matches)}.{remark}"
-        plain = not re.search(r"\balarm\b|^wake up\b|\b(?:timer|focus|pomodoro)\b", matches[0]["text"].lower())        # its name shows if it was the right one
+        plain = not _RINGS.search(matches[0]["text"].lower())        # its name shows if it was the right one
         return (f"Cancelled: {matches[0]['text'].rstrip('.!')}." if plain else "Cancelled.") + remark
 
     def move(self, kind: str, what: str = "", at: str = "", day: str = None, minutes: float = 0) -> str:
@@ -474,7 +502,9 @@ class Reminders:
             matches = found[0]
             if len(matches) > 1:
                 return "Which one do you mean? I move one at a time."
-            old = dt.datetime.fromtimestamp(matches[0]["due"])
+            old, often = dt.datetime.fromtimestamp(matches[0]["due"]), matches[0].get("repeat")
+            if often in REPEATS and often != "weekly" and day:
+                return f"That one comes {REPEATS[often][1]}, so I can't move it for one day. Say the new time without a day to change it for good."
             if minutes:
                 when = dt.datetime.fromtimestamp(matches[0]["due"] + minutes * 60)
             else:
@@ -493,7 +523,7 @@ class Reminders:
                 matches[0]["clock"] = f"{when:%H:%M}"
             self.items.sort(key=lambda r: r["due"])
             self._save()
-        return f"Okay, it's now {_say_when(when)}."
+        return f"Okay, it's now {_say_when(when)}{', ' + REPEATS[often][1] if often in REPEATS else ''}."
 
     def mark_snoozed(self, text="Wake up! It's your alarm"):
         """The newest "snooze" alarm, so "turn off the alarm" knows it belongs to the one that rang."""
@@ -543,6 +573,7 @@ class Reminders:
 
 def _parse_clock_time(text: str):
     """'15:30', '3:30 pm', '3 pm' -> the next datetime at that time."""
+    text = {"noon": "12 pm", "midnight": "12 am"}.get(text.strip().lower(), text)
     m = re.match(r"^\s*(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)?\s*$", text.lower())
     if not m:
         return None
@@ -994,8 +1025,8 @@ def quick_reply(text: str, remote=False, _split=True):
     if not _OWN_WORDS.match(_tidy(text)) and not _YOUR_WORDS.match(_tidy(text)):                 # "flip a coin, please"
         text = re.sub(r"^\W*please,? (?=what)|(?<=\w),? please[ .!?]*$", "", text, flags=re.I) or text
         # "pause now", "just lock my laptop", "hey, now open Discord for me", but not "remind me to say it right now"
-        if not re.search(r"\b(?:remind|remember|forget|task|to-?do|list|calendar|note)", text, re.I):
-            text = re.sub(r"^\W*(?:(?:hey|okay|ok|just|now),? )+(?=\w)(?!playing\b|and\b|a\b)|(?<=[\w%])(?:,? (?:(?:right )?now|please|for me))+[ .!?]*$", "", text, flags=re.I) or text
+        if not re.search(r"\b(?:remind|remember|forget|task|to-?do|list|calendar|note)", text, re.I) or re.match(rf"\W*{_POLITE}(?:cancel|delete|clear|show|read) (?:all )?(?:my |the )?\w+ ?\w*,? (?:right )?now\W*$", text, re.I):
+            text = re.sub(r"^\W*(?:(?:hey|okay|ok|just|now),? )+(?=\w)(?!playing\b|and\b|a\b)|(?<=[\w%])(?<!\bfor)(?:,? (?:(?:right )?now|please|for me))+[ .!?]*$", "", text, flags=re.I) or text
     elif re.match(rf"\W*{_POLITE}play (?:the |my |some )", text, re.I):
         text = re.sub(r",? right now[ .!?]*$", "", text, flags=re.I)                              # "play the next song right now"
     day = rf"(?:{'|'.join(WEEKDAYS)})s?"
@@ -1684,7 +1715,7 @@ def parse_alarm_off(t: str):
         return None
     words = m.group(1).split()
     action = {"type": "reminders", "do": "cancel", "kind": m.group(2),
-              "what": " ".join(w for w in words if w != "daily")}
+              "what": " ".join(words)}
     if m.group(2) == "alarm" and set(words) <= {"my", "the"}:
         action["just_quiet"] = True            # right after one rang, it means "that noise", not tomorrow's
     return action
@@ -1702,9 +1733,9 @@ def parse_reminder_control(t: str):
                         lambda m: _morning_or_evening(m.group(1), m.group(2), "alarm", False), digits)
     if re.fullmatch(r"(?:(?:so|and|but|hey) )*(?:(?:do i(?: still)? have|have i(?: got| set)?|have you set|did (?:you|i) set|is there|is) (?:an?|any|the|my)|"
                     r"are there any|are my|(?:what|which|how many)|(?:when|what time|what|when's|what's)(?: is| are)? (?:my|the))(?: next| first| last)? (?:alarm|reminder|timer)s?"
-                    rf"(?: (?:is|are|set|on|for|at|do i have|i have|have i set|still|running|already|there|to ring|go off|today|{_DAY}|{_PART_OF_DAY.pattern}|{_TIME}))*", digits):
+                    rf"(?: (?:is|are|set|on|for|at|do i have|i have|have i set|still|running|already|there|to ring|go off|today|{_DAY}|{_PART_OF_DAY.pattern}|{_TIME}))*+", digits):
         return {"type": "reminders", "do": "list"}
-    m = re.fullmatch(rf"{_POLITE}(?:(?:move|change|shift|reschedule|postpone|push|delay)(?: back| forward)? (?:the |my )?|(?:make|put) (?:the |my ))(?P<what>(?:(?!an? |another |new |alarm|reminder|timer).)*?) ?"
+    m = re.fullmatch(rf"{_POLITE}(?:(?:move|change|shift|reschedule|postpone|push|delay|bring)(?: back| forward)? (?:the |my )?|(?:make|put) (?:the |my ))(?P<what>(?:(?!an? |another |new |alarm|reminder|timer).)*?) ?"
                      rf"(?P<kind>alarm|reminder|timer)(?: (?:to|about) (?!{_DAY})(?P<text>[a-z].*?))?(?: (?:at|from|for) (?P<old>{_AT}))?(?: back| forward)?"
                      rf" (?:to|until|till|for|at)?(?: ?(?P<day>{_DAY}))?(?: ?(?:at )?(?P<new>{_AT}))?(?: (?P<later>{_DAY}))?(?: instead)?(?: of {_AT})?(?: please)?", digits)
     if m and (m["new"] or m["day"]):
@@ -1893,7 +1924,7 @@ def _morning_or_evening(clock: str, part, kind: str, on_a_day: bool) -> str:
 _NUMBER = r"(?:\d+(?:\.\d+)?|" + "|".join(sorted(NUMBER_WORDS, key=len, reverse=True)) + ")"
 _SPAN = (rf"(?:{_NUMBER} (?:hours?|hrs?)(?: (?:and )?{_NUMBER} (?:minutes?|mins?))?(?: (?:and )?{_NUMBER} (?:seconds?|secs?))?|"
          rf"{_NUMBER} (?:minutes?|mins?)(?: (?:and )?{_NUMBER} (?:seconds?|secs?))?|{_NUMBER} (?:seconds?|secs?))\b")
-_MOVES = re.compile(rf"{_POLITE}(?:move|change|shift|reschedule|postpone|delay)(?: back| forward)? (?:the |my )(?:\S+ ){{0,4}}?(?:alarm|reminder|timer)\b")
+_MOVES = re.compile(rf"{_POLITE}(?:(?:move|change|shift|reschedule|postpone|delay|push|bring)(?: back| forward)?|(?:make|put) (?=the |my )(?!\S+ \S* ?(?:alarm|reminder|timer) for\b)) ?(?:(?!an? |another |new )\S+ ){{0,4}}?(?:alarm|reminder|timer)\b")
 _AT = rf"(?:\d{{1,2}}(?::\d\d)?(?: ?(?:am|pm|a m|p m)\b)?|noon|midnight)(?![\d:]|\s*(?:%|{UNIT}))\b"
 _TIME = rf"(?>{_SPAN}|{_AT})"
 _LONG = rf"(?:the |my )?(?P<long>{_SPAN})"
@@ -2240,7 +2271,7 @@ def run_actions(actions, reminders: Reminders):
                     notes.append(reminders.time_left())
                 else:
                     listed = reminders.describe()
-                    notes.append("You have no reminders." if listed == "none" else f"Your reminders: {listed}.")
+                    notes.append("You have no reminders." if listed == "none" else IN_USE if listed.startswith("not known") else f"Your reminders: {listed}.")
                 replace = True
             elif kind == "play_music":
                 notes.append(media.play_music(str(action.get("query") or ""), str(action.get("app") or "spotify")))

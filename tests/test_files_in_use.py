@@ -13,6 +13,7 @@ import brain  # noqa: E402
 import config  # noqa: E402
 import diary  # noqa: E402
 import memory  # noqa: E402
+import store  # noqa: E402
 import tools  # noqa: E402
 
 kernel = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -88,6 +89,58 @@ reminders.next_look = 0
 reminders.pop_due()
 assert [r["text"] for r in json.loads(reminders.path.read_text("utf-8"))] == ["call Mom"]
 assert not reminders.unsaved
+
+# held when Turtle starts: "you have no reminders" would not be true, and nothing new is saved over them
+handle = hold(reminders.path)
+late = brain.Brain(tools.Reminders())
+late.ask = turtle.ask
+assert "another program" in late.handle("What are my reminders?")[0].lower(), late.handle("What are my reminders?")
+assert "another program" in late.handle("Cancel my reminder to call Mom")[0].lower()
+late.handle("Remind me to water the plants at 11:57 pm")
+kernel.CloseHandle(handle)
+late.reminders.next_look = 0
+late.reminders.pop_due()
+assert sorted(r["text"] for r in json.loads(reminders.path.read_text("utf-8"))) == ["call Mom", "water the plants"] == sorted(r["text"] for r in late.reminders.items)
+late.reminders.next_look = 0
+late.reminders.pop_due()
+assert len(late.reminders.items) == 2                                      # read once, not again and again
+
+# one part of Turtle could not read a file, another part could: the first still may not save over it
+import threading  # noqa: E402
+
+handle = hold(files[3])
+assert store.read_json(files[3], list) == []
+kernel.CloseHandle(handle)
+reader = threading.Thread(target=lambda: store.read_json(files[3], list))
+reader.start(), reader.join()
+try:
+    store.write_json(files[3], [])
+    raise SystemExit("the calendar was saved without knowing what was in it")
+except PermissionError:
+    pass
+assert store.read_json(files[3], list)
+
+# "forget that" while the memory is held: nothing is half forgotten, so saying it again forgets the right talk
+say("Remember that I play chess")
+talks = diary.count()
+handle = hold(memory.FILE)
+assert "another program" in say("Forget that").lower() and diary.count() >= talks
+kernel.CloseHandle(handle)
+assert "chess" in memory.describe()
+assert "forgotten" in say("Forget that").lower() and "chess" not in memory.describe(), memory.describe()
+
+# the settings page: your name is not gone when the file could not be changed
+import settings_ui  # noqa: E402
+
+settings_ui.installed_ollama_models = lambda: []
+memory.set_name("Alex")
+page = settings_ui.SettingsWindow()
+page._fill()
+handle = hold(memory.FILE)
+page.forget()
+assert page.name.text() == "Alex" and "Not everything" in page.status.text(), (page.name.text(), page.status.text())
+kernel.CloseHandle(handle)
+assert memory.name() == "Alex"
 
 # "forget everything": what can be forgotten is, and it says what is left
 handle = hold(memory.FILE)

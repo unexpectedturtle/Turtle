@@ -19,6 +19,7 @@ import config
 import media
 import memory
 import settings
+import store
 from widgets import HudWidget
 
 EXTRA_STYLE = """
@@ -379,6 +380,9 @@ class SettingsWindow(HudWidget):
 
     def forget(self):
         done = memory.forget_all()
+        if memory.name() or store.locked(memory.FILE):          # (reading the name shows whether it can be read) the file is in use: your name is still there, so don't act as if it were gone
+            self.status.setText("Not everything could be forgotten: a file is in use. Please try again in a moment.")
+            return
         self.name.clear()
         self.shown_name = ""
         self.name_changed.emit("")

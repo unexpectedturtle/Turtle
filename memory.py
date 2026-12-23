@@ -137,23 +137,21 @@ def forget_last() -> bool:
     talks = diary.latest(2) if config.KEEP_TALKS else []
     if talks and talks[-1][0] >= recent:
         before, at = talks[0][0] if len(talks) > 1 else 0, talks[-1][0]
-        if not diary.forget_last():
-            return False
     else:
         data = load()
         times = [t for t in [*data["when"].values(), data["named"]] if t >= recent]
         if not times:
             return False
-        before, at = max(times) - 0.001, now
+        before, at, talks = max(times) - 0.001, now, []
     with _lock:
         data = load()
         if before < data["named"] <= at + 1:
             data["name"], data["named"] = "", 0
         data["facts"] = [f for f in data["facts"] if not before < data["when"].get(f, 0) <= at + 1]
         data["when"] = {f: t for f, t in data["when"].items() if f in data["facts"]}
-        _save(data)
+        _save(data)                                      # first: if this file is in use, nothing is forgotten by halves
         wiped += 1
-    return True
+    return diary.forget_last() if talks else True
 
 
 def _dated(fact, when) -> str:

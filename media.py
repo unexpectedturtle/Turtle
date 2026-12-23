@@ -262,7 +262,8 @@ def play_music(query: str = "", app: str = "spotify") -> str:
         os.startfile(f"spotify:track:{track_id}")
     except OSError:                     # Spotify isn't installed
         return play_music(query, app="youtube")
-    _wait_for_spotify()
+    if not _wait_for_spotify():
+        return f"I asked Spotify to open {name or query}, but it didn't open in time. Please try again in a moment."
     time.sleep(3 if not already_open else 1.5)
     title = spotify_title() or ""
     if title == before or " - " not in title:

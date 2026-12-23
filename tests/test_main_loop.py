@@ -308,6 +308,7 @@ assert media.play_music("").startswith("Sorry")
 opened, pressed, real_key = [], [], media.media_key
 media.os.startfile, media.media_key = opened.append, pressed.append                    # it is asked to open, but it never comes
 assert "didn't open" in media.play_music("") and opened == ["spotify:"] and pressed == [], (opened, pressed)       # a press would stop the video in Chrome
+assert "didn't open" in media.play_music("believer") and pressed == []
 media.media_key = real_key
 os.startfile = real_start
 print("main loop: ok")

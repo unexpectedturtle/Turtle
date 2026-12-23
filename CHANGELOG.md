@@ -48,6 +48,10 @@ next number and the date.
 - "Move my alarm to 7 o'clock in the morning" moves it. Before, it made a second alarm and the old one still rang
 - Calendar names stay whole ("parents evening", "morning run"), and "check off milk on my to-do list" works
 - A voiceprint damaged by a power cut is made again from your recordings. Before, "only my voice" was silently off, also after teaching it again
+- Alarms and reminders are changed and cancelled more exactly: "push my alarm to 8 o'clock" and "bring my alarm forward" move it instead of adding a second one, "at 5" is always a time, "turn off my daily alarms" leaves the others, "my reminder for tomorrow" is never the alarm, and "next Friday" is never today
+- An alarm that rings every day is no longer moved to one day only. Turtle says so and asks for a time without a day
+- A voiceprint or reminder list that is only in use when Turtle starts is read again later, and never replaced. "Forget that" forgets nothing by halves, and the settings page says it when your name could not be forgotten
+- When Spotify doesn't open in time, Turtle says so for a named song too
 - "When is the concert?", "what's my next event?" and "cancel the car service" are done at once when it is in your calendar. The phone may ask "when" too
 - The to-do widget no longer shows "Nothing to do" when the list is only in use, and keeps what you typed until it is saved
 - When another program holds one of the lists, Turtle says so. Before, it said that the list was empty, or "that didn't work".
