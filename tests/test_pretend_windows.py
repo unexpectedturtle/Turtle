@@ -211,6 +211,8 @@ assert voice.enroll([tone]) == 1                                            # it
 kernel.CloseHandle(handle)
 assert np.allclose(np.load(speaker.VOICEPRINT), [0.0, 1.0])
 voice.look_again = 1.0
+assert np.allclose(voice.voiceprint, [0.0, 1.0])                             # looked at again wherever it is used, not only in similarity()
+voice.look_again = 1.0
 assert abs(voice.similarity(tone) - 0.8) < 1e-6 and np.allclose(voice.voiceprint, [0.0, 1.0]) and not voice.look_again
 speaker.VOICEPRINT.write_bytes(b"nonsense")
 [path.unlink() for path in speaker.SAMPLES.glob("*.wav")]

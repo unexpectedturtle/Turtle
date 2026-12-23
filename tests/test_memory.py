@@ -174,6 +174,16 @@ assert diary.BACKUP.exists()
 diary.FILE.write_bytes(b"this is not a database" * 500)
 assert diary.count() == 1 and diary.latest(1)[0][1] == "the good copy" and diary.FILE.with_suffix(".bad").exists()
 
+# "forget that" with only one talk saved: facts you told before it stay
+diary.forget_all(), memory.forget_all()
+memory.set_name("Alex"), memory.add_fact("likes owls")
+data = memory.load()
+memory._save({**data, "when": {f: t - 400 for f, t in data["when"].items()}, "named": data["named"] - 400})
+diary.keep("What time is it?", "Ten.")
+assert memory.forget_last() and memory.name() == "Alex" and "owls" in memory.describe() and diary.count() == 0
+memory.forget_all()
+diary.keep("the good copy", "Yes.")
+
 # a damaged copy that is kept aside: forgetting one thing takes it away only when it holds that thing
 aside = [memory.FILE.with_suffix(".bad"), memory.FILE.with_suffix(".bad2"), diary.FILE.with_suffix(".bad")]
 memory.add_fact("lives at 12 Rose Lane")

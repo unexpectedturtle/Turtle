@@ -138,7 +138,8 @@ def forget_last() -> bool:
     recent = now - config.FORGET_AFTER_MINUTES * 60          # "that" is something from just now, not from last week
     talks = diary.latest(2) if config.KEEP_TALKS else []
     if talks and talks[-1][0] >= recent:
-        before, at = talks[0][0] if len(talks) > 1 else 0, talks[-1][0]
+        at = talks[-1][0]
+        before = max(talks[0][0] if len(talks) > 1 else 0, at - 180)          # only what came with this talk, also when it is the only one
     else:
         data = load()
         times = [t for t in [*data["when"].values(), data["named"]] if t >= recent]

@@ -234,7 +234,7 @@ def _at_a_time(reminders: list, words: list) -> list:
             time_said, others = " ".join(words[start:end]), words[:start] + words[end:]
             clock = _parse_clock_time(time_said)
             if clock and end <= len(words):
-                either = not re.search(r"[ap]", time_said) and 0 < clock.hour < 13
+                either = not re.search(r"[ap]|noon|midnight", time_said) and 0 < clock.hour < 13
                 at = [(r, dt.datetime.fromtimestamp(r["due"])) for r in reminders]
                 return [r for r, due in at if due.minute == clock.minute and (due.hour == clock.hour or either and due.hour % 12 == clock.hour % 12)
                         and all(_has_word(r["text"], w) for w in others)]
@@ -259,6 +259,7 @@ class Reminders:
         self.lock = threading.Lock()
         self.items = [r for r in store.read_json(path, list) if _is_reminder(r)]
         self.unread = store.locked(path)         # in use when Turtle started: what is in it is not known yet
+        self.read_later = []                     # what was read in after the start: not new, only late
         self.next_look = 0.0
         self.unsaved = False                     # the file was in use when something changed: a cancelled alarm must not come back after a restart
 
@@ -268,7 +269,9 @@ class Reminders:
             self.next_look = time.time() + 10
             saved = [r for r in store.read_json(self.path, list) if _is_reminder(r)]
             self.unread = store.locked(self.path)
-            self.items = sorted(self.items + saved, key=lambda r: r["due"])
+            timer, routines = any("pomodoro" in r or "focus" in r for r in self.items), {r.get("routine") for r in self.items} - {None}
+            saved = [r for r in saved if not (timer and ("pomodoro" in r or "focus" in r)) and r.get("routine") not in routines]       # replaced meanwhile
+            self.items, self.read_later = sorted(self.items + saved, key=lambda r: r["due"]), self.read_later + saved
 
     def _save(self) -> bool:
         """False if the disk is full or the file is locked: the reminders still ring as long as Turtle runs."""
@@ -276,6 +279,7 @@ class Reminders:
         if self.unread:                          # saving now would lose what is in it
             self.unsaved = True
             return False
+        store.trust(self.path)
         self.unsaved, self.next_look = not store.try_write_json(self.path, self.items), time.time() + 60
         return not self.unsaved
 
@@ -376,6 +380,9 @@ class Reminders:
 
     def stop_routine(self, name: str) -> str:
         with self.lock:
+            self._catch_up()
+            if self.unread:
+                return IN_USE
             kept = [r for r in self.items if r.get("routine") != name]
             if len(kept) == len(self.items):
                 return f"{name.title()} mode isn't timed."
@@ -386,7 +393,7 @@ class Reminders:
     def _meant(self, kind: str, what: str):
         """(the reminders meant by these words, this time or this day, a remark), or a string: what to say when that isn't clear."""
         self._catch_up()
-        if self.unread and not self.items:
+        if self.unread:
             return IN_USE
         said = [w for w in (re.sub(rf"^({'|'.join(WEEKDAYS)}|today|tomorrow)'s$", r"\1", w.strip(".,!?;:\"'")) for w in what.lower().split()) if w]
         after_next = {w for before, w in zip(said, said[1:]) if before == "next" and w in WEEKDAYS}                          # "next Friday" is never today
@@ -517,6 +524,8 @@ class Reminders:
                 when = _on_day(day, when.time()) if day else when
             if when is None or minutes and when.timestamp() <= dt.datetime.now().timestamp():
                 return "Sorry, I didn't catch the new time."
+            if often in REPEATS:
+                when = _next_time(when, often)                                   # a weekly one stays on its day
             while not minutes and when <= dt.datetime.now():
                 when += dt.timedelta(days=1)
             matches[0]["due"] = when.timestamp()
@@ -537,6 +546,7 @@ class Reminders:
     def quiet(self) -> str:
         """"Turn off the alarm" just after it rang: its snooze goes too, other alarms stay (and are named)."""
         with self.lock:
+            self._catch_up()
             self.items = [r for r in self.items if not r.get("snoozed")]
             self._save()
             later = [r["due"] for r in self.items if re.search(r"alarm|^wake up\b", r["text"].lower())]
@@ -548,10 +558,11 @@ class Reminders:
     def time_left(self) -> str:
         """How long until the next timer (or, without one, the next reminder)."""
         with self.lock:
+            self._catch_up()
             timers = [r for r in self.items if re.search(r"timer|focus|pomodoro", r["text"].lower())]
             item = (timers or self.items or [None])[0]
         if not item:
-            return "Nothing is running."
+            return IN_USE if self.unread else "Nothing is running."
         minutes = max(0.0, (item["due"] - time.time()) / 60)
         if minutes > 60:
             hours, rest = divmod(round(minutes), 60)
@@ -567,6 +578,9 @@ class Reminders:
 
     def clear(self) -> str:
         with self.lock:
+            self._catch_up()
+            if self.unread:
+                return IN_USE
             self.items = [r for r in self.items if r.get("routine")]
             self._save()
         return "All reminders cleared."
@@ -1745,6 +1759,8 @@ def parse_reminder_control(t: str):
                      rf" (?:to|until|till|for|at)?(?: ?(?P<day>{_DAY}))?(?: ?(?:at )?(?P<new>{_AT}))?(?: (?P<later>{_DAY}))?(?: instead)?(?: of {_AT})?(?: please)?", digits)
     if m and (m["new"] or m["day"]):
         day = re.sub(r"^(?:on|this|the) ", "", m["day"] or m["later"] or "")
+        if m["old"] and not m["new"] and re.search(rf"\b(?:alarm|reminder|timer) (?:at|for) {_AT} {_DAY}", digits):       # "to seven tomorrow", now "at 7 tomorrow"
+            return {"type": "reminders", "do": "move", "kind": m["kind"], "what": m["text"] or m["what"], "at": m["old"], "day": day}
         old = m["old"] or (re.search(rf"instead of ({_AT})", digits) or [None, ""])[1]
         return {"type": "reminders", "do": "move", "kind": m["kind"], "what": old or m["text"] or m["what"], "at": m["new"] or "", **({"day": day} if day else {})}
     m = re.fullmatch(rf"{_POLITE}(?:(?P<verb>push|move|delay|postpone|extend|shift|bring)(?: back| forward)? (?:the |my )?(?P<kind>alarm|reminder|timer)(?: back| forward)?(?: by| for)? {_LONG}(?P<early> earlier)?(?: later| more| longer)?|"
@@ -1929,7 +1945,7 @@ def _morning_or_evening(clock: str, part, kind: str, on_a_day: bool) -> str:
 _NUMBER = r"(?:\d+(?:\.\d+)?|" + "|".join(sorted(NUMBER_WORDS, key=len, reverse=True)) + ")"
 _SPAN = (rf"(?:{_NUMBER} (?:hours?|hrs?)(?: (?:and )?{_NUMBER} (?:minutes?|mins?))?(?: (?:and )?{_NUMBER} (?:seconds?|secs?))?|"
          rf"{_NUMBER} (?:minutes?|mins?)(?: (?:and )?{_NUMBER} (?:seconds?|secs?))?|{_NUMBER} (?:seconds?|secs?))\b")
-_MOVES = re.compile(rf"{_POLITE}(?:(?:move|change|shift|reschedule|postpone|delay|push|bring)(?: back| forward)?|(?:make|put) (?=the |my )(?!\S+ \S* ?(?:alarm|reminder|timer) for\b)) ?(?:(?!an? |another |new )\S+ ){{0,4}}?(?:alarm|reminder|timer)\b")
+_MOVES = re.compile(rf"{_POLITE}(?:(?:move|change|shift|reschedule|postpone|delay|push|bring)(?: back| forward)?|(?:make|put) (?=the |my )(?!\S+ \S* ?(?:alarm|reminder|timer) (?:on )?for\b)) ?(?:(?!an? |another |new )\S+ ){{0,4}}?(?:alarm|reminder|timer)\b")
 _AT = rf"(?:\d{{1,2}}(?::\d\d)?(?: ?(?:am|pm|a m|p m)\b)?|noon|midnight)(?![\d:]|\s*(?:%|{UNIT}))\b"
 _TIME = rf"(?>{_SPAN}|{_AT})"
 _LONG = rf"(?:the |my )?(?P<long>{_SPAN})"

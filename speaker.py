@@ -78,8 +78,19 @@ class VoiceID:
         options = ort.SessionOptions()
         options.intra_op_num_threads = 2
         self.session = ort.InferenceSession(str(MODEL), options, providers=["CPUExecutionProvider"])
-        self.voiceprint, self.look_again = None, 0.0
+        self._voiceprint, self.look_again = None, 0.0
         self.load_voiceprint()
+
+    @property
+    def voiceprint(self):
+        """What your voice looks like, or None. A file that was in use at the start is read again here, whoever asks."""
+        if self.look_again and time.time() >= self.look_again:
+            self.load_voiceprint(tries=1)
+        return self._voiceprint
+
+    @voiceprint.setter
+    def voiceprint(self, value):
+        self._voiceprint = value
 
     def load_voiceprint(self, tries=8):
         self.look_again = 0.0
@@ -100,6 +111,8 @@ class VoiceID:
         except (OSError, ValueError, EOFError, TypeError) as error:     # a power cut while saving: without it, everybody could use Turtle
             held = isinstance(error, PermissionError)                   # only in use, not damaged: leave the file alone, read it later
             self.look_again = time.time() + 10 if held else 0.0
+            if held and self._voiceprint is not None:
+                return                                                  # still in use, and the recordings already gave one
             made = self.enroll_from_folder(save=not held)
             log.warning("The voiceprint could not be read (%s). Made again from %d of your recordings.", type(error).__name__, made)
 
@@ -110,8 +123,6 @@ class VoiceID:
 
     def similarity(self, audio_int16) -> float:
         """-1..1: how much this sounds like you. Returns 1.0 if no voiceprint is saved yet."""
-        if self.look_again and time.time() >= self.look_again:
-            self.load_voiceprint(tries=1)
         if self.voiceprint is None:
             return 1.0
         return float(np.dot(self.embed(audio_int16), self.voiceprint))

@@ -628,7 +628,7 @@ class Bot:
     def _mark_phone(self, before):
         """A reminder set from the phone must also reach the phone: you may not be at the laptop."""
         with self.reminders.lock:
-            new = [r for r in self.reminders.items if r not in before]
+            new = [r for r in self.reminders.items if r not in before and r not in self.reminders.read_later]
             if new:
                 for item in new:
                     item["phone"] = True

@@ -145,6 +145,10 @@ tools.quick_reply("Is my alarm" + " on monday" * 40 + " x")
 assert __import__("time").time() - start < 1
 assert does("Turn off for now") == {"type": "sleep"}
 assert after([once, ("call Mom", {"at": "9 am", "day": "tomorrow"})], "Cancel my 9 am reminder")[1] == [alarm]
+night = (alarm, {"at": "12 am", "day": later["day"]})
+assert after([night], "Cancel my alarm at noon")[1] == [alarm] and after([night], "Cancel my alarm at midnight")[1] == []
+for words in ("Put the timer on for 10 minutes", "Put the alarm on for 7"):
+    assert (does(words) or {}).get("type") == "set_reminder", (words, does(words))
 # "turn off my alarm at 9" is clear; and "all my reminders" says that alarms went too
 assert after([once, ("call Mom", later)], "Turn off my alarm at 9 am")[1] == ["call Mom"] and after([once], "Turn off my alarm for tomorrow")[1] == []
 assert "Which alarm" in does("Turn off the alarm that my brother set")["text"]
@@ -195,6 +199,17 @@ seven, tomorrow_name = [(alarm, {"at": "7 am", "day": "tomorrow"})], f"{today + 
 for words, clock in (("Push my alarm to 8 o'clock", "08:00"), ("Bring my alarm forward to 6:30", "06:30"), ("Make my alarm 8 o'clock", "08:00"), ("Move tomorrow's alarm to 8 o'clock", "08:00"),
                      ("Move my alarm to noon", "12:00"), ("Move alarm to 8", "08:00"), ("Put my alarm at 9", "09:00")):
     assert moved(seven, words)[1] == [(f"{tomorrow_name} {clock}", "")], (words, moved(seven, words))
+for words, clock in (("Move my alarm to seven tomorrow", "07:00"), ("Change my alarm to eight thirty tomorrow", "08:30")):
+    said, left = moved([(alarm, {"at": "6:30 am", "day": "tomorrow"})], words)
+    assert left == [(f"{tomorrow_name} {clock}", "")], (words, said, left)
+assert moved(seven, f"Move my alarm at 7 to {name}")[1] == [(f"{name} 07:00", "")]
+# a weekly one stays on its day, also when that day is today and the new time has passed
+r = tools.Reminders(config.DATA_DIR / "all_the_way.json")
+if 1 <= dt.datetime.now().hour < 23:
+    r.items = [{"text": alarm, "due": dt.datetime.combine(today, dt.time(23, 30)).timestamp(), "repeat": "weekly", "clock": "23:30"}]
+    r.move("alarm", "", "12:05 am")
+    rings = dt.datetime.fromtimestamp(r.items[0]["due"])
+    assert rings.date() == today + dt.timedelta(days=7) and f"{rings:%H:%M}" == "00:05", rings
 # one that rings every day is not silently moved to one day, or changed for good without saying so
 said, left = moved([daily], f"Move my alarm to {name}")
 assert left[0][0].endswith("07:00") and left[0][1] == "daily" and "every day" in said and "it's now" not in said, (said, left)
@@ -221,6 +236,12 @@ for words, part in (("When is the concert?", "7 PM"), ("What time is my car serv
                     ("What's my next event?", "oncert"), ("What is my next dentist?", "3 PM"), ("When is my next appointment?", "oncert"), (f"What am I doing on {today + dt.timedelta(days=2):%A}?", "oncert")):
     action = does(words)
     assert action and action["type"] == "calendar" and part in agenda.run(action), (words, action)
+store.write_json(agenda._file(), [{"text": "Meeting", "date": today.isoformat(), "time": "00:00"}, {"text": "Meeting", "date": (today + dt.timedelta(days=1)).isoformat(), "time": "10:00"}])
+assert "10 AM" in agenda.run(does("What is my next meeting?")), agenda.run(does("What is my next meeting?"))
+store.write_json(agenda._file(), agenda.events()[:1])
+assert "eeting" in agenda.run(does("When is the meeting?"))
+store.write_json(agenda._file(), [])
+agenda.add("concert", today + dt.timedelta(days=2), "19:00"), agenda.add("car service", today + dt.timedelta(days=4), "10:00"), agenda.add("dentist", today + dt.timedelta(days=5), "15:00")
 for words in ("When is the football match?", "What is my next step?", "What time is the news?", "When is Christmas?", "What day is my birthday?", "Cancel the subscription", "Cancel the concert tickets order", "When does the shop open?"):
     assert (does(words) or {}).get("type") != "calendar", (words, does(words))
 import brain  # noqa: E402

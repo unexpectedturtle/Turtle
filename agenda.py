@@ -437,5 +437,6 @@ def run(action, reminders=None) -> str:
         return move(text, day, hour if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", hour) else "", action.get("bare") is True and bool(hour))
     if do == "when":
         found = find(re.sub(r"\bnext\b", "", text))
+        found = [e for e in found if not e["time"] or _start(e) >= dt.datetime.now()] or found          # the one of this morning is over
         return f"{_describe(found[0], True)}." if found else "I can't find that in your calendar."
     return read(day, str(action.get("span") or "day"), reminders)

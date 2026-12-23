@@ -105,6 +105,36 @@ late.reminders.next_look = 0
 late.reminders.pop_due()
 assert len(late.reminders.items) == 2                                      # read once, not again and again
 
+# made or cancelled while the old list is not known yet: nothing is claimed, nothing comes back, and any part of Turtle may read it first
+import threading  # noqa: E402
+
+old_time = time.time() + 86400
+wake = "Wake up! It's your alarm"
+json_text = json.dumps([{"text": wake, "due": old_time}, {"text": "Focus time is over", "due": old_time, "focus": 25},
+                        {"text": "study mode", "due": old_time, "repeat": "daily", "clock": "08:00", "routine": "study"}])
+own = config.DATA_DIR / "own.json"
+own.write_text(json_text, "utf-8")
+handle = hold(own)
+mine = tools.Reminders(own)
+mine.add(wake, at="6 am")
+assert mine.cancel("alarms", "all") == tools.IN_USE == mine.clear() == mine.stop_routine("study") and len(mine.items) == 1
+assert mine.time_left() != "Nothing is running."
+mine.start_timer("Focus time is over", 30, focus=30)
+kernel.CloseHandle(handle)
+mine.next_look = 0
+helper = threading.Thread(target=mine.describe)                             # another part of Turtle reads it first
+helper.start(), helper.join()
+assert len(mine.items) == 4 and [r["focus"] for r in mine.items if "focus" in r] == [30], mine.items
+assert len(mine.read_later) == 2                                            # not made now, so not "from the phone"
+assert mine.cancel("alarms", "all") == "Cancelled 2." and not mine.unsaved
+assert [r["text"] for r in tools.Reminders(own).items] == [r["text"] for r in mine.items] and len(mine.items) == 2
+own.write_text(json_text, "utf-8")
+handle = hold(own)
+mine = tools.Reminders(own)
+kernel.CloseHandle(handle)
+mine.next_look = 0
+assert mine.clear() == "All reminders cleared." and [r["text"] for r in mine.items] == ["study mode"]
+
 # one part of Turtle could not read a file, another part could: the first still may not save over it
 import threading  # noqa: E402
 

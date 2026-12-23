@@ -28,6 +28,11 @@ def locked(path) -> bool:
     return path in _locked()
 
 
+def trust(path):
+    """The caller knows everything that is in this file: it may save, whichever part of Turtle could not read it before."""
+    _locked().discard(path)
+
+
 _seen = threading.local()           # the lists this request could not read or save, because another program held them
 NAMES = {"todo.json": "your to-do list", "notes.json": "your notes", "calendar.json": "your calendar", "memory.json": "my memory"}
 
