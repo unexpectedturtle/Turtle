@@ -86,7 +86,7 @@ _TIME = r"\b(?:at|from|around|by) (\d{1,2}(?::[0-5]\d)?) ?(am|pm|a\.?m\.?|p\.?m\
 # The ones that have the same date every year
 HOLIDAYS = ((r"christmas eve", (12, 24)), (r"christmas(?: day)?", (12, 25)), (r"boxing day", (12, 26)), (r"new year'?s eve", (12, 31)), (r"new year(?:'?s)?(?: day)?", (1, 1)),
             (r"halloween", (10, 31)), (r"valentine'?s day", (2, 14)))
-_HOLIDAY = rf"(?:\bon |(?<=\balarm )for |(?<=\balarms )for )(?P<holiday>{'|'.join(words for words, _ in HOLIDAYS)})\b(?!'|-)(?: morning\b)?(?! (?:party|dinner|lunch|gifts?|presents?|card|tree|songs?|music|movie|eve)\b)"
+_HOLIDAY = rf"(?P<how>\bon |\bfor )(?P<holiday>{'|'.join(words for words, _ in HOLIDAYS)})\b(?!'|-)(?: morning\b)?(?! (?:shopping|party|dinner|lunch|gifts?|presents?|card|tree|songs?|music|movie|eve)\b)"
 
 
 def date_in(low: str):
@@ -94,8 +94,8 @@ def date_in(low: str):
     m, today, day = re.search(_DATE, low), dt.date.today(), None
     if not m:
         m = re.search(_HOLIDAY, low)
-        if not m:
-            return None, None
+        if not m or m["how"] == "for " and (not re.search(r"\balarms?\b|\bwake me\b", low) or re.search(rf"\b{_DAY}\b", low)):
+            return None, None                   # "buy gifts for Christmas" is no date
         month, number = next(date for words, date in HOLIDAYS if re.fullmatch(words, m["holiday"]))
         day = dt.date(today.year, month, number)
         return (day if day >= today else day.replace(year=today.year + 1)), m
@@ -428,7 +428,7 @@ def parse(raw: str):
         day, hour, rest = when_in(f"{m.group(1)} {m.group(2)}")
     else:
         m = re.fullmatch(rf"(?:(?:add|schedule|create|make|book|set up)|i(?:'ve got| have|'ve)(?: got)?|there(?:'s| is)) (.*\b{EVENT}s?\b.*)", raw, re.IGNORECASE)
-        if not m or re.search(r"\b(?:remind|alarm|timer|note|list|playlist|if|because|when|every|used to)\b", low):
+        if not m or re.match(r"make sure\b", low) or re.search(r"\b(?:remind|alarm|timer|note|list|playlist|if|because|when|every|used to)\b", low):
             return None
         day, hour, rest = when_in(m.group(1))
         if day is None and not hour:
@@ -436,7 +436,7 @@ def parse(raw: str):
     rest = re.sub(r"^(?:an?|the|my|that|that i have) ", "", rest, flags=re.IGNORECASE)
     if not rest or len(rest.split()) > 8 or re.search(r"[,;?]|\b(?:can|could|would) you\b", rest):
         return None                                 # a long story: the AI works out what you mean
-    if re.fullmatch(r"(?:08|09|10|11):\d\d", hour) and re.search(r"\b(?:party|dinner|concert|movie|cinema|show)\b", rest, re.IGNORECASE) \
+    if re.fullmatch(r"(?:08|09):\d\d", hour) and re.fullmatch(r"(?:[\w']+ ){0,2}(?:party|dinner|concert|movie|cinema|show)(?: (?:with|at|in|for|by) .+)?", rest, re.IGNORECASE) \
             and not re.search(r"\d ?[ap]\.?m\b|\bmorning\b|\b0\d:", low):
         hour = f"{int(hour[:2]) + 12}{hour[2:]}"        # nobody has a party at 8 in the morning
     return {"type": "calendar", "do": "add", "text": rest, "date": day.isoformat() if day else "", "at": hour}

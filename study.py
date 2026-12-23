@@ -153,7 +153,7 @@ def parse(t: str):
     m = re.fullmatch(rf"(?:practi[cs]e|learn|teach me)(?: some| my)? {_LANGUAGE}(?: words| with me)*|help me (?:practi[cs]e|learn) {_LANGUAGE}", t)
     if m:
         return {"type": "quiz", "topic": f"how to say common English words in {(m.group(1) or m.group(2)).title()}"}
-    m = re.fullmatch(rf"translate (?:this|that|it|what i copied|(?:this|the) text)(?: (?:in)?to {_LANGUAGE})?", t)
+    m = re.fullmatch(rf"translate (?:this|that|it|what i copied|(?:this|the) (?:text|page|article|paragraph|sentence))(?: (?:in)?to {_LANGUAGE})?", t)
     if m:
         return {"type": "copied", "do": "translate", "to": (m.group(1) or "english").title()}
     m = re.fullmatch(rf"(?:how (?:do|would|can) (?:you|i|we) say|what(?:'s| is)(?: the word for)?|translate|say) (.+?) (?:in|into|to) {_LANGUAGE}", t)

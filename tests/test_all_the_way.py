@@ -445,6 +445,63 @@ for words in ("Add milk to the shopping list and eggs to the to-do list", "Mark 
 import memory
 assert "Not" not in str(tools.quick_reply("My name is not Alex")) and "Not" not in str(tools.quick_reply("I'm called nothing special"))
 assert [does(f"Keyboard brightness {n}")["value"] for n in (0, 1, 2, 3, 100)] == [0, 1, 2, 3, 3]
+# "this page" and "it" are not the words themselves
+for words in ("Translate this page to English", "Translate this text to Spanish", "Translate this to Spanish"):
+    assert does(words)["type"] == "copied" and does(words)["do"] == "translate", (words, does(words))
+assert does("Translate this is my house to Spanish")["text"] == "this is my house"
+for words in ("Google it", "Google that", "Search for it on Google"):
+    assert tools.quick_reply(words) is None, (words, tools.quick_reply(words))
+assert does("Google it crowd")["query"] == "it crowd"
+# "it" is no task, "make sure" makes no event
+for words in ("I don't want to forget the milk, add it to my list", "Add it to my list", "Put that on my to-do list"):
+    assert tools.quick_reply(words) is None, (words, tools.quick_reply(words))
+assert does("Add it book to my list")["text"] == "it book"
+for words in ("Please make sure that I don't forget to call mom at 5", "Make sure I don't forget to call mom at 5", "Notify me at 5 to call mom", "Alert me at 5 to call mom", "Nudge me at 5 to call mom", "Make sure to remind me at 5 to call mom"):
+    action = does(words)
+    assert (action["type"], action.get("text"), action.get("at")) == ("set_reminder", "call mom", "5 pm"), (words, action)
+assert tools.quick_reply("Make sure the meeting is at 5") is None and tools.quick_reply("Alert me when it rains") is None
+# found by the review
+for words, hours in (("Cancel my alarms except the 7 am one", [7, 13, 14]), ("Cancel alarms except the 7 am one", [7, 13, 14]), ("Delete my reminders except call Bob", [7, 8, 13, 21]), ("Cancel my alarms but keep the 8 am one", [8, 13, 14])):
+    got, note = left_after(words)
+    assert got == hours, (words, got, note)
+several.items = []
+several.add("Wake up! It's your alarm", at="7 am", day="tomorrow"), several.add("call Bob", at="1 pm", day="tomorrow")
+note = tools.run_actions([does("Cancel all reminders except my alarm")], several)[0][0]
+assert ["alarm" in r["text"] for r in several.items] == [True], note
+def fresh(*made):
+    several.items = []
+    for text, at in made:
+        several.add(text, at=at, day="tomorrow")
+ALARM = "Wake up! It's your alarm"
+for made, words, left in (([(ALARM, "7 am"), (ALARM, "8 am")], "Cancel my alarms at two", 2), ([(ALARM, "7 am"), (ALARM, "8 am"), (ALARM, "9 am")], "Cancel my next two alarms", 3), ([(ALARM, "7 am"), (ALARM, "8 am")], "Cancel my two alarms", 0),
+                          ([(ALARM, "7 am"), ("call Bob", "1 pm"), ("eat", "2 pm")], "Cancel both reminders", 1), ([(ALARM, "7 am"), ("call Bob", "1 pm")], "Cancel both reminders", 2)):
+    fresh(*made)
+    note = tools.run_actions([does(words)], several)[0][0]
+    assert len(several.items) == left, (words, note, several.items)
+for words in ("Remind me to call Bob next week at 7", "Remind me to pay rent next month at 9", "Next week at 7 remind me to call Bob", "This weekend at 10 remind me to clean", "Remind me next week at 7 about the dentist", "Next week remind me at 7 to call Bob"):
+    assert tools.quick_reply(words) is None, (words, tools.quick_reply(words))
+for words in ("Wake me up for Christmas at 8 am", "Set an alarm for 8 am for Christmas"):
+    assert does(words)["day"] == next_date(12, 25), words
+assert does("Set an alarm on Friday at 7 am for Christmas shopping")["day"] == "friday"
+assert does("My bus leaves next week, remind me at 5 pm to study")["text"] == "study"
+for words in ("Text mom and dad I'm late", "text anna and bob i'm late", "Text Anna, Bob and Carl that I'm late", "Text mom and dad happy birthday"):
+    assert does(words)["type"] == "answer", (words, does(words))
+for words, say in (("Text mom and I love you", None), ("Text Anna bread and butter", "bread and butter"), ("Text Anna, I'm late and tired", "I'm late and tired")):
+    assert say is None or does(words)["say"] == say, (words, does(words))
+for words, hour in (("Add a meeting about the party tomorrow at 9", "09:00"), ("Add a party planning meeting on Friday at 10", "10:00"), ("Add a birthday party on Saturday at 11", "11:00"), ("Add a birthday party on Saturday at 8", "20:00")):
+    assert does(words)["at"] == hour, (words, does(words))
+for words in ("Play music tomorrow", "Play music later", "Play music at noon", "Play music at eight", "Play some jazz tomorrow"):
+    assert does(words)["type"] == "answer", (words, does(words))
+assert does("Play See You Tomorrow")["type"] == "play_music" and does("Play See You Later")["type"] == "play_music"
+assert (does("Remind me from 9 to 10 pm to study")["at"], does("Remind me from 11 to 1 pm to study")["at"]) == ("9 pm", "11 am")
+for words in ("How long until my next alarm?", "How long until my morning alarm?"):
+    assert "no" not in str(tools.quick_reply(words)).lower().split() and (tools.quick_reply(words) is None or "what" not in does(words)), words
+for words, minutes in (("Add 5 minutes to my pizza timer", 5), ("Take 5 minutes off my pizza timer", -5)):
+    several.items = []
+    several.add("Your pizza timer is done", minutes=20), several.add("Your timer is done", minutes=30)
+    tools.run_actions([does(words)], several)
+    left = {r["text"]: round((r["due"] - tools.time.time()) / 60) for r in several.items}
+    assert left == {"Your pizza timer is done": 20 + minutes, "Your timer is done": 30}, (words, left)
 # typed on the phone in small letters: a full stop ends a wish there too
 for written in ("Take a note: buy paint. Set a timer for 5 minutes", "Text Anna I'm late. Take a screenshot and send it to me", "Remember that I like tea. Set a timer for 5 minutes.",
                 "Remind me at 5 to call Bob. Add milk to my list", "Text Anna I met Dr. Smith today", "Take a note: ask Dr. Smith about it"):

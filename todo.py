@@ -210,6 +210,8 @@ def parse(raw: str):
     low = re.sub(r"\s+", " ", raw.lower()).strip(" .!?")
     raw = re.sub(r"\s+", " ", raw).strip(" .!?")
     m = re.fullmatch(rf"(?:add|put|write)(?: down)? (.+?),? (?:to|on|in|into) ({LIST})", raw, re.IGNORECASE)
+    if m and m.group(1).lower() in ("it", "that", "this", "them", "these", "those"):
+        return None                                 # the AI knows what you were talking about
     if m:
         what = re.sub(r" back$", "", m.group(1)) if low.startswith("put") else m.group(1)
         if re.search(r" (?:to|on) (?:the|my) (?:[\w-]+ )?list and ", what, re.IGNORECASE):
