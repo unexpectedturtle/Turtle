@@ -123,4 +123,20 @@ assert "example.com" in (config.DATA_DIR / "webcheck_record.txt").read_text(enco
 saved = webcheck.save(report, "web-test", "text")
 assert json.loads(saved.with_suffix(".json").read_text(encoding="utf-8"))["schema_version"] == 1
 server.shutdown()
+# a site that sends nonsense: the check goes on with what there is
+real_fetch, webcheck.PAUSE = webcheck.fetch, 0
+for location in ("http://[bad", "https://example.com:99999/", "https://example.com:abc/", "/caf\u00e9 menu"):
+    asked = []
+
+    def nonsense(scheme, host, port, path="/", verify=True):
+        path.encode("ascii")                                                 # http.client can't send anything else
+        assert " " not in path
+        asked.append(path)
+        return 301 if path == "/" else 200, [("location", location), ("strict-transport-security", "max-age=" + "9" * 5000)], "", {}
+
+    webcheck.fetch = nonsense
+    report = webcheck.inspect("example.com")
+    assert report["controls"][0]["status"] == "ok" and report["https"]["status"] in (200, 301), (location, report)
+    assert ("menu" in location) == ("/caf%C3%A9%20menu" in asked), asked
+webcheck.fetch = real_fetch
 print("Website check: all good")

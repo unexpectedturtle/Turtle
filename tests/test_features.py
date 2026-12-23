@@ -299,8 +299,15 @@ assert "Spanish" in action("practise Spanish with me")["topic"]
 for said, right, ok in (("It's Paris.", "Paris", True), ("I think the router", "a router", True), ("port 80", "80", True), ("8080", "80", False),
                         ("not Paris", "Paris", False), ("London", "Paris", False), ("photosinthesis", "Photosynthesis", True), ("", "Paris", False),
                         ("1", "10", False), ("3", "three", True), ("three copies", "3", True), ("thirty three", "three", False), ("33", "three", False), ("a hundred and five", "105", True),
-                        ("1,000", "a thousand", True), ("2-step verification", "two-step verification", True), ("X S S", "XSS", True), ("a V-P-N", "vpn", True), ("seven", "17", False)):
+                        ("1,000", "a thousand", True), ("2-step verification", "two-step verification", True), ("X S S", "XSS", True), ("a V-P-N", "vpn", True), ("seven", "17", False),
+                        ("four four three", "443", True), ("port three three eight nine", "3389", True), ("four four three", "44", False), ("four or five", "45", False), ("ports 20 21", "2021", False)):
     assert study.same(said, right) is ok, (said, right)
+# the opposite often sounds almost the same: never counted without asking the AI
+for wrong, right in (("asymmetric encryption", "symmetric encryption"), ("decryption", "encryption"), ("HTTPS", "HTTP"), ("Mars or Venus", "Venus"), ("private key or public key", "public key"),
+                     ("outbound traffic", "inbound traffic"), ("SFTP", "FTP")):
+    assert not study.same(wrong, right), (wrong, right)
+for said, right in (("photo synthesis", "photosynthesis"), ("authentification", "authentication"), ("ransomwear", "ransomware"), ("SQL injections", "SQL injection")):
+    assert study.same(said, right), (said, right)
 replies = {"judged": []}
 
 

@@ -51,11 +51,18 @@ def same(said, answer) -> bool:
     said, answer = _plain(said), _plain(answer)
     if not said or not answer:
         return False
+    said = re.sub(r"(?<!\d)\d(?: \d)+(?!\d)", lambda m: m.group().replace(" ", ""), said)                    # "four four three" is 443
     if re.search(r"\d", answer) or re.search(r"\d", said):          # 80 is not 8080
         return bool(re.search(rf"(?<![\d.]){re.escape(answer)}(?![\d.])", said))
     if re.search(r"\b(?:not|never|no)\b", said) and not re.search(r"\b(?:not|never|no)\b", answer):
         return False
-    return f" {answer} " in f" {said} " or difflib.SequenceMatcher(None, said, answer).ratio() > 0.86
+    if re.search(r"\bor\b", said) and not re.search(r"\bor\b", answer):
+        return False                                                # "Mars or Venus" is a guess
+    if f" {answer} " in f" {said} ":
+        return True
+    pairs = list(zip(said.split(), answer.split())) if len(said.split()) == len(answer.split()) else [(said, answer)]
+    return (len(answer) > 6 and all(one[0] == other[0] for one, other in pairs)                       # not "asymmetric" for "symmetric", or HTTPS for HTTP
+            and difflib.SequenceMatcher(None, said, answer).ratio() > 0.86)
 
 
 SKIP = re.compile(r"(?:skip(?: it| this(?: one)?| the question)?|pass(?: (?:it|(?:the|this|that)(?: question| one)?))?|passive question|next(?: question| one)?|(?:i )?(?:don't|do not) know(?: it| that)?|"

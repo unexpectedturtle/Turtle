@@ -97,12 +97,17 @@ def follow(scheme, host, port, verify=True):
                                                      target[3], "", "")), "status": status})
         if status not in (301, 302, 303, 307, 308) or not location:
             break
-        following = urllib.parse.urlsplit(urllib.parse.urljoin(hops[-1]["url"], location))
+        try:
+            following = urllib.parse.urlsplit(urllib.parse.urljoin(hops[-1]["url"], location))
+            following.port
+        except ValueError:
+            hops.append({"url": location[:150], "status": "a broken address: not followed"})
+            break
         if following.scheme not in ("http", "https") or not same_site(host, following.hostname or ""):
             hops.append({"url": f"{following.scheme}://{following.hostname}", "status": "another site: not followed"})
             break
-        target = (following.scheme, following.hostname, following.port,
-                  (following.path or "/") + (f"?{following.query}" if following.query else ""))
+        target = (following.scheme, following.hostname, following.port, urllib.parse.quote(
+            (following.path or "/") + (f"?{following.query}" if following.query else ""), safe="/?%:@!$&'()*+,;=~-._[]"))
         time.sleep(PAUSE)
     return hops, status, headers, body, tls
 
@@ -116,7 +121,7 @@ def check_headers(headers, https: bool) -> list:
         found.append({"check": name, "status": "ok" if ok else "missing", "detail": detail, "advice": "" if ok else advice})
 
     hsts = one.get("strict-transport-security", "")
-    age = re.search(r"max-age=(\d+)", hsts)
+    age = re.search(r"max-age=(\d{1,20})", hsts)
     add("HSTS", bool(https and age and int(age.group(1)) > 0), hsts or "not sent",
         "Send Strict-Transport-Security: max-age=31536000 over HTTPS.")
     policy = one.get("content-security-policy", "")
@@ -219,7 +224,7 @@ def inspect(host: str, port=None, scheme=None) -> dict:
             except ssl.SSLCertVerificationError as error:
                 report["problems"].append(f"The certificate is not trusted: {error.verify_message}")
                 seen[kind] = follow(kind, host, port, verify=False)
-        except (OSError, http.client.HTTPException) as error:
+        except (OSError, http.client.HTTPException, ValueError) as error:
             report[kind] = {"error": str(error)[:150]}
         else:
             hops, status, _, _, tls = seen[kind]
