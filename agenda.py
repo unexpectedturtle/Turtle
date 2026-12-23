@@ -359,7 +359,12 @@ def parse(raw: str):
         m = re.fullmatch(rf"(?:when(?:'s| is)) (?:my |the )?(?:next )?(.*{EVENT}.*)", low)
         if m and find(m.group(1)):
             return {"type": "calendar", "do": "when", "text": m.group(1)}
-        asks = re.match(rf"(?:what(?:'s| is)(?: there)?(?: next| coming up)? (?:on|in) {book}|what(?:'s| is) {book}(?: like)?|what(?:'s| is) (?:my day|my week) like|what do i have(?: on| planned)?|"
+        if re.fullmatch(r"(?:what|when)(?:'s| is) my next (?:event|appointment|plan|thing)", low):
+            return {"type": "calendar", "do": "read", "span": "next"}
+        m = re.fullmatch(r"(?:when|what time|what day|which day)(?:'s| is| does| do i have) (?:my|the) (.{3,60}?)(?: start| begin| again)?", low)
+        if m and find(m.group(1)):                  # only what is really in the calendar: "when is the concert?"
+            return {"type": "calendar", "do": "when", "text": m.group(1)}
+        asks = re.match(rf"(?:what am i doing (?=on|today|tomorrow|tonight|this|next)|what(?:'s| is)(?: there)?(?: next| coming up)? (?:on|in) {book}|what(?:'s| is) {book}(?: like)?|what(?:'s| is) (?:my day|my week) like|what do i have(?: on| planned)?|"
                         rf"what have i got(?: on)?|(?:show|read|tell|check)(?: me)? {book}|do i have (?:anything|something|any (?:meetings?|events?|plans?|appointments?|exams?|class(?:es)?|lessons?))(?: on| planned)?|"
                         rf"am i (?:free|busy)|what(?:'s| is) next in {book})\b", low)
         if asks:
@@ -383,7 +388,8 @@ def parse(raw: str):
         words = re.sub(rf"\s*(?:from|out of|off) {book}", "", raw.split(" ", 1)[1], flags=re.IGNORECASE)
         words = re.sub(rf"\b({_DAY})['\u2019]s\b", r"\1", words, flags=re.IGNORECASE)           # "tomorrow's meeting"
         named = re.search(rf"(?:from|out of|off) {book}\b", low)
-        if named or (re.search(rf"\b{EVENT}\b", low) and not re.search(r"\b(?:reminder|alarm|timer)s?\b", low) and find(when_in(words)[2])):
+        mine = re.match(r"cancel (?:my|the) ", low) or re.search(rf"\b{EVENT}\b", low)               # "cancel the car service": if it is in there
+        if named or (mine and not re.search(r"\b(?:reminder|alarm|timer)s?\b", low) and find(when_in(words)[2])):
             return {"type": "calendar", "do": "remove", "text": words}
     # --- adding something
     m = re.fullmatch(rf"(?:add|put|schedule|create|make|book|write|set up) (.+?) (?:to|in|into|on) {book}\b ?(.*)", raw, re.IGNORECASE)

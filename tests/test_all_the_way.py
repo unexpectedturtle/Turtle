@@ -159,6 +159,23 @@ for words, name in (("Add parents evening to my calendar tomorrow at 7 pm", "Par
     text = (does(words) or {}).get("text", "")
     assert re.sub(r"^(?:a|an|the) ", "", text, flags=re.I).capitalize() == name, (words, does(words))
 
+# questions about what is really in the calendar are answered at once
+import store  # noqa: E402
+
+store.write_json(agenda._file(), [])
+agenda.add("concert", today + dt.timedelta(days=2), "19:00"), agenda.add("car service", today + dt.timedelta(days=4), "10:00"), agenda.add("dentist", today + dt.timedelta(days=5), "15:00")
+for words, part in (("When is the concert?", "7 PM"), ("What time is my car service?", "10 AM"), ("What day is the car service?", "10 AM"), ("When does the concert start?", "7 PM"),
+                    ("What's my next event?", "oncert"), ("When is my next appointment?", "oncert"), (f"What am I doing on {today + dt.timedelta(days=2):%A}?", "oncert")):
+    action = does(words)
+    assert action and action["type"] == "calendar" and part in agenda.run(action), (words, action)
+for words in ("When is the football match?", "What time is the news?", "When is Christmas?", "What day is my birthday?", "Cancel the subscription", "Cancel the concert tickets order", "When does the shop open?"):
+    assert (does(words) or {}).get("type") != "calendar", (words, does(words))
+import brain  # noqa: E402
+
+assert brain.from_phone(does("When is the concert?")) and not brain.from_phone(does("Cancel the car service"))       # the phone may read the calendar, not empty it
+assert does("Cancel the car service")["do"] == "remove" and "ar service" in agenda.run(does("Cancel the car service")) and sorted(e["text"] for e in agenda.events()) == ["Concert", "Dentist"]
+store.write_json(agenda._file(), [])
+
 import memory  # noqa: E402
 memory.forget_all()
 r = tools.Reminders(config.DATA_DIR / "all_the_way.json")

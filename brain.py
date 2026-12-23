@@ -147,6 +147,7 @@ def from_phone(action) -> bool:
             or kind == "reminders" and do in ("list", "left")
             or kind == "todo" and do in ("add", "read", "done")
             or kind in ("calendar", "note") and do in ("add", "read")
+            or kind == "calendar" and do == "when"                               # "when is the dentist?" is reading too
             or kind == "laptop" and do in PHONE_LAPTOP
             or kind == "media" and action.get("key") in ("play_pause", "play_pause_off", "next", "previous", "volume_up", "volume_down", "mute"))
 
