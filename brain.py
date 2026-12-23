@@ -93,7 +93,9 @@ CLAIMS = re.compile(r"(?:(?:okay|ok|sure|alright)[,.!]? )?(?:i(?:'m| am) )?(?:no
 _THINGS = r"(?:alarm|reminder|timer|event|meeting|appointment|note|task|calendar|to-?do list)s?"
 _DID = r"(?:cancel+ed|deleted|removed|moved|changed|set|added|cleared|saved|rescheduled|updated|stopped|turned off)"
 CLAIMS_YOURS = re.compile(rf"\bi(?:'ve| have)?(?: just| now)? {_DID}\b[^.!?]*\b{_THINGS}\b|\b(?:your|the|that)\b[^.!?]*\b{_THINGS} (?:is|are|has been|have been)(?: now)? {_DID}\b|^\W*(?:(?:okay|ok|sure|done|alright)\W+)?{_THINGS} {_DID}\b", re.I)
-_ASKS = re.compile(r"\W*(?:(?:hey|so|and|but|okay|ok|well) )*(?:did|do|does|have|has|is|are|was|were|what|when|where|who|why|how|which|tell me)\b", re.I)
+CHANGES = {"set_reminder", "clear_reminders", "note", "todo", "calendar", "focus", "pomodoro", "remember"}
+_ASKS = re.compile(r"\W*(?:(?:hey|so|and|but|okay|ok|well) )*(?:(?:did|do|does|have|has|had|is|are|am|was|were|should|check|really|what|when|where|who|why|how|which|tell me|right)\b|"
+                   r"(?:can|could|will|would) (?!you\b)|(?:can|could|will|would) you (?:please )?(?:check|tell|see|say|explain|remember)\b)", re.I)
 
 
 ASKED = re.compile(r"\?|\b(tell me|give me|let me know)\b", re.IGNORECASE)     # Turtle is waiting for an answer
@@ -248,7 +250,9 @@ class Brain:
                 return answer, False
         made, self.made = self.made, None
         if made and not self.remote:
+            self.made = made                      # if a file is in use, it can be said again
             about_it = followup.answer(text, made, self.reminders)
+            self.made = None
             if about_it:
                 final, self.made = (store.held(), made) if store.held() else about_it          # in use: it can be tried again
                 self.last_source, self.private = "instant", False
@@ -277,14 +281,14 @@ class Brain:
             say, actions = reply["say"], reply["actions"]
             if not actions and self.last_source == "ollama" and CLAIMS.fullmatch(say.strip()):
                 say = "I can't do that one yet."
-            if not actions and CLAIMS_YOURS.search(say) and not _ASKS.match(text):
-                say = "I haven't changed anything yet. Say it plainly, for example: cancel my alarm at seven, or move my meeting to Friday."
             if self.last_source == "ollama" and NO_REQUEST.fullmatch(text):
                 actions = [a for a in actions if isinstance(a, dict) and a.get("type") == "sleep"]
             # From the phone, the stricter from_phone() below does this, and says so when it drops something.
             actions = [a for a in actions if isinstance(a, dict) and (self.remote or allowed(a))]
             if any(a.get("type") == "clear_reminders" for a in actions) and not self.remote and not followup.EVERYTHING.search(text):
                 actions, say = [a for a in actions if a.get("type") != "clear_reminders"], followup.WHICH         # "cancel it" is not "cancel all of them"
+            if CLAIMS_YOURS.search(say) and not _ASKS.match(text) and not any(a.get("type") in CHANGES for a in actions):
+                say = "I haven't changed anything yet. Say it plainly, for example: cancel my alarm at seven, or move my meeting to Friday."
             for a in actions:                     # small AIs are bad at dates: use the day and time you really said
                 if a.get("type") == "calendar" and a.get("do") == "add":
                     import agenda
@@ -352,7 +356,7 @@ class Brain:
             say_now("Okay, one second.")
         before, only_thanks = followup.look(actions, self.reminders), all(isinstance(a, dict) and a.get("type") == "sleep" for a in actions)
         notes, sleep, replace = tools.run_actions(actions, self.reminders)
-        self.made = followup.made(actions, before, self.reminders) or (made if actions and only_thanks else None)          # "Thanks." - "Cancel it."
+        self.made = followup.made(actions, before, self.reminders, text) or (made if actions and only_thanks else None)          # "Thanks." - "Cancel it."
         if not self.remote:
             import habits
             habits.note(actions)

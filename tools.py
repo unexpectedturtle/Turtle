@@ -521,7 +521,7 @@ class Reminders:
                 when = dt.datetime.fromtimestamp(matches[0]["due"] + minutes * 60)
             else:
                 bare = re.fullmatch(r"(?:[1-9]|1[0-2])(?::\d\d)?", at)            # "8": in the morning if the old one was
-                times = [_parse_clock_time(t) for t in ((at + " am", at + " pm") if bare else (at,))] if at or not day else [old]
+                times = [_parse_clock_time(t) for t in ((at + " pm", at + " am") if bare else (at,))] if at or not day else [old]
                 if None in times:
                     return "Sorry, I didn't catch the new time."
                 when = min((dt.datetime.combine(old.date(), t.time()) for t in times), key=lambda w: abs(w - old))

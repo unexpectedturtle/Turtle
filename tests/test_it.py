@@ -98,7 +98,7 @@ extras.add_note("the older note")
 answer, b, new = talk("Add milk to my to-do list.", "Delete the last note.")
 assert "Milk" in todo.open_tasks() and "The older note" not in extras.notes(), answer
 answer, b, new = talk("Set a timer for 5 minutes.", "Cancel that alarm.", ai=CLEAR)
-assert not new and not asked, answer                     # "that alarm" is the timer you have just set, never your daily alarm
+assert len(new) == 1 and not asked and "just" in answer, answer           # there is a daily alarm too: ask, never guess
 for first, then in (("Set a timer for 5 minutes.", "Cancel that timer."), ("Set an alarm for 7 am.", "Delete this alarm."), ("Remind me tomorrow at 6 pm to call Bob.", "Cancel that reminder.")):
     answer, b, new = talk(first, then)
     assert not new and not asked, (first, then, answer)
@@ -147,6 +147,37 @@ tools.run_actions, run = lambda actions, reminders: ([], True, False) if actions
 answer, b, new = talk("Set an alarm for 7 am.", "Play Despacito.", "No, cancel that.")
 assert len(new) == 1, answer
 tools.run_actions = run
+# found by the second review
+for first, then, clock in (("Set an alarm for 9 pm.", "Change it to 10 am.", "10:00"), ("Remind me at 6 pm to call Bob.", "Make it 10 am.", "10:00"), ("Set an alarm for 5 am.", "Make it noon.", "12:00"), ("Set an alarm for 9 am.", "Make it 11:30 pm.", "23:30"),
+                           ("Set an alarm for 9 pm.", "Make it 12.", "00:00"), ("Set an alarm for 10 am.", "Make it 12.", "12:00"), ("Set an alarm for 9 am.", "Make it 3.", "15:00"), ("Set an alarm for 9 am tomorrow.", "Make it 3.", "15:00"), ("Set an alarm for 6 am.", "Make it 12.", "12:00"), ("Set an alarm for 10 am.", "Make it 12:15 am.", "00:15")):
+    answer, b, new = talk(first, then)
+    assert at(new) == clock and not asked, (first, then, answer)
+for first, then, minutes in (("Set a timer for 60 minutes.", "Make it 45.", 45), ("Set a timer for 90 seconds.", "Make it 45.", 0.75), ("Remind me in 10 minutes to call Bob.", "Make it 15.", 15), ("Set a timer for 5 minutes.", "Sorry, I meant one minute.", 1),
+                             ("Set a timer for one hour.", "Make it two.", 120), ("Set a timer for ten.", "Make it 12.", 12), ("Set a timer for 5 minutes.", "No, one hour.", 60), ("Set a timer for 1 hour and 30 minutes.", "Make it 45 minutes.", 45)):
+    answer, b, new = talk(first, then)
+    assert len(new) == 1 and abs(new[0]["due"] - time.time() - minutes * 60) < 4 and not asked, (first, then, answer)
+answer, b, new = talk("Set a timer for 5 minutes.", "Change it to two hours.", "Make it 3.")
+assert abs(new[0]["due"] - time.time() - 3 * 3600) < 4, answer
+answer, b, new = talk("Set a timer for 20 minutes.", "Remind me at 6 pm tomorrow to call Bob.", "Cancel that timer.")
+assert len(new) == 2 and "just" in answer, (answer, new)
+answer, b, new = talk("Set a timer for 20 minutes.", "Remind me at 6 pm tomorrow to call Bob.", "Cancel that timer.", "Cancel it.")
+assert [r["text"] for r in new] == ["Your timer is done"], (answer, new)
+# a saved list that is read in later is not new
+reminders = tools.Reminders()
+reminders.items, reminders.unread, reminders.next_look = [], True, 0
+assert followup.look([{"type": "set_reminder"}], reminders) is None
+# the list can be read but not saved: "undo that" can be said again
+b = brain.Brain(tools.Reminders())
+b.ask = lambda *a, **k: {"say": "x", "actions": []}
+b.handle("Take a note: the fox is late.")
+write = store.write_json
+def full(path, data, *a, **k):
+    store._in_use(path)
+    raise PermissionError("held")
+store.write_json = full
+assert "nother program" in b.handle("Undo that.")[0]
+store.write_json = write
+assert "gone" in b.handle("Undo that.")[0] and "The fox is late" not in extras.notes()
 # a list that another program holds: the answer is about the right thing, and nothing old counts as new
 holding = {"on": False}
 read = store.read_json
@@ -195,11 +226,15 @@ assert tools.quick_reply("How many people are on the list of presidents?") is No
 # the AI says it did it, but did nothing: Turtle never repeats that
 for said, claim, honest in (("Get rid of my alarm somehow", "Okay, I've cancelled your alarm.", False), ("Shift the gym thing a bit", "Done, I moved your gym event to five.", False), ("Put the owl reminder at nine instead", "Your reminder is now set for nine.", False),
                             ("Kill the timer thing", "Timer cancelled.", False), ("Wipe the third note", "I've deleted that note.", False), ("Did you set my alarm?", "Yes, I set your alarm for seven.", True), ("How do people set an alarm?", "Your alarm is set in the clock app.", True),
-                            ("Tell me a story about a timer", "The timer was set, and the owl deleted the note.", True), ("Get rid of my alarm somehow", "Which alarm should I cancel?", True), ("Get rid of my alarm somehow", "I can't cancel your alarm myself.", True)):
+                            ("Can you check if my alarm is set?", "Yes, your alarm is set for seven.", True), ("Will my alarm ring tomorrow?", "Yes, your alarm is set for seven.", True), ("Really?", "Yes, I've cancelled your timer.", True),
+                            ("Can you get rid of my alarm?", "Okay, I've cancelled your alarm.", False), ("Could you please push the exam?", "I've moved your exam event.", False), ("Tell me a story about a timer", "The timer was set, and the owl deleted the note.", True), ("Get rid of my alarm somehow", "Which alarm should I cancel?", True), ("Get rid of my alarm somehow", "I can't cancel your alarm myself.", True)):
     b = brain.Brain(tools.Reminders())
     b.ask = lambda *a, claim=claim, **k: {"say": claim, "actions": []}
     answer = b.handle(said)[0]
     assert (answer == claim) == honest, (said, claim, answer)
+for fake in ({"type": "calendar", "do": "remove", "text": "x"}, {"type": "cancel_reminder"}, {"type": 5}):            # a job that doesn't exist, or isn't allowed
+    b.ask = lambda *a, fake=fake, **k: {"say": "I've removed your meeting.", "actions": [fake]}
+    assert "haven't" in b.handle("Kick the meeting out")[0], fake
 b.ask = lambda *a, **k: {"say": "Okay, I set your alarm.", "actions": [{"type": "set_reminder", "text": "Wake up!", "at": "07:00"}]}
 assert "7:00 AM" in b.handle("Get me up around seven somehow, use an alarm")[0]
 print("no empty claims: ok")

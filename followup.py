@@ -25,11 +25,10 @@ EVERYTHING = re.compile(r"\b(?:reminders|alarms|timers|them|both|everything)\b|\
 class Made:
     """The things your last wish made, and how you said it."""
 
-    def __init__(self, items=(), day=False, relative=False):
+    def __init__(self, items=(), day=False, unit=""):
         self.items = list(items)            # (kind, the thing itself)
         self.day = day                      # you named a day
-        self.relative = relative            # you said "in 10 minutes"
-        self.at = time.time()
+        self.unit = unit                    # you said "in 10 minutes", so "make it 15" means minutes too; "" after a clock time
 
     def __bool__(self):
         return bool(self.items)
@@ -51,6 +50,8 @@ def _look(kind: str, reminders) -> list:
 
 def look(actions: list, reminders):
     """What there is before these actions, of the kinds they make. None: nothing is made, or a list is in use and can't be compared."""
+    if reminders.unread:
+        return None                             # saved ones that are read in later are not new
     kinds = {MAKERS[a["type"]] for a in actions if isinstance(a, dict) and isinstance(a.get("type"), str) and a["type"] in MAKERS}
     before, held = {}, store.held()
     for kind in kinds:
@@ -61,7 +62,12 @@ def look(actions: list, reminders):
     return before or None
 
 
-def made(actions: list, before, reminders) -> Made:
+def _unit(words: str) -> str:
+    units = re.findall(r"\b(hour|hr|minute|min|second|sec)s?\b", words.lower())
+    return {"h": "hours", "m": "minutes", "s": "seconds"}[units[0][0]] if units else "minutes"
+
+
+def made(actions: list, before, reminders, text="") -> Made:
     """What is new since that look."""
     if not before:
         return Made()
@@ -76,7 +82,7 @@ def made(actions: list, before, reminders) -> Made:
         store.start_watching()
         return Made()
     times = [a for a in actions if isinstance(a, dict) and a.get("type") == "set_reminder"]
-    return Made(found, any(a.get("day") for a in times), any(a.get("minutes") for a in times))
+    return Made(found, any(a.get("day") for a in times), _unit(text) if any(a.get("minutes") for a in times) else "")
 
 
 def _tidy(text: str) -> str:
@@ -94,7 +100,7 @@ def answer(text: str, it: Made, reminders):
     if len(it.items) != 1:
         return None
     m, (kind, one) = CHANGE.fullmatch(words), it.items[0]
-    if not m or kind not in ("reminder", "calendar") or _A_MOMENT.fullmatch(m["rest"]) and not m["verb"]:
+    if not m or kind not in ("reminder", "calendar") or _A_MOMENT.fullmatch(m["rest"]) and not m["verb"] and "wait" in m["lead"]:
         return None
     if not (m["verb"] or _CORRECTS.search(m["lead"]) or _SHIFT.fullmatch(m["rest"])):
         return None
@@ -103,14 +109,18 @@ def answer(text: str, it: Made, reminders):
     if not said:
         return None
     after = made([], before, reminders)
-    after.day, after.relative = it.day or day, it.relative
+    after.day, after.unit = it.day or day, _unit(words) if it.unit and re.search(r"\b(?:hour|min|sec)", words) else it.unit
     return said, after or it
 
 
 def _cancel_it(m, words: str, it: Made, reminders):
     place = {"calendar": "calendar", "notes": "note"}.get(m["place"], "todo") if m["place"] else None
-    if place and any(kind != place for kind, _ in it.items) or m["named"] and not all(_is_a(m["named"], *one, exact="the last" in words) for one in it.items):
-        return None                                             # "delete the last note" after a task was added
+    if place and any(kind != place for kind, _ in it.items) or m["named"] and any(_name(*one) != m["named"] for one in it.items):
+        timed = m["named"] in ("timer", "alarm", "reminder") and all(kind == "reminder" for kind, _ in it.items)
+        if place or not timed or "the last" in words:
+            return None                                         # "delete the last note" after a task was added
+        if any(_name("reminder", r) == m["named"] for r in _look("reminder", reminders) if ("reminder", r) not in it.items):
+            return f"Do you mean the {_name(*it.items[0])} you just set, or your {m['named']}? Say cancel it for the one you just set.", it
     several = m["all"] or m["both"]
     if several and len(it.items) == 1:
         return None                                             # "all of them" is more than the one that was just made
@@ -119,13 +129,11 @@ def _cancel_it(m, words: str, it: Made, reminders):
     return " ".join(_cancel(kind, one, reminders) for kind, one in reversed(it.items)), Made()
 
 
-def _is_a(name: str, kind: str, one, exact: bool) -> bool:
+def _name(kind: str, one) -> str:
     if kind != "reminder":
-        return name == {"note": "note", "todo": "task", "calendar": "event"}[kind]
-    if not exact:                                                # "that alarm" may well be the timer
-        return name in ("timer", "alarm", "reminder")
+        return {"note": "note", "todo": "task", "calendar": "event"}[kind]
     said = one["text"].lower()
-    return name == ("timer" if re.search(r"\btimer\b", said) else "alarm" if said.startswith("wake up") else "reminder")
+    return "timer" if re.search(r"\btimer\b", said) else "alarm" if said.startswith("wake up") else "reminder"
 
 
 def _cancel(kind, one, reminders) -> str:
@@ -186,12 +194,11 @@ def _change_reminder(one, rest: str, it: Made, reminders):
         minutes = _shift(rest)
         return minutes and reminders.move("reminder", minutes=minutes, only=one), False
     span = re.fullmatch(rf"(?P<how>in |to |for )?(?P<span>{tools._SPAN})", rest)
-    if timer and not span:                                      # "make it 10": in the unit you used before
-        number, whole = re.fullmatch(rf"(?:to |for )?({tools._NUMBER})", rest), (one["due"] - it.at) / 60
-        unit = "hours" if whole > 59 and abs(whole / 60 - round(whole / 60)) < 0.01 else "seconds" if whole < 0.99 else "minutes"
-        span = number and re.fullmatch(r"(?P<how>)(?P<span>.+)", f"{number[1]} {unit}")
+    if it.unit and not span:                                    # "make it 10": in the unit you used before
+        number = re.fullmatch(rf"(?:to |for )?({tools._NUMBER})", rest)
+        span = number and re.fullmatch(r"(?P<how>)(?P<span>.+)", f"{number[1]} {it.unit}")
     if span:
-        minutes = _minutes(span["span"]) if timer or it.relative or span["how"] == "in " else None
+        minutes = _minutes(span["span"]) if timer or it.unit or span["how"] == "in " else None
         said = minutes and reminders.move("reminder", minutes=minutes - (one["due"] - now) / 60, only=one)
         return (f"Timer set for {tools._say_duration(minutes)} instead." if said and timer and said.startswith("Okay") else said), False
     date, rest = _date(re.sub(r"^(?:to|for|until|till) (?=\S)", "", rest))
@@ -209,11 +216,12 @@ def _change_reminder(one, rest: str, it: Made, reminders):
     if day or it.day or one.get("repeat"):
         return reminders.move("reminder", at=clock, day=day, only=one), bool(day)
     old = dt.datetime.fromtimestamp(one["due"])                 # no day was ever named: the next time the clock shows it
-    both = [tools._parse_clock_time(c) for c in ((f"{clock} am", f"{clock} pm") if re.fullmatch(r"(?:[1-9]|1[0-2])(?::\d\d)?", clock) else (clock,))]
+    both = [tools._parse_clock_time(c) for c in ((f"{clock} pm", f"{clock} am") if re.fullmatch(r"(?:[1-9]|1[0-2])(?::\d\d)?", clock) else (clock,))]
     if None in both:
         return None, False
-    when = min(both, key=lambda w: abs(dt.datetime.combine(old.date(), w.time()) - old))
-    return reminders.move("reminder", at=f"{when:%H:%M}", day=when.date().isoformat(), only=one), False
+    late = dt.timedelta(days=1)                                 # from 9 pm to "12" is midnight, not noon
+    when = min(both, key=lambda w: min(abs(dt.datetime.combine(old.date(), w.time()) + more - old) for more in ((dt.timedelta(), late) if w.hour == 0 and old.hour >= 19 else (dt.timedelta(),))))
+    return reminders.move("reminder", at=f"{when:%I:%M %p}", day=when.date().isoformat(), only=one), False
 
 
 def _change_event(one, rest: str):
