@@ -113,8 +113,8 @@ def parse(text: str):
 
 
 _CODE = re.compile(r"\w*code\w*|\b(?:otp|pins?|2fa|kod\w*|verif\w*|password\w*|parol\w*|şifr\w*|пароль\w*|код\w*)\b|\b(?:log|sign) ?in\b", re.I)
-_SECRET = re.compile(r"\b(?=\w*\d)(?!\d{1,2}[ap]m\b)[A-Za-z0-9]{4,}\b|\d[\d -]{2,}\d")            # 482913, 123-456, F4K2P
-_PASSWORD_IS = re.compile(r"\b(?:password|passcode|parol\w*|şifr\w*|пароль)\b[^.?!]{0,20}(?:\bis\b|:)", re.I)
+_SECRET = re.compile(r"\b(?=\w*\d)(?!\d{1,3}(?:[ap]m|st|nd|rd|th|min|mins|sec|km|kg|gb|mb|eur|usd)\b)[A-Za-z0-9]{4,}\b|\d[\d -]{2,}\d")            # 482913, 123-456, F4K2P
+_PASSWORD_IS = re.compile(r"\b(?:password|passcode|parol\w*|şifr\w*|пароль)\b(?:['\u2019]s\b|[^.?!]{0,60}(?:\bis\b|:))", re.I)
 
 
 def keeps_a_code(text: str, who="") -> bool:

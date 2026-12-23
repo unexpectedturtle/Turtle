@@ -25,8 +25,8 @@ def kept():
     return [(e["text"], e["date"], e["time"]) for e in agenda.events()]
 
 
-# nothing with that name: the AI looks at it, and alarms still go their own way
-assert (does("Move my dentist appointment to Friday") or {}).get("type") != "calendar"
+# nothing with that name: you hear so (the AI can't move things, it would add a second one)
+assert "can't find" in say("Move my dentist appointment to Friday") and not agenda.events()
 agenda.add("Dentist appointment", soon, "15:00")
 agenda.add("Meeting with Bob", soon, "10:00")
 day = f"{later:%A}"
@@ -42,6 +42,27 @@ agenda.add("Meeting with Anna", soon, "12:00")
 before = kept()
 assert "Tell me which" in say("Move my meeting to 6 pm") and kept() == before
 assert say("Move my meeting with Anna to 6 pm").startswith("Moved") and ("Meeting with Anna", soon.isoformat(), "18:00") in kept()
+
+# the ways people say it
+for event in agenda.events():
+    agenda.remove(event["text"])
+start, end = today + dt.timedelta(days=3), today + dt.timedelta(days=5)
+nth = lambda d: f"{d.day}{'th' if d.day in (11, 12, 13) else {1: 'st', 2: 'nd', 3: 'rd'}.get(d.day % 10, 'th')}"
+for words, day_wanted, hour in ((f"Move my meeting from {start:%A} to {end:%A}", end, "15:00"), (f"Move {start:%A}'s meeting to {end:%A}", end, "15:00"), ("Move my meeting to 5 o'clock", start, "17:00"), ("Move my meeting to half past 4", start, "16:30"),
+                                (f"Move my meeting to 4 on {end:%A}", end, "16:00"), (f"Move my meeting to the {nth(end)}", end, "15:00"), ("Move my meeting from 3 to 5", start, "17:00"), ("Can you move my meeting to 6 pm please", start, "18:00"), ("Move my meeting to 9 in the morning", start, "09:00")):
+    agenda.add("Meeting", start, "15:00")
+    said = say(words)
+    assert said.startswith("Moved") and kept() == [("Meeting", day_wanted.isoformat(), hour)], (words, said, kept())
+    agenda.remove("Meeting")
+agenda.add("Flight to London", start, "15:00")
+assert say(f"Move my flight to London to {end:%A}").startswith("Moved") and kept() == [("Flight to London", end.isoformat(), "15:00")]
+agenda.remove("Flight")
+agenda.add("Dinner", start, "19:00")
+assert say("Move my dinner to 9").startswith("Moved") and kept() == [("Dinner", start.isoformat(), "21:00")], kept()      # an evening thing stays in the evening
+for words in (f"Move my dinner to {end:%A} morning", "Move my dinner to a better time"):                                # not clear: it asks, and changes nothing
+    assert does(words)["type"] == "answer" and "time" in does(words)["text"] and kept() == [("Dinner", start.isoformat(), "21:00")], (words, does(words))
+agenda.remove("Dinner")
+agenda.add("Meeting with Anna", soon, "18:00")
 
 # a time that has passed, or a disk that is full: the old one stays
 before = kept()

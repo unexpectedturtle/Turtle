@@ -126,8 +126,15 @@ def remove(spoken) -> str:
     return f"I took {task} off your list."
 
 
+def _keep_copy(saved):
+    """In case it was said by mistake."""
+    store.try_write_json(_file().with_name("todo_deleted.json"), saved)
+
+
 def clear(finished_only=False) -> str:
     with _lock:
+        if not finished_only and tasks():
+            _keep_copy(tasks())
         store.write_json(_file(), [t for t in tasks() if finished_only and not t["done"]])
     return "I cleared the finished tasks." if finished_only else "Your to-do list is empty now."
 
@@ -136,12 +143,13 @@ def clear_shopping() -> str:
     """"Clear my shopping list": what you wanted to buy goes, your other tasks stay."""
     with _lock:
         saved = tasks()
-        kept = [t for t in saved if not re.match(r"(?:buy|get)\b", t["text"], re.IGNORECASE)]
+        kept = [t for t in saved if not re.match(r"buy\b", t["text"], re.IGNORECASE)]            # "Get a haircut" is not shopping
         if len(kept) == len(saved):
             return "There's nothing to buy on your list."
+        _keep_copy(saved)
         store.write_json(_file(), kept)
-    many = len(saved) - len(kept)
-    return f"I took {many} thing{'s' if many != 1 else ''} to buy off your list. Your other tasks are still there."
+    gone = [re.sub(r"^buy ", "", t["text"], flags=re.IGNORECASE) for t in saved if t not in kept]
+    return f"I took this off your list: {', '.join(gone[:6])}{f' and {len(gone) - 6} more' if len(gone) > 6 else ''}. Your other tasks are still there."
 
 
 def changed():
@@ -175,7 +183,7 @@ def parse(raw: str):
         return {"type": "todo", "do": "read"}
     if re.fullmatch(rf"(?:show|open)(?: me)? {LIST}", low):
         return {"type": "todo", "do": "show"}
-    if re.fullmatch(rf"(?:clear|delete|empty|remove)(?: all)?(?: of)? {LIST}|(?:clear|delete|remove|take) (?:everything|all(?: (?:the |my )?(?:tasks|things|items))?) (?:from|on|off|in) (?=my |.*(?:do|task|shopping)){LIST}", low):
+    if re.fullmatch(rf"(?:clear|delete|empty|remove)(?: all)?(?: of)? {LIST}|(?:clear|delete|remove|take) (?:everything|all(?: (?:the |my )?(?:tasks|things|items))?) (?:(?:from|on|off) |in (?=my |.*(?:do|task|shopping))){LIST}", low):
         if "shopping" in low:
             return {"type": "todo", "do": "clear_shopping"}
         return {"type": "todo", "do": "clear"}

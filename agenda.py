@@ -271,7 +271,7 @@ def remove(words: str) -> str:
     return f"I took {_describe(matches[0], True)} out of your calendar."
 
 
-def move(words: str, new_day=None, new_hour="") -> str:
+def move(words: str, new_day=None, new_hour="", bare=False) -> str:
     """"Move my dentist appointment to Friday": what you don't name, the day or the time, stays the same."""
     day, hour, rest = when_in(words)
     with _lock:
@@ -281,6 +281,10 @@ def move(words: str, new_day=None, new_hour="") -> str:
         if len(matches) > 1:
             return f"There are {len(matches)}: " + ". ".join(_describe(e, True) for e in matches[:4]) + ". Tell me which one."
         old = matches[0]
+        if bare and old["time"]:                       # "to 9": in the evening for a dinner, in the morning for a class
+            was, hour = int(old["time"][:2]), int(new_hour[:2]) % 12
+            near = min((h for h in (hour, hour + 12) if 7 <= h <= 22), key=lambda h: abs(h - was), default=int(new_hour[:2]))
+            new_hour = f"{near:02d}{new_hour[2:]}"
         return add(old["text"], new_day or dt.date.fromisoformat(old["date"]), new_hour or old["time"], instead=old)
 
 
@@ -309,6 +313,36 @@ def pop_soon() -> list:
 
 
 # ------------------------------------------------------------------ understanding what you said
+_MOVE = re.compile(r"(?:please )?(?:(?:can|could) you )?(?:please )?(?:move|change|reschedule|push|postpone|shift) (?:my |the )?(.+?)(?: please)?", re.I)
+_A_CLOCK = r"(?:\d{1,2}(?::\d\d)?(?!\d|st|nd|rd|th|[./]|-\d)|half past|(?:a )?quarter (?:to|past)|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight)\b"
+
+
+def _parse_move(raw: str):
+    """"Move my dentist appointment from Friday to Monday", "move my flight to London to 5 pm"."""
+    m = _MOVE.fullmatch(raw)
+    if not m or re.search(r"\b(?:reminder|alarm|timer|list|note|volume|name|city|voice|mode)s?\b", raw, re.IGNORECASE):
+        return None
+    known = False
+    for to in reversed(list(re.finditer(r" (?:to|until|till) ", m.group(1), re.IGNORECASE))):
+        words, target = m.group(1)[:to.start()], m.group(1)[to.end():]
+        words = re.sub(r"\bfrom (?=\d)", "at ", re.sub(r"['\u2019]s\b", "", words), flags=re.IGNORECASE)
+        words = re.sub(r"\bfrom\b ?", "", words, flags=re.IGNORECASE)
+        _, _, rest = when_in(words)
+        here = bool(find(rest))
+        if not here and not re.search(rf"\b{EVENT}\b", rest, re.IGNORECASE):
+            continue
+        known = known or here
+        target = re.sub(r" o['\u2019]?clock\b", "", target, flags=re.IGNORECASE)
+        target = re.sub(rf"^(?={_A_CLOCK})(?!\d+ (?:of )?(?:{'|'.join(MONTHS)}))", "at ", target, flags=re.IGNORECASE)
+        target = re.sub(r"^(?:the )?(?=\d{1,2}(?:st|nd|rd|th)\b)", "on the ", target, flags=re.IGNORECASE)
+        day, hour, left = when_in(target)
+        part = re.search(r"\b(?:morning|afternoon|evening|night|tonight)\b", target, re.IGNORECASE)
+        if (day or hour) and not left and (hour or not part):
+            bare = bool(hour and not part and not re.search(r"\b(?:[ap]\.?m|noon|midnight)\b|\b(?:1[3-9]|2\d|0\d):", target, re.IGNORECASE))
+            return {"type": "calendar", "do": "move", "text": words, "date": day.isoformat() if day else "", "at": hour, **({"bare": True} if bare else {})}
+    return {"type": "answer", "text": "To which day and time? Say, for example: move my meeting to Friday at 9 am."} if known else None
+
+
 def parse(raw: str):
     """A calendar request as an action, or None."""
     raw = re.sub(r"\s+", " ", raw).strip(" .!?")
@@ -334,11 +368,9 @@ def parse(raw: str):
                 return {"type": "calendar", "do": "read", "date": (day or dt.date.today()).isoformat()}
         return None
     # --- moving something
-    m = re.fullmatch(r"(?:please )?(?:move|change|reschedule|push|postpone|shift) (?:my |the )?(.+?) (?:to|until|till) (.+?)(?: please)?", raw, re.IGNORECASE)
-    if m and not re.search(r"\b(?:reminder|alarm|timer|list|note)s?\b", low) and find(when_in(m.group(1))[2]):
-        day, hour, rest = when_in(re.sub(r"^(?=\d{1,2}(?::\d\d)?(?: ?[ap]\.?m\.?)?$)|^(?=(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)$)", "at ", m.group(2)))
-        if (day or hour) and not rest:
-            return {"type": "calendar", "do": "move", "text": m.group(1), "date": day.isoformat() if day else "", "at": hour}
+    moving = _parse_move(raw)
+    if moving:
+        return moving
     # --- taking something out
     m = re.fullmatch(rf"(?:cancel|delete|remove|take) (.+?)(?: (?:from|out of|off) {book})?(?: (?:on |for )?({_DAY}))?", raw, re.IGNORECASE)
     if m and re.match(r"cancel|delete|remove|take", low):
@@ -389,7 +421,7 @@ def run(action, reminders=None) -> str:
         return remove(text)
     if do == "move":
         hour = str(action.get("at") or "")
-        return move(text, day, hour if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", hour) else "")
+        return move(text, day, hour if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", hour) else "", action.get("bare") is True and bool(hour))
     if do == "when":
         found = find(re.sub(r"\bnext\b", "", text))
         return f"{_describe(found[0], True)}." if found else "I can't find that in your calendar."

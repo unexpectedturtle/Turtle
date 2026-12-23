@@ -669,6 +669,9 @@ def _tidy(s: str) -> str:
     return re.sub(rf"^(?:hey )?{CALLED}\s+", "", re.sub(r"[^\w\s':]|:(?!\d)", "", s.lower()).strip())
 
 
+_AFTER_A_SONG = ("pause", "mute", "unmute", "stop", "louder", "quieter")
+
+
 def _goes_on(before: str, piece: str) -> bool:
     """Whether `piece` still belongs to the wish before it: "remind me at 5 to buy milk" + "set the table"."""
     if re.fullmatch(_OOPS, before):                      # "sorry, set an alarm for 8"
@@ -678,11 +681,11 @@ def _goes_on(before: str, piece: str) -> bool:
     if re.match(rf"{_POLITE}(?:add|put)\b", before):
         return not re.search(r"\blist\b", before) and bool(re.search(r"\blist\b", piece))      # "add call mom and send the letter to my list"
     title = re.match(rf"{_POLITE}play (?!(?:(?:some|the|my) )?(?:music|songs?)$)", before)
-    return len(piece.split()) == 1 and bool(title) and piece not in ("pause", "mute", "stop")      # "play Give and Take"
+    return len(piece.split()) == 1 and bool(title) and piece not in _AFTER_A_SONG      # "play Give and Take"
 
 
 # "turn up the volume and brightness", "set volume and brightness to 50"
-_BOTH = re.compile(r"\b((?:turn|set|put|raise|lower|increase|decrease|reduce)(?: up| down)?) ((?:the |my )?(?:volume|sound|brightness)) and ((?:the |my )?(?:volume|sound|brightness))((?: up| down)?(?: (?:to|by|at) [\w%]+(?: percent)?)?)(?=\s*(?:$|[.,!?;]))", re.I)
+_BOTH = re.compile(r"\b((?:turn|set|put|raise|lower|increase|decrease|reduce)(?: up| down)?) ((?:the |my )?(?:volume|sound|brightness)) and ((?:the |my )?(?:volume|sound|brightness))((?: up| down)?(?: (?:to|by|at) [\w%]+(?: percent)?)?)(?=\s*(?:$|[.,!?;]|(?:please|now|for me|a (?:little )?bit)\b))", re.I)
 
 
 def _wishes(text: str) -> list:
@@ -752,6 +755,10 @@ def _halves(wish: str, remote: bool) -> list:
         return [wish]
     for glue in glues:
         first, second = wish[:glue.start()], wish[glue.end():]
+        if kinds(whole) == {"play_music"} and (len(second.split()) > 1 or _tidy(second) in _AFTER_A_SONG):       # "play some jazz and turbo mode"
+            after = does(second)
+            if after and kinds(after) <= {"laptop", "media", "fun", "calendar"} and all(a.get("do") != "keyboard" for a in after):
+                return [first, *_halves(second, remote)]
         around = re.findall(r"[\w']+", first)[-1:] + re.findall(r"[\w']+", second)[:1]
         in_its_text = r"\b(?:\W+(?:and|then|also|please))+\W+".join(map(re.escape, around))
         if len(around) < 2 or re.search(in_its_text, words(whole), re.I) and around[0].lower() in words(does(first)).lower():
@@ -924,7 +931,7 @@ def quick_reply(text: str, remote=False, _split=True):
     send = (re.fullmatch(rf"(?:please )?send {name} an? (?P<voice>voice )?(?:message|note),? ?{sep}(?P<say>.{{1,500}})", own, re.I | re.S)
             or re.fullmatch(rf"(?:please )?send an? (?P<voice>voice )?(?:message|note) to {name},? ?{sep}(?P<say>.{{1,500}})", own, re.I | re.S)
             or re.fullmatch(rf"(?:please )?(?:text|message) {name}(?:, ?| |(?=:))(?P<voice>){sep}?(?P<say>.{{1,500}})", own, re.I | re.S))
-    if send and re.fullmatch(r"(?:please|now|for me|again|right now|too|back)[ .!]*", send["say"].strip(), re.I):
+    if send and re.fullmatch(r"(?:(?:please|now|for me|again|right now|too|back)\b[ ,.!]*)+", send["say"].strip(), re.I):
         return None                                   # "text mom please": there is no message yet
     if send:
         return "", [{"type": "telegram", "do": "contact_send", "name": send["name"].lower(), "say": send["say"].strip(),
@@ -1170,6 +1177,8 @@ def parse_music_or_web(t: str):
     t = re.sub(r"^(so|okay|ok|and|now|um|uh|hey|yeah|well|then)\b ?", "", t.strip())
     t = re.sub(r" (com|org|net|io|ai|co|dev|uk|edu|gov)\b", r".\1", t)    # "github com" -> "github.com"
     t = re.sub(r"\s+", " ", t).strip()
+    if re.search(r"\b(?:volume|sound)\b", t):
+        t = re.sub(r" (?:by )?(?:an?|one|two|three|four|five|\d) (?:levels?|notch(?:es)?|steps?)$", "", t)
     # --- music controls
     if re.fullmatch(r"(?:(?:can|could) you )?(?:please )?(?:(pause|stop|turn off|mute)( the| my)? (music|song|spotify|video)|pause( it)?)", t):
         return {"type": "media", "key": "play_pause_off"}
@@ -1200,7 +1209,7 @@ def parse_music_or_web(t: str):
         if m.group(2) == "youtube":
             return {"type": "play_music", "query": "popular music mix", "app": "youtube"}
         return {"type": "play_music", "query": ""}
-    m = re.fullmatch(r"(?:can you |could you |please |just )*(?:play|put on)(?: me)? (?:the song |the video )?(.+?)"
+    m = re.fullmatch(r"(?:can you |could you |please |just )*(?:play|put on)(?: me(?! and\b))? (?:the song |the video )?(.+?)"
                      r"(?: (?:in|on|from|with) (?:the )?(spotify|youtube)(?: app)?)?", t)
     if m and m.group(1) not in ("it", "that", "this", "again", "something") \
             and not re.search(r"\bwith me\b|^(?:a )?(?:game|games|chess)\b|^(?:is|are|was|were|by ear)\b", m.group(1)):
