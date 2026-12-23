@@ -413,7 +413,7 @@ class Brain:
         """What to say to "do you have permission?", or None if this was about something else."""
         asked, job = self.pending
         self.pending = None
-        words = re.sub(rf"\b(?:hey )?{tools.CALLED}\b|[,.!?]", " ", text.lower())
+        words = re.sub(rf"\b(?:hey )?{tools.CALLED}\b|[,.!?]", " ", tools.without_sounds(text).lower())
         words = " ".join(words.split())
         if time.time() - asked > 90:
             return None

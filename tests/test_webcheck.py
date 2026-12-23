@@ -5,6 +5,7 @@ import isolate  # noqa: F401  (keeps your real data safe; must come first)
 import http.server
 import json
 import threading
+import time
 
 import brain
 import config
@@ -114,6 +115,13 @@ turtle.handle("what is 2 plus 2")                                          # som
 assert turtle.pending is None
 turtle.handle("check the security of example.com")
 assert turtle.handle("yes, I have permission")[0] == "Checked." and runs == [("example.com", "yes, I have permission")]
+turtle.handle("check the security of example.com")
+for said, counts in (("Um, yes.", True), ("yes pls", True), ("Yes, Turtle.", True), ("um, no", False), ("no thanks", False), ("ok", None), ("yes, no wait", None),
+                     ("yes but it is not mine", None), ("yes it is my friend's", None), ("maybe", None), ("I don't have permission", None), ("yes I do not", None)):
+    ran = []
+    turtle.pending = (time.time(), lambda text, show: ran.append(text) or "Checked.")
+    answer = turtle._permission_answer(said, None)
+    assert answer == {True: "Checked.", False: "Okay, I won't check it.", None: None}[counts] and bool(ran) == (counts is True) and turtle.pending is None, (said, answer)
 turtle.handle("check the security of example.com")
 turtle.pending = (turtle.pending[0] - 600, turtle.pending[1])             # ten minutes later, "yes" means nothing
 assert turtle._permission_answer("yes", None) is None and len(runs) == 1
