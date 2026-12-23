@@ -235,6 +235,20 @@ for plain, *others in (("remind me on May 9 at 3 pm to call Bob", "Remind me on 
 for words in ("Take a note: you may first ask Bob", "Take a note: the second may be better", "Take a note: we march first", "Take a note: the first of many", "Take a note: Jan 7 is not here"):
     noted = does(words)["text"]
     assert noted == words.split(": ")[1].replace("Jan 7", "January 7"), noted
+# the way people type on a phone
+for plain, *others in (("turn up the volume", "turn up the volume pls", "plz turn up the volume", "turn up  the volume", "\u201cturn up the volume\u201d", "turn up the volume \U0001F600", "turn up the volume thanks", "Turn up the volume, thank you!"),
+                       ("remind me tomorrow at 5 pm to call Bob", "remind me tmrw at 5pm to call Bob", "remind me tommorow at 5 pm to call Bob", "remid me tomorrow at 5 pm to call Bob"),
+                       ("set a timer for 5 minutes", "set a timer for 5min", "set a timer for 5 mins pls"), ("snooze for 10 minutes", "snooze for 10min", "please snooze for ten mins"),
+                       ("what's my battery", "whats my battery", "Whats my battery?"), ("don't let me forget to call Bob at 5 pm", "dont let me forget to call Bob at 5 pm", "plz dont let me forget to call Bob at 5pm"),
+                       ("could you play the next song", "could u play the next song"), ("Send me the screenshot", "Send me the screenshot \U0001F600", "send me the screenshot thanks", "plz send me the screenshot"),
+                       ("play some jazz on youtube", "play some jazz on youtube \U0001F600")):
+    for other in others:
+        one, two = (json.dumps(tools.quick_reply(w), sort_keys=True).lower() for w in (plain, other))
+        assert one == two and one != "null", (plain, other, one, two)
+assert does("No thanks") == does("No, thanks.") == {"type": "sleep"} and does("Add eggs to my list thanks") == does("Add eggs to my list")
+for words, part in (("Remid me at 5 pm to say thanks", "say thanks"), ("Text Anna many thanks", "many thanks"), ("Text Anna see you \U0001F600", "see you \U0001F600"), ("Take a note: say thanks", "say thanks"), ("Take a note: he said \"no\"", "he said \"no\"")):
+    action = does(words)
+    assert (action.get("say") or action.get("text")) == part, (words, action)
 # typed on the phone in small letters: a full stop ends a wish there too
 for written in ("Take a note: buy paint. Set a timer for 5 minutes", "Text Anna I'm late. Take a screenshot and send it to me", "Remember that I like tea. Set a timer for 5 minutes.",
                 "Remind me at 5 to call Bob. Add milk to my list", "Text Anna I met Dr. Smith today", "Take a note: ask Dr. Smith about it"):

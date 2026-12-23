@@ -753,9 +753,26 @@ def fix_misheard(text: str) -> str:
 _STEP = re.compile(r"\b(?:up|down|next|previous|back|skip|louder|quieter|softer|brighter|darker|dimmer|more|less|no|yes)\b", re.I)
 
 
+_FOR_OTHERS = re.compile(r"\W*(?:(?:please|can you|could you|okay|so),? )*(?:text|tell|message|write|type|dictate|say|remember|remind|note|(?:take|make|add) (?:a |this )?note|add|send (?!me\b|it\b|the\b))", re.I)
+
+
 def without_sounds(text: str) -> str:
-    """"Um, so, take a screenshot, Turtle." -> "take a screenshot": the name and the little words around a wish."""
+    """"Um, so, take a screenshot, Turtle." -> "take a screenshot": the name and the little words around a wish. And what people type on a phone."""
+    text = re.sub(r"[ \t\u00a0]+", " ", text)
+    text = re.sub(r"^\s*[\"\u201c\u201d]([^\"\u201c\u201d]+)[\"\u201c\u201d]\s*$", r"\1", text)
+    text = re.sub(r"\b(?:pls|plz)\b", "please", text, flags=re.I)
+    text = re.sub(r"\b(?:tmrw|tmr|tom+or+ow)\b", "tomorrow", text, flags=re.I)
+    text = re.sub(rf"\b(\d+|{'|'.join(HOURS)}) ?(min|hr|sec)s?\b\.?(?!\w)",
+                  lambda m: f"{m[1]} {dict(min='minute', hr='hour', sec='second')[m[2].lower()]}{'' if m[1].lower() in ('1', 'one') else 's'}", text, flags=re.I)
+    text = re.sub(r"^(\W*(?:please )?)(what|who|how|where|when)s\b", r"\1\2's", text, flags=re.I)
+    text = re.sub(r"^(\W*(?:please )?)dont\b", r"\1don't", text, flags=re.I)
+    text = re.sub(r"\b(can|could|would|will|do|did|are) u\b", r"\1 you", text, flags=re.I)
+    text = re.sub(r"^((?:please )?)(?:remid|remnid|remaind|rmind|remimd) me\b", r"\1remind me", text, flags=re.I)
+    if not _FOR_OTHERS.match(text) or re.search(r"\b(?:list|calendar|telegram|phone)\W*(?:thanks|thank you|thx|[\u2600-\u27bf\U0001F300-\U0001FAFF])\W*$", text, re.I):       # a smiley or "thanks" at the end says nothing, except in a message or a note
+        text = re.sub(r"(?<=[\w%.!?])\s*[\u2600-\u27bf\ufe0f\U0001F300-\U0001FAFF]+\s*$", "", text)
+        text = text if re.match(r"\W*(?:please )?play\b", text, re.I) else re.sub(r"(?<=[\w%.!?])(?<!\bno)(?<!\bok)(?<!\bokay)(?<!\byes)(?<!\bsay)(?<!\bbut),? (?:many )?(?:thanks|thank you|thx)[ .!]*$", "", text, flags=re.I)
     text = re.sub(rf"^\W*(?:(?:(?:u+m+|u+h+|e+r+m*|h+m+),?|(?:so|okay|ok|alright|all right|well|hey|{CALLED}),|hey {CALLED},?)\s+)+(?=\w)", "", text, flags=re.I)
+    text = re.sub(r"^\W*please,? (?=\w+ )", "", text, flags=re.I)
     return re.sub(rf"(?<=[\w%)'\"])[.!?]?,\s*(?:hey )?{CALLED}\W*$", "", text, flags=re.I)
 
 
@@ -1066,7 +1083,7 @@ def quick_reply(text: str, remote=False, _split=True):
     if several is not False:
         return several
     if not _OWN_WORDS.match(_tidy(text)) and not _YOUR_WORDS.match(_tidy(text)):                 # "flip a coin, please"
-        text = re.sub(r"^\W*please,? (?=what)|(?<=\w),? please[ .!?]*$", "", text, flags=re.I) or text
+        text = re.sub(r"^\W*please,? (?=what)|(?<=[\w%])(?:,? please)+[ .!?]*$", "", text, flags=re.I) or text
         # "pause now", "just lock my laptop", "hey, now open Discord for me", but not "remind me to say it right now"
         if not re.search(r"\b(?:remind|remember|forget|task|to-?do|list|calendar|note)", text, re.I) or re.match(rf"\W*{_POLITE}(?:cancel|delete|clear|show|read) (?:all )?(?:my |the )?\w+ ?\w*,? (?:right )?now\W*$", text, re.I):
             text = re.sub(r"^\W*(?:(?:hey|okay|ok|just|now),? )+(?=\w)(?!playing\b|and\b|a\b)|(?<=[\w%])(?<!\bfor)(?:,? (?:(?:right )?now|please|for me))+[ .!?]*$", "", text, flags=re.I) or text
