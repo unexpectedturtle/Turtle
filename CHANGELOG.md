@@ -13,7 +13,7 @@ next number and the date.
   phone, and the AI never clicks or types on its own idea
 - "Take a photo with my camera and send it to me", or /photo, sends one photo from the laptop's camera to your own phone
 - The guard: when nobody has touched the laptop for 30 minutes, the next touch sends you a message, a picture of the screen and a photo, and
-  locks the laptop. "Guard my laptop", "guard my laptop for 2 hours" and "I'm going away, look after my laptop" start it at once. You can
+  locks the laptop. "Guard my laptop", "guard my laptop for 2 hours" and "I'm going away, look after my laptop" start it after 10 seconds without a touch. You can
   change the time or switch it off. It only works with your own linked phone
 - While the laptop is locked and Turtle doesn't know your voice, it no longer reads your notes, calendar or messages aloud, and sends nothing
 - Nothing can be forgotten from the phone any more: "play a song and wipe our conversations" did that before

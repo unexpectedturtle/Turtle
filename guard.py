@@ -233,7 +233,8 @@ class Guard:
                 import tools
                 pictures = " with a photo and the screen" if telegram_bot.settings().get("phone_control") is True else ""
                 return (f"Okay, I'm guarding your laptop{f' for {tools._say_duration(minutes)}' if minutes else ''}. If someone touches it, "
-                        f"I message you{pictures} and lock it.")
+                        f"I message you{pictures} and lock it."
+                        + ("" if self.armed else f" I start after {QUIET} seconds without a touch, or in {tools._say_duration(SURELY / 60)} at the latest."))
             self.lock_failed = False
             if do == "stop" and self.watching():
                 change(until=0)

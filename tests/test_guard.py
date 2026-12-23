@@ -159,6 +159,8 @@ pc.is_own_input = lambda moment: False
 # ---- "guard my laptop": now
 say = lambda words, phone=False: watch.run({**guard.parse(words), **({"phone": True} if phone else {})})
 assert "I'm guarding your laptop." in say("Guard my laptop") and "photo" in say("guard my laptop")
+# it doesn't start at the first moment, so it says when: "/guard" and then moving the mouse at once did nothing, and looked broken
+assert "10 seconds without a touch" in say("guard my laptop") and "1 minute" in say("guard my laptop for 2 hours")
 passes(5, touch=True)
 assert touched() == []                                  # you are still packing up
 passes(12)
@@ -330,7 +332,7 @@ brain.internet_available = lambda timeout=1.5: False
 telegram_bot.change(phone_control=False)
 tools.UI_HOOKS["guard"] = watch.run
 real_bot = telegram_bot.Bot(tools.Reminders())
-for words, answer in (("/guard 2 hours", "for 2 hours"), ("I'm going away, look after my laptop", "I'm guarding"), ("/guard off", "stopped"), ("/guard", "I'm guarding"), ("stop guarding my laptop", "stopped")):
+for words, answer in (("/guard 2 hours", "for 2 hours"), ("I'm going away, look after my laptop", "I'm guarding"), ("/guard off", "stopped"), ("/guard", "I'm guarding"), ("/guard 2 hours", "10 seconds"), ("stop guarding my laptop", "stopped")):
     if answer == "stopped":
         passes(20)                                      # it is on already: from the phone that is no problem
         assert watch.armed

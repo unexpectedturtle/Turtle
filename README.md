@@ -146,7 +146,7 @@ the sign-in screen, there is no picture of the screen, and Turtle can't unlock i
 Once your phone is linked, Turtle looks after the laptop while you are away.
 
 - **By itself:** when nobody has touched the laptop for 30 minutes, the next touch of the mouse or the keys counts as someone else's.
-- **At once:** *"guard my laptop"*, *"guard my laptop for 2 hours"* or *"I'm going away, look after my laptop"*, at the laptop or on the phone (`/guard`, `/guard 2 hours`).
+- **At once:** *"guard my laptop"*, *"guard my laptop for 2 hours"* or *"I'm going away, look after my laptop"*, at the laptop or on the phone (`/guard`, `/guard 2 hours`). It starts after 10 seconds without a touch, or after one minute at the latest, so you can walk away.
   It starts when nobody has touched the laptop for ten seconds, and after a minute at the latest.
 
 When someone touches it, you get a message, a picture of the screen and a photo from the camera on your phone, and then the laptop is locked. The photo needs
