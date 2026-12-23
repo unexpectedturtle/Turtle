@@ -307,6 +307,36 @@ for words in ("Open my biology word document", "Open the salt and pepper excel f
 for words, minutes in (("Snooze for 5 more minutes", 5), ("Snooze for five more minutes", 5), ("Snooze 10 more minutes", 10), ("Snooze it for another 15 minutes", 15), ("Snooze for twenty minutes", 20), ("Snooze for half an hour", 30), ("Snooze", 10)):
     action = does(words)
     assert action["type"] == "set_reminder" and action.get("snooze") and action["minutes"] == minutes, (words, action)
+# several days after "for"; "twice" is not what to remind you of
+for words, days in (("Set an alarm for Monday, Wednesday and Friday at 7 am", ["monday", "wednesday", "friday"]), ("Set alarms for Monday and Friday at 7 am", ["monday", "friday"])):
+    said = tools.quick_reply(words)
+    assert said and [(a["type"], a["day"], a["at"]) for a in said[1]] == [("set_reminder", day, "7 am") for day in days], (words, said)
+for words in ("Remind me twice, at 3 pm and at 5 pm, to call Bob", "Remind me two times at 3 pm and 5 pm to call Bob"):
+    said = tools.quick_reply(words)
+    assert said and [(a["text"].lower(), a["at"]) for a in said[1]] == [("call bob", "3 pm"), ("call bob", "5 pm")], (words, said)
+# music can't start later: say so, don't start it now
+for words in ("Play music in ten minutes", "Play Queen in half an hour", "Play jazz at 8 pm", "When the timer ends play music", "Play some music when I wake up", "Put on some jazz in an hour", "At 8 pm play jazz", "Play some music after the timer"):
+    assert does(words)["type"] == "answer" and "later" in does(words)["text"], (words, does(words))
+for words in ("Start focus mode in an hour", "Put on silent mode at 10 pm", "Start a timer in 5 minutes", "Turn on the light at 8 pm"):
+    said = tools.quick_reply(words)
+    assert not said or "music" not in str(said), (words, said)
+for words in ("Put on dark mode", "Put on the light", "Put on silent mode at 10 pm"):
+    assert tools.quick_reply(words) is None, words
+for words in ("Put on Blinding Lights", "Put on Depeche Mode", "Play When I Come Around", "Play Five Minutes Alone", "Play In the End", "Play Meet Me at Midnight", "Play After Hours", "Play music", "Play 24 hours"):
+    assert does(words)["type"] == "play_music", (words, does(words))
+# "all of them except one"
+def left_after(words, *also):
+    several.items = []
+    several.add("Wake up! It's your alarm", at="7 am", repeat="daily"), several.add("Wake up! It's your alarm", at="8 am", repeat="daily"), several.add("Wake up! It's your alarm", at="9 pm", repeat="daily")
+    several.add("call Bob", at="1 pm", day="tomorrow"), several.add("nothing but trouble", at="2 pm", day="tomorrow")
+    notes, _, _ = tools.run_actions([does(words)], several)
+    return sorted(dt.datetime.fromtimestamp(r["due"]).hour for r in several.items), notes[0]
+for words, hours in (("Cancel all alarms except the 7 am one", [7, 13, 14]), ("Cancel all my alarms but not the 8 am one", [8, 13, 14]), ("Turn off all alarms except 7 am", [7, 13, 14]), ("Delete all alarms apart from my 9 pm alarm", [13, 14, 21]),
+                     ("Cancel all alarms except for the 8 am alarm", [8, 13, 14]), ("Cancel my 7 am alarm but keep the 8 am one", [8, 13, 14, 21]), ("Cancel all alarms except the 5 am one", [7, 8, 13, 14, 21]),
+                     ("Delete all reminders except call Bob", [13]), ("Cancel everything except my 7 am alarm", [7, 8, 13, 14, 21]), ("Cancel my reminder about nothing but trouble", [7, 8, 13, 21])):
+    got, note = left_after(words)
+    assert got == hours, (words, got, note)
+assert "kept" in left_after("Cancel all alarms except the 7 am one")[1].lower() and "nothing" in left_after("Cancel all alarms except the 5 am one")[1]
 # typed on the phone in small letters: a full stop ends a wish there too
 for written in ("Take a note: buy paint. Set a timer for 5 minutes", "Text Anna I'm late. Take a screenshot and send it to me", "Remember that I like tea. Set a timer for 5 minutes.",
                 "Remind me at 5 to call Bob. Add milk to my list", "Text Anna I met Dr. Smith today", "Take a note: ask Dr. Smith about it"):

@@ -68,6 +68,9 @@ next number and the date.
 - "Hey Turtle" also counts when the hearing model writes "hey tardle"
 - Understood at once: "I need to wake up at six thirty", "how much time is left on the pizza timer", "what do I have this weekend", "what's happening next week", "how full is my disk", "put the laptop to sleep"
 - "Open Word and Excel" opens both programs; before, it looked for a file with that name. "Snooze for five more minutes" and "snooze for half an hour" work at once
+- "Set an alarm for Monday, Wednesday and Friday" sets all three; before, only Monday. "Remind me twice, at 3 and at 5, to call Bob" no longer reminds you of "twice"
+- "Cancel all alarms except the 7 am one" works and says which one it kept
+- "Play music in ten minutes" no longer starts the music at once: Turtle says that it can't start music later
 - Two wishes typed on the phone in small letters are kept apart: "remember that i like tea. set a timer for 5 minutes" does both
 - The quiz no longer counts "asymmetric" as right for "symmetric", "decryption" for "encryption" or "HTTPS" for "HTTP"
 - More files stay on the laptop when you ask for them on the phone: backup codes, access codes, security questions, LastPass lists and some names in other languages
