@@ -77,6 +77,9 @@ next number and the date.
 - An alarm "for next week", "for the weekend" or "the day after Christmas" is no longer set for today; Turtle asks instead. "Remind me the 5th at 9" is the 5th
 - "Take 5 minutes off the timer" shortens it (before, it started a second one), and "reset my timer to 10 minutes" replaces it
 - A party, dinner or concert "at 8" is in the evening
+- "Turn my 7 am alarm off" turns it off; before, it set a new one. "Cancel both alarms", "cancel alarms 7 and 8", "cancel my morning alarm" and "cancel the alarm I set for tomorrow" work
+- With two alarms, Turtle suggests "cancel all alarms" and no longer "cancel all reminders", which would remove your reminders too
+- "Remind me tomorrow and on Friday" sets both. "For the next three days" or "on school days" is no longer set once without a word
 - Two wishes typed on the phone in small letters are kept apart: "remember that i like tea. set a timer for 5 minutes" does both
 - The quiz no longer counts "asymmetric" as right for "symmetric", "decryption" for "encryption" or "HTTPS" for "HTTP"
 - More files stay on the laptop when you ask for them on the phone: backup codes, access codes, security questions, LastPass lists and some names in other languages

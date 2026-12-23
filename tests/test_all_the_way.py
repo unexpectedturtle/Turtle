@@ -370,6 +370,35 @@ assert does("Remind me at 5 pm sharp to call Bob")["text"].lower() == "call bob"
 for words, hour in (("There is a party on Saturday at 8", "20:00"), ("Add dinner with Bob tomorrow at 9", "21:00"), ("Add an exam tomorrow at 8", "08:00"), ("Add a concert on Friday at 8:30", "20:30"), ("Add a party on Friday at 10 am", "10:00")):
     assert does(words)["at"] == hour, (words, does(words))
 assert does("Add a trip from January 3 to January 6")["text"] == "trip until January 6"
+# which alarm: all the ways to say it
+def after(words):
+    several.items = []
+    several.add("Wake up! It's your alarm", at="7 am", day="tomorrow"), several.add("Wake up! It's your alarm", at="8 pm", day="tomorrow")
+    several.add("Your timer is done", minutes=2), several.add("call Bob", at="1 pm", day="tomorrow")
+    said = tools.quick_reply(words)
+    assert said, words
+    notes, _, _ = tools.run_actions(said[1], several)
+    assert len([r for r in several.items if r["text"] == "call Bob"]) == 1, (words, notes)
+    return sorted(dt.datetime.fromtimestamp(r["due"]).hour for r in several.items if "alarm" in r["text"]), any("timer" in r["text"] for r in several.items), " ".join(notes)
+for words, hours in (("Cancel both alarms", []), ("Cancel the two alarms", []), ("Cancel alarms 7 am and 8 pm", []), ("Cancel my 7 am and 8 pm alarms", []), ("Cancel my morning alarm", [20]), ("Cancel my evening alarm", [7]), ("Cancel my earliest alarm", [20]),
+                     ("Cancel the alarms I set for tomorrow", []), ("Turn my 7 am alarm off", [20]), ("Turn all my alarms off", []), ("Switch the 8 pm alarm off", [7]), ("Cancel alarms 7 am and 9 pm", [7, 20]), ("Cancel my last alarm", [7, 20]), ("Cancel my alarm", [7, 20])):
+    got, timer, note = after(words)
+    assert got == hours and timer, (words, got, note)
+assert "cancel all alarms" in after("Cancel my alarm")[2] and "all reminders" not in after("Cancel my alarm")[2]
+assert after("Turn the timer off")[1] is False
+several.items = []
+several.add("Wake up! It's your alarm", at="7 am"), several.add("Wake up! It's your alarm", at="8 am"), several.add("Wake up! It's your alarm", at="9 am")
+assert "3" in tools.run_actions([does("Cancel both alarms")], several)[0][0] and len(several.items) == 3
+# two days, said in other ways; and a day that is not understood is never dropped
+for words, days in (("Remind me Mondays and Wednesdays at 8 am to run", [("weekly", "monday"), ("weekly", "wednesday")]), ("Remind me tomorrow and on Friday at 8 am to run", [(None, "tomorrow"), (None, "friday")]),
+                    ("Remind me tomorrow and Friday at 8 am to run", [(None, "tomorrow"), (None, "friday")]), ("Wake me up tomorrow and on Friday at 8 am", [(None, "tomorrow"), (None, "friday")])):
+    said = tools.quick_reply(words)
+    assert said and [(a.get("repeat"), a["day"]) for a in said[1]] == days, (words, said)
+for words in ("Remind me next week at 7 to call Bob", "Remind me this weekend at 10 to clean", "Remind me next month at 9 to pay", "Remind me the day after Christmas at 9 to call Bob", "Remind me on December 26 and 27 at 9 to call Bob",
+              "Wake me up at 6:45 on school days", "Wake me up at 7 for the next three days", "Wake me up from Monday to Wednesday at 7"):
+    assert tools.quick_reply(words) is None, (words, tools.quick_reply(words))
+for words, text in (("Remind me at 5 pm to plan next week", "plan next week"), ("Remind me tomorrow at 5 pm to ask Anna about Friday", "ask Anna about Friday"), ("Remind me at 7 pm about the weekend", "the weekend")):
+    assert does(words)["text"] == text, (words, does(words))
 # small things that were kept or lost
 assert does("Set a reminder for 5 pm called gym")["text"] == "gym" and does("Remind me to watch the 8 o'clock news at 7:45")["text"] == "watch the 8 o'clock news"
 assert does("Take a note that says delete my alarms")["text"] == "delete my alarms" and does("Make a note saying the code is blue")["text"] == "the code is blue"
