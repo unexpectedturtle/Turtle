@@ -337,6 +337,42 @@ for words, hours in (("Cancel all alarms except the 7 am one", [7, 13, 14]), ("C
     got, note = left_after(words)
     assert got == hours, (words, got, note)
 assert "kept" in left_after("Cancel all alarms except the 7 am one")[1].lower() and "nothing" in left_after("Cancel all alarms except the 5 am one")[1]
+# holidays are days; before, "an alarm for Christmas at 8" rang the next morning
+def next_date(month, day):
+    this = dt.date(dt.date.today().year, month, day)
+    return (this if this >= dt.date.today() else this.replace(year=this.year + 1)).isoformat()
+for words, day in (("Remind me on Christmas at 10 am to call Bob", (12, 25)), ("Set an alarm for Christmas at 8 am", (12, 25)), ("Set an alarm for 8 am on Christmas Day", (12, 25)), ("Remind me on New Year's Eve at 11 pm to call Bob", (12, 31)),
+                   ("Remind me at 6 pm on Halloween to buy candy", (10, 31)), ("Wake me up at 9 on New Year's Day", (1, 1)), ("Remind me on Christmas Eve at noon to wrap the gifts", (12, 24)), ("Remind me to call Bob on Valentine's Day at 9 am", (2, 14))):
+    action = does(words)
+    assert action["type"] == "set_reminder" and action.get("day") == next_date(*day) and "christmas" not in action["text"].lower() and "year" not in action["text"].lower(), (words, action)
+for words, text in (("Remind me at 5 pm to buy gifts for Christmas", "buy gifts for Christmas"), ("Remind me tomorrow at 5 pm to plan Christmas dinner", "plan Christmas dinner")):
+    action = does(words)
+    assert action["text"].lower() == text.lower() and action.get("day") in (None, "tomorrow"), (words, action)
+assert does("Add dinner on Christmas Eve at 6 pm to my calendar")["date"] == next_date(12, 24) and does("Add dinner on Christmas Eve at 6 pm to my calendar")["text"].lower() == "dinner"
+assert does("Do I have anything on Christmas?") == {"type": "calendar", "do": "read", "date": next_date(12, 25)}
+for words in ("Set an alarm for Easter at 8 am", "Set an alarm for 8 am on my birthday", "Remind me on Easter at 10 am to call Bob", "Remind me on my birthday at 9 am to call Bob"):
+    assert tools.quick_reply(words) is None, (words, tools.quick_reply(words))
+assert does("Set an alarm for 7 am for school")["type"] == "set_reminder"
+# small things that were kept or lost
+assert does("Set a reminder for 5 pm called gym")["text"] == "gym" and does("Remind me to watch the 8 o'clock news at 7:45")["text"] == "watch the 8 o'clock news"
+assert does("Take a note that says delete my alarms")["text"] == "delete my alarms" and does("Make a note saying the code is blue")["text"] == "the code is blue"
+for words in ("Volume 30 brightness 50", "Volume 30, brightness 50", "Set volume to 30 brightness to 50"):
+    said = tools.quick_reply(words)
+    assert said and [(a["do"], a["value"]) for a in said[1]] == [("volume", 30), ("brightness", 50)], (words, said)
+# a message goes to one person, and now
+for words in ("Text Anna and Bob that I'm late", "Text Anna and Bob I'm late", "text anna and bob that i'm late", "Send Anna and Bob a message that I'm late", "Text Anna tomorrow at 9 happy birthday", "Text Anna at 5 pm happy birthday", "Text Anna in 10 minutes happy birthday"):
+    said = tools.quick_reply(words)
+    assert not said or all(a["type"] == "answer" for a in said[1]), (words, said)
+for words, say in (("Text Anna that tomorrow at 9 we have class", "tomorrow at 9 we have class"), ("Text Anna and say I'm late", "I'm late"), ("Text Anna: at 5 we eat", "at 5 we eat"), ("Text Anna tomorrow is fine", "tomorrow is fine"), ("Text Anna and Bob is here too, come", None)):
+    said = does(words)
+    assert say is None or said.get("say") == say, (words, said)
+# an alarm that you have can become a daily one
+several.items = []
+several.add("Wake up! It's your alarm", at="7 am")
+for words in ("Make my alarm daily", "Change my 7 am alarm to every day"):
+    note = tools.run_actions([does(words)], several)[0][0]
+    assert several.items[0].get("repeat") == "daily" and "every day" in note and dt.datetime.fromtimestamp(several.items[0]["due"]).hour == 7, (words, note)
+    several.items[0].pop("repeat")
 # typed on the phone in small letters: a full stop ends a wish there too
 for written in ("Take a note: buy paint. Set a timer for 5 minutes", "Text Anna I'm late. Take a screenshot and send it to me", "Remember that I like tea. Set a timer for 5 minutes.",
                 "Remind me at 5 to call Bob. Add milk to my list", "Text Anna I met Dr. Smith today", "Take a note: ask Dr. Smith about it"):

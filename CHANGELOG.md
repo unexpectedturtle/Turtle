@@ -71,6 +71,9 @@ next number and the date.
 - "Set an alarm for Monday, Wednesday and Friday" sets all three; before, only Monday. "Remind me twice, at 3 and at 5, to call Bob" no longer reminds you of "twice"
 - "Cancel all alarms except the 7 am one" works and says which one it kept
 - "Play music in ten minutes" no longer starts the music at once: Turtle says that it can't start music later
+- Holidays are days: "set an alarm for Christmas at 8" rang the next morning before, now on December 25. Turtle knows Christmas, New Year, Halloween and Valentine's Day; for a day that it doesn't know (Easter, your birthday) it no longer sets anything for today
+- "Text Anna and Bob that I'm late" no longer sends "and Bob that I'm late" to Anna, and "text Anna tomorrow at 9 happy birthday" is not sent at once. Turtle says that it sends to one person at a time, right away
+- "Volume 30 brightness 50" sets both; before, it set the brightness to 30. "Make my alarm daily" works
 - Two wishes typed on the phone in small letters are kept apart: "remember that i like tea. set a timer for 5 minutes" does both
 - The quiz no longer counts "asymmetric" as right for "symmetric", "decryption" for "encryption" or "HTTPS" for "HTTP"
 - More files stay on the laptop when you ask for them on the phone: backup codes, access codes, security questions, LastPass lists and some names in other languages

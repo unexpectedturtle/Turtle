@@ -83,11 +83,22 @@ _UNTIL = (r"\b(?:from|between|at) (\d{1,2}(?::[0-5]\d)?) ?([ap]\.?m\b\.?)? ?(?:t
 _TIME = r"\b(?:at|from|around|by) (\d{1,2}(?::[0-5]\d)?) ?(am|pm|a\.?m\.?|p\.?m\.?|o'?clock)?(?![\w:])|\b(\d{1,2}(?::[0-5]\d)?) ?(am|pm|a\.m\.|p\.m\.)(?!\w)|\b(?:at )?(noon|midnight)\b"
 
 
+# The ones that have the same date every year
+HOLIDAYS = ((r"christmas eve", (12, 24)), (r"christmas(?: day)?", (12, 25)), (r"boxing day", (12, 26)), (r"new year'?s eve", (12, 31)), (r"new year(?:'?s)?(?: day)?", (1, 1)),
+            (r"halloween", (10, 31)), (r"valentine'?s day", (2, 14)))
+_HOLIDAY = rf"(?:\bon |(?<=\balarm )for |(?<=\balarms )for )(?P<holiday>{'|'.join(words for words, _ in HOLIDAYS)})\b(?!'|-)(?: morning\b)?(?! (?:party|dinner|lunch|gifts?|presents?|card|tree|songs?|music|movie|eve)\b)"
+
+
 def date_in(low: str):
     """The date in a sentence ("on december 25", "3 may 2027", "on the 5th", "5.1.2027") and where it stands: (date or None, match)."""
     m, today, day = re.search(_DATE, low), dt.date.today(), None
     if not m:
-        return None, None
+        m = re.search(_HOLIDAY, low)
+        if not m:
+            return None, None
+        month, number = next(date for words, date in HOLIDAYS if re.fullmatch(words, m["holiday"]))
+        day = dt.date(today.year, month, number)
+        return (day if day >= today else day.replace(year=today.year + 1)), m
     number, month = m.group(1) or m.group(5), m.group(2) or m.group(4)
     try:
         if month:
@@ -383,7 +394,7 @@ def parse(raw: str):
                         rf"what have i got(?: on)?|(?:show|read|tell|check)(?: me)? {book}|do i have (?:anything|something|any (?:meetings?|events?|plans?|appointments?|exams?|class(?:es)?|lessons?))(?: on| planned)?|"
                         rf"am i (?:free|busy)|what(?:'s| is) next in {book})\b", low)
         if asks:
-            day, hour, rest = when_in(low[asks.end():])
+            day, hour, rest = when_in(("on" if re.search(r"\bon$", asks[0]) else "") + low[asks.end():])
             if re.search(r"\bnext\b", low[:asks.end()]):
                 return {"type": "calendar", "do": "read", "span": "next"}
             weekend = re.search(r"\b(next |this |the )?weekend\b", low)
