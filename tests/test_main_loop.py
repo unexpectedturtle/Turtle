@@ -305,5 +305,9 @@ media.find_spotify_track = lambda query: ("a" * 22, "Believer")
 media.find_youtube_video = lambda query: "https://www.youtube.com/watch?v=abcdefghijk"
 assert media.play_music("believer") == "Playing believer on YouTube."
 assert media.play_music("").startswith("Sorry")
+opened, pressed, real_key = [], [], media.media_key
+media.os.startfile, media.media_key = opened.append, pressed.append                    # it is asked to open, but it never comes
+assert "didn't open" in media.play_music("") and opened == ["spotify:"] and pressed == [], (opened, pressed)       # a press would stop the video in Chrome
+media.media_key = real_key
 os.startfile = real_start
 print("main loop: ok")

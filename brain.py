@@ -107,8 +107,18 @@ PLAIN_PROMPT = ("You are a friendly voice assistant. Your answer is read aloud: 
 LOST = "Sorry, that went wrong. Please say it again."
 
 
+def _whole(value):
+    """The same without half an emoji (a lone surrogate), which can't be saved, sent or shown."""
+    if isinstance(value, str):
+        return value.encode("utf-16", "surrogatepass").decode("utf-16", "ignore")
+    if isinstance(value, dict):
+        return {_whole(key): _whole(part) for key, part in value.items()}
+    return [_whole(part) for part in value] if isinstance(value, list) else value
+
+
 def tidy(reply) -> dict:
     """Whatever the AI sent back (a list, a number, nothing), as {"say": text, "actions": list}."""
+    reply = _whole(reply)
     if isinstance(reply, str):
         return {"say": reply, "actions": []}
     if not isinstance(reply, dict):
@@ -717,9 +727,10 @@ def parse_reply(text: str) -> dict:
     try:
         data, end = json.JSONDecoder(strict=False).raw_decode(cleaned, start)       # not strict: a line break in a sentence is fine
     except (ValueError, RecursionError):
-        return {"say": _what_is_left(cleaned[start:]) or text, "actions": []}
+        return {"say": _whole(_what_is_left(cleaned[start:]) or text), "actions": []}
     actions = data.get("actions")
     data["actions"] = [a for a in actions if isinstance(a, dict)] if isinstance(actions, list) else []
+    data = _whole(data)
     around = (cleaned[:start] + cleaned[end:]).strip()                              # plain words with {"an": "object"} in them
     data["say"] = str(data.get("say") or (text if around and not data["actions"] else ""))
     return data

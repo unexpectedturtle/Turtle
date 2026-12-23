@@ -244,7 +244,8 @@ def play_music(query: str = "", app: str = "spotify") -> str:
                 os.startfile("spotify:")
             except OSError:
                 return "Sorry, I can't open Spotify on this laptop."
-            _wait_for_spotify()
+            if not _wait_for_spotify():
+                return "Spotify didn't open in time. Please try again in a moment."        # pressing play now could stop something else
             time.sleep(2.5)             # give it a moment to load your last song
         if not spotify_playing():
             media_key("play_pause")

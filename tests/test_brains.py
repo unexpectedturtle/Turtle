@@ -128,6 +128,9 @@ for text, say in (('{"say": "Owls are birds. They hunt at night. Some of th', "O
                   ('An object like {"name": "x"} holds a name.', 'An object like {"name": "x"} holds a name.')):
     reply = brain.parse_reply(text)
     assert reply["say"] == say and reply["actions"] == [], (text, reply)
+half = brain.parse_reply(r'{"say": "Great \ud83d job \ud83d\ude00", "actions": [{"type": "note", "do": "add", "text": "a\udc00b", "more": ["\ud83d"]}]}')
+assert half["say"].encode("utf-8") and "\U0001f600" in half["say"] and str(half["actions"]).encode("utf-8"), half       # half an emoji can't be saved or shown
+assert brain.tidy({"say": "Hi \ud83d", "actions": []})["say"].encode("utf-8") and brain.tidy("Hi \ud83d")["say"].encode("utf-8")
 assert brain.parse_reply('Here you are: {"questions": [{"q": "a", "a": "b"}]}')["questions"]                    # the quiz still finds its questions
 
 claude_says(RuntimeError("down"))
