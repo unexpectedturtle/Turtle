@@ -95,6 +95,7 @@ class Assistant(threading.Thread):
         self.wake_sound = ()                  # the "Hey Turtle" that stopped an alarm or a reminder: "Hey Turtle, snooze" goes on after it
         self.claude_ready = False             # is Claude Code logged in?
         self.running = True
+        self.voice_id = None
         self.voice = self.mic = self.detector = self.transcriber = self.brain = self.reminders = None
 
     # ------------------------------------------------------------- start-up
@@ -485,6 +486,9 @@ class Assistant(threading.Thread):
                 self.bridge.caption.emit("", "That didn't sound like you.")
                 continue
             self.bridge.caption.emit(text, "")
+            if self.knows_voice():               # it was your voice: you are at the laptop
+                import tools
+                tools.UI_HOOKS.get("here", lambda: None)()
             started = time.time()
             reply, sleep = self.ask_brain(text)
             log.info("Reply from %s (%.1fs): %s", self.brain.last_source, time.time() - started,
@@ -811,6 +815,12 @@ def run_gui():
     tools.UI_HOOKS["phone_call"] = lambda words: (the_bot().voice_call(words, assistant.voice.render)
                                                   if the_bot() and assistant.voice else "The Telegram bot is not ready.")
     tools.UI_HOOKS["phone_file"] = lambda do, query: the_bot().phone_file(do, query) if the_bot() else "The Telegram bot is not ready."
+
+    import guard
+    watchman = guard.Guard(lambda: bot[0] if bot else None, knows_voice=assistant.knows_voice)
+    tools.UI_HOOKS["guard"] = watchman.run                  # "guard my laptop"
+    tools.UI_HOOKS["here"] = watchman.here
+    watchman.start()
 
     def health():
         import brain

@@ -76,6 +76,7 @@ When you open something or set a reminder, "say" is a short confirmation.
 - {"type": "remember", "fact": "<short fact about the user>"}   Saves something the user told you about themselves (likes, plans, people, studies) so you still know it next time. Use it when they share something worth remembering.
 Security checks start only from the user's own words, never from an action. If they want one, tell them to say: "is my laptop safe", "check my laptop for vulnerabilities", "check the wifi networks near me", "what devices are on my network", or "check the security of" their site.
 Files, screenshots and your answers go to the user's own phone only from the user's own words, never from an action. Don't say it is impossible: tell them to say "send it to my phone", "send me a screenshot" or "send my CV to my phone".
+Looking after the laptop while the user is away starts only from their own words too: tell them to say "guard my laptop" or "guard my laptop for two hours".
 You can NOT turn off or restart the laptop, send emails or messages to other people, buy things, or delete files: say so plainly.
 You can't see the user's WhatsApp or other messages yourself, but they can say "read my messages" to hear the new ones.
 Only use the actions and "do" values listed above, never invented ones.
@@ -362,7 +363,7 @@ class Brain:
             if any(a.get("type") == "dashboard" and a.get("show", True) for a in actions):
                 actions = [a for a in actions if a.get("type") != "dashboard"] + [{"type": "answer", "text": laptop_status()}]
             refused = [a for a in actions if not self._may(a, quick is not None)]
-            actions = [a for a in actions if a not in refused]
+            actions = [{**a, "phone": True} if a.get("type") == "guard" else a for a in actions if a not in refused]
             if refused:
                 say = NOT_FROM_PHONE                  # whatever the AI claimed, it isn't happening
                 if not self.control and any(with_control(a) for a in refused):

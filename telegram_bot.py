@@ -80,7 +80,7 @@ COMMANDS = [("today", "Morning briefing"), ("todo", "My to-do list"), ("add", "A
             ("note", "Save a note: /note buy a cable"), ("notes", "Read my notes"), ("status", "How is my laptop"),
             ("battery", "Battery level"), ("focus", "Focus time this week"), ("disk", "What fills the disk"), ("news", "Three security headlines"),
             ("volume", "Sound: /volume 30"), ("louder", "Sound a bit louder"), ("quieter", "Sound a bit quieter"), ("brightness", "Screen: /brightness 60"), ("mode", "Laptop mode: /mode turbo"),
-            ("keys", "Keyboard light: /keys 50"), ("mute", "Mute (to undo it, write: unmute)"), ("lock", "Lock the laptop"),
+            ("keys", "Keyboard light: /keys 50"), ("mute", "Mute (to undo it, write: unmute)"), ("lock", "Lock the laptop"), ("guard", "Guard the laptop: /guard, /guard 2 hours, /guard off"),
             ("open", "Open an app: /open spotify"), ("play", "Play a song: /play Bohemian Rhapsody"),
             ("screenshot", "A picture of the screen"), ("photo", "A photo with the laptop's camera"), ("file", "Send me a file: /file my CV"), ("check", "Check Turtle is working"), ("pause", "Pause the music"), ("next", "Next song"), ("previous", "Previous song"), ("help", "What I can do"), ("off", "Switch the bot off")]
 HELP = "\n".join(f"/{name} - {what}" for name, what in COMMANDS) + "\n\nOr just write to me."
@@ -253,6 +253,25 @@ class Bot:
                                files={"audio": ("turtle.wav", wav, "audio/wav")}, timeout=60)
         if not answer.json().get("ok"):
             raise RuntimeError(f"{answer.status_code} sound file refused")
+
+    def reachable(self) -> bool:
+        """Is the bot on, and is a phone linked?"""
+        return bool(self._stop and settings().get("owner") and load_token())
+
+    def send_pictures(self, pictures: list):
+        """[(name, content, "Photo" or "Document")] to your own phone, in the background, with patience for a slow connection."""
+        token, owner = load_token(), settings().get("owner")
+        if not (self._stop and token and owner):
+            return
+
+        def go():
+            for name, content, kind in pictures:
+                try:
+                    self._keep_trying(PATIENT, lambda: self.send_file(token, owner, name, content, kind))
+                    write_log(f"turtle: ({name})")
+                except Exception as error:
+                    log.warning("Telegram picture: %s", scrub(error)[:200])
+        threading.Thread(target=go, daemon=True).start()
 
     def message_me(self, words: str, private=False) -> str:
         """"Send me a message and say ...", "send that to my phone": the words, written, on your own phone. private: not in the log."""
@@ -497,7 +516,8 @@ class Bot:
             change(owner=who)
             write_log(f"linked to your account (id {who})")
             self.notify("Telegram bot", "Your phone is linked.")
-            self.send(token, chat, "Linked. Ask me anything, or tell me to add a task or a reminder.")
+            self.send(token, chat, "Linked. Ask me anything, or tell me to add a task or a reminder. I also guard the laptop: when someone touches it after "
+                                   "a long time without use, I message you and lock it. Write \"turn off the guard\" if you don't want that.")
         elif text != "/start":                               # the Start button is not a guess
             self.code = (code, made, tries - 1) if tries > 1 else None
             write_log(f"wrong link code from id {who}")
@@ -616,6 +636,8 @@ class Bot:
                 if not rest:
                     return "Write it like this: /note buy a cable"
                 text, own, asked = f"take a note {rest}", True, None
+            elif name == "guard":
+                text, own, asked = ("stop guarding my laptop" if rest.lower() in ("off", "stop") else f"guard my laptop{f' for {rest}' if rest else ''}"), True, None
             elif name in LAPTOP:
                 sentence, usage = LAPTOP[name]
                 if usage and not re.fullmatch(r"[^\n]{1,100}" if name in ("open", "play") else r"[A-Za-z0-9 %.]{1,25}", rest or ""):

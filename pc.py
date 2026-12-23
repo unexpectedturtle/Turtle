@@ -32,6 +32,45 @@ def power():
     return state.percent, state.ac == 1
 
 
+# ------------------------------------------------------------------ who touched the keys (for guard.py)
+_own = [0, 0]                    # Windows' clock at Turtle's own last key presses: from, to
+
+
+class own_keys:
+    """`with own_keys():` around every key Turtle presses itself, so that the guard doesn't take it for a stranger."""
+    def __enter__(self):
+        now = ctypes.windll.kernel32.GetTickCount()
+        _own[:] = [now if (now - _own[1]) & 0xFFFFFFFF > 1000 else _own[0], now]
+
+    def __exit__(self, *args):
+        _own[1] = ctypes.windll.kernel32.GetTickCount()
+
+
+def is_own_input(tick: int) -> bool:
+    """Was the last key at this moment pressed by Turtle?"""
+    return (tick - _own[0] + 50) & 0xFFFFFFFF <= ((_own[1] - _own[0]) & 0xFFFFFFFF) + 200
+
+
+def last_input() -> int:
+    """Windows' clock when a key or the mouse was last touched. Not which key: Windows doesn't say, and Turtle doesn't ask."""
+    class Last(ctypes.Structure):
+        _fields_ = [("size", ctypes.c_uint), ("time", ctypes.c_uint)]
+    last = Last(ctypes.sizeof(Last), 0)
+    ctypes.windll.user32.GetLastInputInfo(ctypes.byref(last))
+    return last.time
+
+
+def locked() -> bool:
+    """Is the sign-in screen showing?"""
+    wts, found, size = ctypes.WinDLL("wtsapi32"), ctypes.c_void_p(), wintypes.DWORD()
+    if not wts.WTSQuerySessionInformationW(None, wintypes.DWORD(0xFFFFFFFF), 25, ctypes.byref(found), ctypes.byref(size)):      # WTSSessionInfoEx, this session
+        return False
+    try:
+        return size.value >= 20 and ctypes.string_at(found.value, 20)[16:20] == bytes(4)                    # 0: locked, 1: not
+    finally:
+        wts.WTSFreeMemory(found)
+
+
 def battery() -> str:
     power = _Power()
     if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(power)) or power.percent > 100:
@@ -56,8 +95,9 @@ SHOT_SAVED, SHOT_SHOWN = "Screenshot saved in your Pictures, Screenshots folder.
 def screenshot() -> str:
     """Press Windows + Print Screen: Windows saves the picture in Pictures, Screenshots."""
     press = ctypes.windll.user32.keybd_event
-    for key, up in ((0x5B, 0), (0x2C, 0), (0x2C, 2), (0x5B, 2)):
-        press(key, 0, up | 1, 0)
+    with own_keys():
+        for key, up in ((0x5B, 0), (0x2C, 0), (0x2C, 2), (0x5B, 2)):
+            press(key, 0, up | 1, 0)
     return SHOT_SAVED
 
 
@@ -118,7 +158,8 @@ def send_text(text: str) -> bool:
         for flags in (0x4, 0x4 | 0x2):          # unicode key down, then up
             events.append(_Input(1, _Keys(0, code, flags, 0, 0)))
     array = (_Input * len(events))(*events)
-    return ctypes.windll.user32.SendInput(len(events), array, ctypes.sizeof(_Input)) == len(events)
+    with own_keys():
+        return ctypes.windll.user32.SendInput(len(events), array, ctypes.sizeof(_Input)) == len(events)
 
 
 def type_text(text: str) -> str:
@@ -187,8 +228,9 @@ def open_screenshot(folder_only=False) -> str:
 def show_desktop() -> str:
     """Minimise everything (Windows + M). Nothing is closed, so nothing is lost."""
     press = ctypes.windll.user32.keybd_event
-    for key, flags in ((0x5B, 1), (0x4D, 0), (0x4D, 2), (0x5B, 3)):
-        press(key, 0, flags, 0)
+    with own_keys():
+        for key, flags in ((0x5B, 1), (0x4D, 0), (0x4D, 2), (0x5B, 3)):
+            press(key, 0, flags, 0)
     return "I've minimised your windows. To close one app, say close and its name."
 
 

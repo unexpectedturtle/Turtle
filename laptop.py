@@ -20,14 +20,17 @@ import time
 import uuid
 from ctypes import wintypes
 
+import pc
+
 # ----------------------------------------------------------------------------- volume
 VK_VOLUME_MUTE, VK_VOLUME_DOWN, VK_VOLUME_UP = 0xAD, 0xAE, 0xAF
 
 
 def _press(key, times=1):
     for _ in range(int(times)):
-        ctypes.windll.user32.keybd_event(key, 0, 0, 0)
-        ctypes.windll.user32.keybd_event(key, 0, 2, 0)
+        with pc.own_keys():
+            ctypes.windll.user32.keybd_event(key, 0, 0, 0)
+            ctypes.windll.user32.keybd_event(key, 0, 2, 0)
         time.sleep(0.01)
 
 

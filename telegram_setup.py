@@ -2,6 +2,7 @@
 
 from PySide6.QtWidgets import QCheckBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout
 
+import guard
 import proactive
 import telegram_bot
 
@@ -31,6 +32,9 @@ class TelegramSetup(QDialog):
         self.nudges = QCheckBox("Nudge me about tasks that have waited 3 days")
         self.nudges.clicked.connect(lambda on: proactive.switch(bool(on)))
         layout.addWidget(self.nudges)
+        self.guard = QCheckBox()
+        self.guard.clicked.connect(lambda on: guard.change(on=bool(on)))
+        layout.addWidget(self.guard)
         row = QHBoxLayout()
         for label, job in (("Save and link", self.link), ("Remove the bot", self.remove), ("Close", self.close)):
             button = QPushButton(label)
@@ -51,6 +55,8 @@ class TelegramSetup(QDialog):
     def refresh(self):
         self.files.setChecked(bool(telegram_bot.settings().get("phone_files")))
         self.control.setChecked(telegram_bot.settings().get("phone_control") is True)
+        self.guard.setText(f"Guard: message me and lock the laptop when someone touches it after {guard.saved()['minutes']:g} minutes without use")
+        self.guard.setChecked(guard.saved()["on"])
         self.nudges.setChecked(not proactive._state().get("off"))
 
     def link(self):

@@ -138,8 +138,9 @@ def media_key(name: str, times: int = 1):
     """Press a media key (like the ones on your keyboard) - works with Spotify, YouTube, etc."""
     code = KEYS[name]
     for _ in range(times):
-        ctypes.windll.user32.keybd_event(code, 0, 0, 0)        # key down
-        ctypes.windll.user32.keybd_event(code, 0, 2, 0)        # key up
+        with pc.own_keys():
+            ctypes.windll.user32.keybd_event(code, 0, 0, 0)        # key down
+            ctypes.windll.user32.keybd_event(code, 0, 2, 0)        # key up
         time.sleep(0.05)
 
 
@@ -291,7 +292,8 @@ def _press_enter_in_spotify():
         if user32.GetForegroundWindow() != found[0]:
             return             # Windows kept another window in front: Enter could send a message there
         import keyboard
-        keyboard.send("enter")
+        with pc.own_keys():
+            keyboard.send("enter")
 
 
 if __name__ == "__main__":

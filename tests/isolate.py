@@ -118,6 +118,9 @@ real_photo, camera.photo = camera.photo, lambda seconds=8: b""
 camera._open = lambda name: (_ for _ in ()).throw(OSError("tests never open the camera"))
 camera.names = lambda: []
 
+# ... or look whether you are at the laptop.
+pc.locked, pc.last_input, pc.quiet_for = lambda: False, lambda: 0, lambda: 0.0
+
 # ... or ask Windows about the sound.
 import laptop  # noqa: E402
 

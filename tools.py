@@ -1218,6 +1218,10 @@ def quick_reply(text: str, remote=False, _split=True):
         name = LIST_NAME.fullmatch(text)
         if name:
             text = "what's on my calendar" if name[1].lower() == "calendar" else f"read my {name[1].lower()}"
+    import guard
+    away = guard.parse(text)                              # "I'm going away, look after my laptop" is one wish
+    if away:
+        return "", [away]
     if not remote:                                        # "What is this? Tell me about it." is one question
         import screen
         look = screen.parse_look(re.sub(rf"^\W*(?:hey )?{CALLED}\b", "", text, flags=re.I))
@@ -2696,6 +2700,10 @@ def run_actions(actions, reminders: Reminders):
                 replace = True
             elif kind == "youtube_search" and action.get("query"):
                 notes.append(media.youtube(str(action["query"])))
+                replace = True
+            elif kind == "guard":
+                hook = UI_HOOKS.get("guard")
+                notes.append(hook(action) if hook else "The guard only works with my window open.")
                 replace = True
             elif kind == "clear_reminders":
                 notes.append(reminders.clear())

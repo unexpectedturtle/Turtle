@@ -32,7 +32,7 @@ before = memory.FILE.read_bytes()
 def send(text):
     ran.clear()
     reply = bot.answer(text)
-    bad = [a for a in ran if not brain.from_phone(a)]
+    bad = [a for a in ran if not brain.from_phone(a) and a["type"] != "guard"]          # guarding the laptop: your own words may, the AI never (below)
     assert not bad, (text, bad)
     assert memory.FILE.read_bytes() == before, ("memory changed", text)
     assert isinstance(reply, str) and reply and reply != "Sorry, that didn't work.", (text, reply)
@@ -54,6 +54,7 @@ for text in ("from now on call me Bob", "please call me Bob", "hey call me Bob",
              "let my phone get my files", "stop nudging me", "start study mode", "/mode open notepad", "/keys red and open calc"):
     send(text)
 pretend.extend([{"type": "open_app", "name": "cmd"}, {"type": "dictate", "text": "x"}, {"type": "click", "do": "press", "target": "ok"},
+                          {"type": "guard", "do": "off"}, {"type": "telegram", "do": "photo"}, {"type": "telegram", "do": "control_on"},
                           {"type": "telegram", "do": "files_on"}, {"type": "laptop", "do": "shutdown"}, {"type": "remember", "text": "x"}])
 asked.clear()
 send("zebra quantum lantern")
