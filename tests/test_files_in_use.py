@@ -58,6 +58,27 @@ for sharing in (NOBODY, READERS):
     assert [path.read_bytes() for path in files] == before, sharing
     assert "Sam" in say("What's my name?") and "Milk" in say("What's on my to-do list?")                      # free again: all is still there
 
+# the to-do widget on the desktop: it never shows an empty list that isn't, and what you typed stays until it is saved
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton  # noqa: E402
+
+app = QApplication.instance() or QApplication([])
+import widgets  # noqa: E402
+
+handle = hold(files[1])
+box = widgets.TodoWidget()
+shown = lambda: [w.text() for w in box.findChildren(QPushButton) + box.findChildren(QLabel) if w.parent() is not None]  # noqa: E731
+assert not any("Nothing to do" in text for text in shown()), shown()
+box.input.setText("Buy bread")
+box.add()
+assert box.input.text() == "Buy bread"
+box.toggle({"text": "Milk", "done": False})                          # a click changes nothing now, and breaks nothing
+kernel.CloseHandle(handle)
+box.refresh()
+assert any("Milk" in text for text in shown()), shown()
+box.add()
+assert box.input.text() == "" and any("Buy bread" in text for text in shown()), shown()
+box.close()
+
 # a reminder cancelled while its file is held stays cancelled, also after a restart
 handle = hold(reminders.path, READERS)
 said = say("Cancel the reminder to feed the cat")

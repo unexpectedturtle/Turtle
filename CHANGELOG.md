@@ -48,6 +48,7 @@ next number and the date.
 - "Move my alarm to 7 o'clock in the morning" moves it. Before, it made a second alarm and the old one still rang
 - Calendar names stay whole ("parents evening", "morning run"), and "check off milk on my to-do list" works
 - A voiceprint damaged by a power cut is made again from your recordings. Before, "only my voice" was silently off, also after teaching it again
+- The to-do widget no longer shows "Nothing to do" when the list is only in use, and keeps what you typed until it is saved
 - When another program holds one of the lists, Turtle says so. Before, it said that the list was empty, or "that didn't work".
   "Forget everything about me" forgets what it can and says when something is left, and a reminder cancelled meanwhile stays cancelled
 - When Spotify does not open in time, Turtle says so and presses nothing: before, it said "Playing" and could stop a video in Chrome

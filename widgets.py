@@ -334,12 +334,21 @@ class TodoWidget(HudWidget):
 
     def add(self):
         if self.input.text().strip():
-            todo.add(self.input.text())
-            self.input.clear()
+            try:
+                said = todo.add(self.input.text())
+            except OSError:                       # the list is in use for a moment: what you typed stays, press Enter again
+                said = "The list is in use. Press Enter again."
+            done = said.startswith("Added") or said.endswith("already on your list.")
+            if done:
+                self.input.clear()
+            self.input.setToolTip("" if done else said)
             self.refresh()
 
     def toggle(self, task):
-        todo.set_done(task["text"], not task["done"])
+        try:
+            todo.set_done(task["text"], not task["done"])
+        except OSError:                           # in use for a moment: click again
+            return
         import tools
         if not task["done"] and tools.UI_HOOKS.get("trick"):
             tools.UI_HOOKS["trick"]("celebrate")
@@ -349,12 +358,15 @@ class TodoWidget(HudWidget):
         now = todo.changed()
         if now == self.seen:
             return
+        found = todo.tasks()
+        if store.locked(todo._file()):            # in use: "Nothing to do" would not be true. Look again in a second
+            return
         self.seen = now
         while self.rows.count():
             old = self.rows.takeAt(0).widget()
             old.setParent(None)
             old.deleteLater()
-        tasks = sorted(todo.tasks(), key=lambda t: t["done"])          # unfinished ones first
+        tasks = sorted(found, key=lambda t: t["done"])          # unfinished ones first
         for task in tasks[:self.SHOWN]:
             row = QPushButton()
             row.setText(row.fontMetrics().elidedText(("✓  " if task["done"] else "○  ") + task["text"].replace("&", "&&"),
