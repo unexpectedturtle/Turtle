@@ -607,7 +607,8 @@ assert does("Open Notion and start focus mode for 45 minutes") == {"type": "open
 for words, at in (("Remind me at five-thirty to call Bob", "5:30"), ("Set an alarm for seven-fifteen", "7:15"), ("Set an alarm for seven-thirty a.m.", "7:30 am"), ("Set an alarm for 7-30.", "7:30"), ("Set an alarm for 7, 30.", "7:30"), ("Set an alarm for 730.", "7:30"),
                   ("Set an alarm for 0700", "07:00"), ("Wake me up at 645", "6:45"), ("Remind me at half-past five to call Bob", "5:30"), ("Said an alarm for 7", "7"), ("Set an alarm four 7.", "7"), ("Reminds me at 5 p.m. to call Bob.", "5 pm"), ("Remained me at 5 p.m. to call Bob.", "5 pm")):
     action = does(words)
-    assert action["type"] == "set_reminder" and action["at"].replace(" pm", "") == at.replace(" pm", "") and action["text"] in ("call Bob", "call bob", ALARM), (words, action)
+    said = (at,) if at[-1] == "m" else (at, at + " am", at + " pm")          # without am or pm it is the next one, so it depends on the hour
+    assert action["type"] == "set_reminder" and action["at"] in said and action["text"] in ("call Bob", "call bob", ALARM), (words, action)
 for words, action in (("Open up Spotify.", {"type": "open_app", "name": "spotify"}), ("Volume to 30 per cent.", {"type": "laptop", "do": "volume", "value": 30}), ("Set the volume 2 30.", {"type": "laptop", "do": "volume", "value": 30}), ("Lock my lap top.", {"type": "laptop", "do": "lock"}),
                       ("Look the laptop.", {"type": "laptop", "do": "lock"}), ("Add milk to my to-do-list.", {"type": "todo", "do": "add", "text": "milk"}), ("Add milk to my 2-do list.", {"type": "todo", "do": "add", "text": "milk"}), ('Add "milk" to my list.', {"type": "todo", "do": "add", "text": "milk"}),
                       ('Play "Bohemian Rhapsody".', {"type": "play_music", "query": "bohemian rhapsody", "app": "spotify"}), ("Play: Bohemian Rhapsody.", {"type": "play_music", "query": "bohemian rhapsody", "app": "spotify"})):
