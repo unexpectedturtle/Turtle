@@ -125,7 +125,7 @@ assert "2 devices" in pcsec.run("devices", show=lambda title, text: shown.append
 answers["Get-NetTCPConnection"] = [{"port": 445, "program": "System"}, {"port": 445, "program": "System"}, {"port": 80, "program": ""}]
 assert pcsec.open_ports() == [(80, ""), (445, "System")]
 answers["Get-NetTCPConnection"] = None
-assert pcsec.open_ports() == []
+assert pcsec.open_ports() is None                         # no answer is not "no open ports"
 
 pcsec.installed_programs = lambda: [("7-Zip 24.09 (x64)", "24.09"), ("Git", "2.47.1.2"), ("Python 3.13.7 (64-bit)", "3.13.7150.0"), ("Python 3.9.1 (64-bit)", "3.9.1150.0")]
 assert {p["product"]: p["version"] for p in pcsec.known_products(pcsec.installed_programs())} == {"7-Zip": "24.09", "Git": "2.47.1", "Python": "3.9.1"}

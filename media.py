@@ -269,8 +269,9 @@ def play_music(query: str = "", app: str = "spotify") -> str:
         _press_enter_in_spotify()
         time.sleep(1.5)
         title = spotify_title() or ""
-    song = set(re.findall(r"\w+", title.split(" - ", 1)[-1].lower()))
-    if " - " in title and (title != before or song & set(re.findall(r"\w+", f"{name} {query}".lower()))):       # not the old song that just goes on
+    song = set(re.findall(r"\w+", re.split(r" - | \(", title)[min(1, title.count(" - "))].lower()))             # without "- Remastered 2011"
+    wanted = set(re.findall(r"\w+", f"{name} {query}".lower()))
+    if " - " in title and (title != before or len(song & wanted) * 2 > len(song)):       # not the old song that just goes on
         return f"Playing {title.split(' - ', 1)[1]} by {title.split(' - ', 1)[0]} on Spotify."
     return f"I've opened {name or query} in Spotify. Press the green play button if it doesn't start."
 

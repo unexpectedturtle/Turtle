@@ -283,7 +283,7 @@ def move(words: str, new_day=None, new_hour="", bare=False) -> str:
         old = matches[0]
         if bare and old["time"]:                       # "to 9": in the evening for a dinner, in the morning for a class
             was, hour = int(old["time"][:2]), int(new_hour[:2]) % 12
-            near = min((h for h in (hour, hour + 12) if 6 <= h <= 23), key=lambda h: abs(h - was), default=int(new_hour[:2]))
+            near = min((h for h in (hour, hour + 12) if 6 <= h <= 23), key=lambda h: (abs(h - was), -h), default=int(new_hour[:2]))
             new_hour = f"{near:02d}{new_hour[2:]}"
         return add(old["text"], new_day or dt.date.fromisoformat(old["date"]), new_hour or old["time"], instead=old)
 
@@ -338,7 +338,7 @@ def _parse_move(raw: str):
         day, hour, left = when_in(target)
         part = re.search(r"\b(?:morning|afternoon|evening|night|tonight)\b", target, re.IGNORECASE)
         if (day or hour) and not left and (hour or not part):
-            bare = bool(hour and not part and not re.search(r"\b(?:[ap]\.?m|noon|midnight)\b|\b(?:1[3-9]|2\d)\b|\b0\d:", target, re.IGNORECASE))
+            bare = bool(hour and not part and not re.search(r"\b(?:[ap]\.?m|noon|midnight)\b|\b(?:at|around|by|from) (?:1[3-9]|2\d)\b|\b(?:1[3-9]|2\d|0\d):", target, re.IGNORECASE))
             return {"type": "calendar", "do": "move", "text": words, "date": day.isoformat() if day else "", "at": hour, **({"bare": True} if bare else {})}
     return {"type": "answer", "text": "To which day and time? Say, for example: move my meeting to Friday at 9 am."} if known else None
 

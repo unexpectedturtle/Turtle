@@ -1013,7 +1013,7 @@ def quick_reply(text: str, remote=False, _split=True):
     if re.fullmatch(r"(that's all|never ?mind|go to sleep|stop|goodbye|bye|(no )?thanks?|(no )?thank you|(?:go to |put (?:the |on )?|turn on )?sleep mode)( " + CALLED + ")?", t):
         return "Okay.", [{"type": "sleep"}]
     # Laptop and music commands come first, so "turn off the keyboard light" isn't "turn off" = sleep.
-    later = re.match(rf"{_POLITE}(?:remind (?:me|us)|note)\b", t)          # "remind me at 5 to set brightness 40", "note that brightness 40 is best": not now
+    later = re.match(rf"{_POLITE}(?:remind (?:me|us)|note|(?:set|add|make|create) (?:a|another) (?:new )?reminder)\b", t)          # "remind me at 5 to set brightness 40", "note that brightness 40 is best": not now
     early = None if later else parse_laptop(t) or parse_music_or_web(t)
     if early and early["type"] in ("laptop", "media"):
         return "", [early]
@@ -1023,7 +1023,7 @@ def quick_reply(text: str, remote=False, _split=True):
     # "Turn off", "shut up", "be quiet", "stop listening"... anywhere in a short sentence = go to sleep.
     about_it = re.match(r"(what|how|why|when|where|who|does|do|is|are)\b", t) or \
         re.search(r"\bmean(s|ing)?\b|\b(don't|do not) (want (to|you to) )?(go|turn|stop|be|shut)\b", t)
-    if len(t.split()) <= 8 and not about_it and re.search(
+    if not later and len(t.split()) <= 8 and not about_it and re.search(
             rf"\b(turn (it )?off(?=$| (?:now|then|for now|please|again|yourself|thanks?|thank you|{CALLED})\b)|shut up|be quiet|go away|stop (it|talking|listening)|leave me alone|"
             r"go to sleep|not talking to you|i'?m not talking to you)\b", t):
         return "Okay.", [{"type": "sleep"}]

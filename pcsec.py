@@ -161,11 +161,12 @@ def known_products(programs) -> list:
     return [{"product": product, "version": version} for product, version in wanted.items()]
 
 
-def open_ports() -> list:
-    rows = _list(_powershell(
+def open_ports():
+    """[(port, program)], or None if Windows gave no answer."""
+    rows = _powershell(
         "@(Get-NetTCPConnection -State Listen | Where-Object {$_.LocalAddress -ne '127.0.0.1' -and $_.LocalAddress -ne '::1'} | "
-        "ForEach-Object {@{port=$_.LocalPort; program=[string](Get-Process -Id $_.OwningProcess).ProcessName}})"))
-    return sorted({(row["port"], row["program"]) for row in rows})
+        "ForEach-Object {@{port=$_.LocalPort; program=[string](Get-Process -Id $_.OwningProcess).ProcessName}})")
+    return None if rows is None else sorted({(row["port"], row["program"]) for row in _list(rows)})
 
 
 def vulnerabilities(programs, ports, found, updated=""):
@@ -176,7 +177,7 @@ def vulnerabilities(programs, ports, found, updated=""):
         update = "I couldn't read when Windows was last updated."
     lines = ["UPDATES", f"  {update}", "  (This doesn't search for waiting updates: check Windows Update for that.)", "",
              "OPEN PORTS (programs waiting for connections from the network)"]
-    lines += [f"  {port}: {program or 'unknown'}" for port, program in ports] or ["  none found"]
+    lines += [f"  {port}: {program or 'unknown'}" for port, program in ports or []] or ["  none found" if ports is not None else "  I couldn't read them"]
     lines += ["", "POSSIBLE WEAKNESSES (candidates only: a version number alone proves nothing)"]
     for c in found:
         lines.append(f"  {c['product']} {c['version']}: " + (c.get("error") or f"{c['total']} listed"))
@@ -190,7 +191,7 @@ def vulnerabilities(programs, ports, found, updated=""):
     listed = [c for c in found if c.get("total")]
     failed = [c for c in found if c.get("error") and "doesn't know" not in c["error"]]
     unknown = [c for c in found if c.get("error") and c not in failed]
-    say = f"{update} {len(ports)} port{' is' if len(ports) == 1 else 's are'} open to the network. "
+    say = f"{update} " + ("I couldn't read the open ports. " if ports is None else f"{len(ports)} port{' is' if len(ports) == 1 else 's are'} open to the network. ")
     say += (f"{', '.join(c['product'] for c in listed[:3])} {'has' if len(listed) == 1 else 'have'} listed weaknesses to check, "
             "so update them." if listed else
             "I couldn't reach the weakness database." if failed and len(failed) == len(found) else "I found no listed weaknesses in the programs I looked up.")

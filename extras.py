@@ -58,7 +58,8 @@ def delete_notes(last_only=False) -> str:
             store.write_json(_notes_file(), saved[:-1])
             return "I deleted your last note."
         # Keep a copy, in case it was said by mistake.
-        store.write_json(_notes_file().with_name("notes_deleted.json"), saved)
+        copy = _notes_file().with_name("notes_deleted.json")
+        store.write_json(copy, (store.read_json(copy, list) + saved)[-500:])
         store.write_json(_notes_file(), [])
         return "All notes deleted."
 

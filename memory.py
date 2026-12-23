@@ -84,7 +84,7 @@ def forget_all() -> bool:
     with _lock:
         if not store.try_write_json(FILE, {"name": "", "facts": []}):
             FILE.unlink(missing_ok=True)                 # a full disk: there is always room to delete
-        FILE.with_suffix(".bad").unlink(missing_ok=True)
+        [copy.unlink(missing_ok=True) for copy in store.copies(FILE)]
         wiped += 1
     forgotten = diary.forget_all()
     missed.clear()

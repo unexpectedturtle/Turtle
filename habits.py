@@ -67,7 +67,7 @@ def describe(part="") -> str:
 
 def clear():
     with _lock:
-        for path in (_file(), _file().with_suffix(".bad")):
+        for path in (_file(), *store.copies(_file())):
             try:
                 path.unlink(missing_ok=True)
             except OSError:                      # held open by something: empty it instead

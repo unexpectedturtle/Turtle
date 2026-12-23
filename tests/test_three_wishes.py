@@ -46,6 +46,8 @@ for words in ("Turn off the music", "Turn off the keyboard light", "Stop the mus
         assert does(words) and does(words + end) in (does(words), None), (words + end, does(words + end))
 for text in ("pay Anna 20\u20ac", "learn C++", "read (again) chapter 5!?", "buy a 15\""):
     assert does(f"Remind me at 5 pm to {text}")[0]["text"].rstrip("!?") == text.rstrip("!?"), does(f"Remind me at 5 pm to {text}")
+for words, text in (("Remind me at 11 to go to sleep", "go to sleep"), ("Remind me at 5 pm to turn it off", "turn it off"), ("Set a reminder at 5 pm to dim the screen", "dim the screen"), ("Add a reminder for 5 pm to set brightness 40", "set brightness 40")):
+    assert [(a["type"], a.get("text")) for a in does(words)] == [("set_reminder", text)], (words, does(words))
 for words in ("Add volume 30, mute to my list", "Add mute, turbo mode and next song to my to-do list"):
     assert len(does(words)) == 1 and does(words)[0]["type"] == "todo", (words, does(words))
 for words in ("My mom said lock my laptop, mute and go to bed", "Why does my laptop, when I mute it, still beep", "What does mute, unmute and volume up mean", "How do I set brightness 40, turbo mode and volume 30", "I like jazz, rock and turbo mode",

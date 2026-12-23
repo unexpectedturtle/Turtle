@@ -35,6 +35,8 @@ next number and the date.
 - "Volume 30 and brightness 40" and "turn up the volume and brightness" do both things
 - Your settings can't get lost any more when the file is locked or damaged at the moment you change one, and files that
   Notepad saved are read correctly
+- A second damaged or locked file no longer pushes out the first saved copy, and a second "delete all my notes" keeps the first notes too
+- "Remind me at 11 to go to sleep" makes a reminder; it used to send Turtle to sleep
 - "Set an alarm for 7 am on Monday and Tuesday" sets both; the second day used to get lost
 - "Turn the brightness all the way up", "lowest volume", "stop playing", "go back one song", "delete the reminder about Mom", "cancel the
   reminder for tomorrow" and "cancel tomorrow's meeting" work at once

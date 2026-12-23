@@ -26,6 +26,7 @@ def read_json(path, kind):
     """The file's contents if it holds a `kind` (dict or list), otherwise an empty one."""
     try:
         if not path.exists():
+            _locked.discard(path)
             return kind()
         for attempt in range(8):
             try:
@@ -44,10 +45,26 @@ def read_json(path, kind):
         pass
     log.warning("%s is damaged: starting fresh (the old file is kept as .bad)", path.name)
     try:
-        shutil.copyfile(path, path.with_suffix(".bad"))
+        _keep_aside(path)
     except OSError:
         pass
     return kind()
+
+
+def copies(path) -> list:
+    """Where unread contents are kept: tasks.bad, tasks.bad2 ... Who forgets a file must delete these too."""
+    return [path.with_suffix(f".bad{number}") for number in ("", 2, 3, 4, 5)]
+
+
+def _keep_aside(path):
+    """A copy next to the file. An older copy with something else in it stays."""
+    places = copies(path)
+    for place in places:
+        if not place.exists():
+            break
+        if place.read_bytes() == path.read_bytes():
+            return
+    shutil.copyfile(path, place)
 
 
 def try_write_json(path, data) -> bool:
@@ -64,7 +81,7 @@ def write_json(path, data):
     """Save in one step, so a crash halfway can't leave half a file."""
     path.parent.mkdir(parents=True, exist_ok=True)
     if path in _locked and path.exists():
-        shutil.copyfile(path, path.with_suffix(".bad"))       # what is in it was never read, so keep it
+        _keep_aside(path)                       # what is in it was never read, so keep it
         _locked.discard(path)
     spare = path.with_name(f"{path.stem}.{os.getpid()}.{threading.get_ident()}.tmp")      # two threads never share a spare file
     spare.write_text(json.dumps(data, indent=2, ensure_ascii=False), "utf-8")

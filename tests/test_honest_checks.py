@@ -29,4 +29,9 @@ assert "didn't answer about PuTTY" in said, said
 assert "couldn't reach the weakness database" in pcsec.vulnerabilities([], [], [silent])[0]
 said, text, _ = pcsec.vulnerabilities([("7-Zip", "24.1"), ("Git", "2.1"), ("VLC media player", "3.0")], [], [fine])
 assert "7-Zip" in text.split("INSTALLED")[0] and "2 programs were not looked up" in said, (said, text)
+pcsec._powershell = lambda script: None                       # Windows did not answer: that is not "no open ports"
+said, text, _ = pcsec.vulnerabilities([], pcsec.open_ports(), [fine])
+assert "couldn't read the open ports" in said and "0 ports" not in said and "couldn't read" in text, said
+pcsec._powershell = lambda script: []
+assert "0 ports are open" in pcsec.vulnerabilities([], pcsec.open_ports(), [fine])[0]
 print("honest checks: ok")

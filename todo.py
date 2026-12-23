@@ -134,9 +134,10 @@ def _keep_copy(saved):
 
 def clear(finished_only=False) -> str:
     with _lock:
-        if not finished_only and tasks():
-            _keep_copy(tasks())
-        store.write_json(_file(), [t for t in tasks() if finished_only and not t["done"]])
+        saved = tasks()
+        if not finished_only and saved:
+            _keep_copy(saved)
+        store.write_json(_file(), [t for t in saved if finished_only and not t["done"]])
     return "I cleared the finished tasks." if finished_only else "Your to-do list is empty now."
 
 

@@ -151,6 +151,10 @@ titles = ["Queen - Bohemian Rhapsody"]
 assert presses(lambda: media.play_music(""))[1] == []                      # already playing: a press would pause it
 titles = ["Adele - Hello"]                                                  # the old song goes on: don't say that the new one plays
 assert "Press the green play button" in media.play_music("bohemian rhapsody"), media.play_music("bohemian rhapsody")
+titles, find_track = ["Ed Sheeran - Shape of You"], media.find_spotify_track            # one word in common is not enough
+media.find_spotify_track = lambda query: ("a" * 22, "Someone Like You")
+assert "Press the green play button" in media.play_music("someone like you")
+media.find_spotify_track = find_track
 titles = ["Queen - Bohemian Rhapsody"]
 assert media.play_music("bohemian rhapsody").startswith("Playing Bohemian Rhapsody by Queen")            # it was playing already
 media.requests = types.SimpleNamespace(get=lambda *a, **k: types.SimpleNamespace(text='x"videoId":"abcdefghijk"y'))
