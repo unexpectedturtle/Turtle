@@ -46,6 +46,16 @@ for words, left in (("Delete the reminder about Mom", ["buy milk", "pay rent"]),
     r.cancel(action["kind"], action["what"])
     assert sorted(x["text"] for x in r.items) == sorted(left), (words, action, r.items)
 
+# "please" changes nothing, except in your own words
+for words in ("Cancel my alarm", "What's the date", "Add milk to my list", "What's on my list", "Read my notes", "Tell me a joke", "Flip a coin", "What is 7 times 8", "Start a pomodoro", "Open my downloads", "What are my reminders", "Snooze", "Volume 30"):
+    for polite in (f"{words} please", f"{words}, please.", f"Please {words[0].lower()}{words[1:]}"):
+        assert tools.quick_reply(words) and tools.quick_reply(polite) == tools.quick_reply(words), (polite, tools.quick_reply(polite))
+assert does("Take a note: say please")["text"] == "say please" and does("Text Anna call me please")["say"] == "call me please"
+assert does("Type yes please")["text"] == "yes please" and does("Play Please Please Please")["query"] == "please please please"
+assert does("Play Please Please Me")["query"] == "please please me" and does("Please play some jazz please")["query"] == does("Can you play some jazz for me")["query"] == "some jazz"
+got = tools.quick_reply("Turn off the keyboard light, cancel my alarm and flip a coin please")[1]
+assert [a["type"] for a in got] == ["laptop", "reminders", "fun"], got
+
 # several days in one sentence: one alarm or reminder for each of them
 for words, days, repeat in (("Set an alarm for 7 am on Monday and Tuesday", ["monday", "tuesday"], None), ("Wake me up at 7 am on Monday, Wednesday and Friday", ["monday", "wednesday", "friday"], None),
                             ("Remind me every Monday and Thursday at 9 am to train", ["monday", "thursday"], "weekly"), ("Remind me on Saturday and Sunday at 10 am to call Mom and Dad", ["saturday", "sunday"], None)):

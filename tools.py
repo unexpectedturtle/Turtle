@@ -871,12 +871,18 @@ def _several(text: str, remote: bool):
 LIST_NAME = re.compile(rf"\W*(?:(?:hey )?{CALLED}\W+)?(?:(?:my|the) )?(to[- ]?do list|notes|calendar)\W*", re.I)
 
 
+# "please" can belong to what you say, write, look for or want to hear
+_OWN_WORDS = re.compile(rf"(?:(?:hey )?{CALLED} )?{_POLITE}(?:text|message|send|tell (?!me\b)|say|type|dictate|write|note|take (?:a |down )?(?:a )?note|jot|remember|play|put on|search|google|look up|translate|spell|my|i)\b")
+
+
 def quick_reply(text: str, remote=False, _split=True):
     """
     Answer the simplest requests instantly, without asking the AI (saves a few seconds).
     Returns (spoken_reply, actions) or None if the brain should handle it.
     """
     text = said_once(fix_misheard(text.replace("\u2019", "'")))      # phones write don\u2019t with a curly apostrophe
+    if not _OWN_WORDS.match(_tidy(text)):                 # "flip a coin, please"
+        text = re.sub(r"^\W*please,? (?=what)|(?<=\w),? please[ .!?]*$", "", text, flags=re.I) or text
     if _split:                                            # only the name of a list: you want to hear it
         name = LIST_NAME.fullmatch(text)
         if name:
@@ -1197,7 +1203,10 @@ def parse_music_or_web(t: str):
       "louder", "open youtube", "open a new tab", "search google for pizza", "youtube cat videos"
     Returns an action dict, or None.
     """
-    t = re.sub(r"\b(please|for me|right now)\b", "", t)
+    if re.match(r"(?:can you |could you |please |just )*(?:play|put on)\b", t):         # "play Please Please Me by the Beatles"
+        t = re.sub(r"(?<!please)(?<!play) (?:please|for me|right now)$", "", t)
+    else:
+        t = re.sub(r"\b(please|for me|right now)\b", "", t)
     t = re.sub(r"^(so|okay|ok|and|now|um|uh|hey|yeah|well|then)\b ?", "", t.strip())
     t = re.sub(r" (com|org|net|io|ai|co|dev|uk|edu|gov)\b", r".\1", t)    # "github com" -> "github.com"
     t = re.sub(r"\s+", " ", t).strip()
