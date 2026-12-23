@@ -161,7 +161,7 @@ def _alarm(words: str):
     if not _only_a_time(words):
         return None
     found = tools.parse_reminder(f"set an alarm {words}")
-    return found if found and found.get("text") == "Wake up! It's your alarm" and not found.get("repeat") else None
+    return found if found and re.fullmatch(r"Wake up! It's your (?:[a-z ]+ )?alarm", str(found.get("text"))) and not found.get("repeat") else None
 
 
 def _minutes(span: str):

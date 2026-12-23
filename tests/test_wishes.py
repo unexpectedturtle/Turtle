@@ -59,7 +59,7 @@ for sentence, words in {
         "remind me to be at school at 8 at 7 am": "be at school at 8", "remind me every day at 9 am to take my pills": "take my pills",
         "remind me to email the teacher about the exam at 4 pm": "email the teacher about the exam", "remind me in an hour": "Your reminder",
         "remind me in 2 hours that my show starts": "my show starts", "remind me about dinner at 7": "dinner", "/remind call mom in 15 minutes": "call mom",
-        "wake me up at 7 to go running": "Wake up! Go running", "wake me up at 6 for school": ALARM, "set a reminder at 5 pm for the dentist": "the dentist",
+        "wake me up at 7 to go running": "Wake up! Go running", "wake me up at 6 for school": "Wake up! It's your school alarm", "set a reminder at 5 pm for the dentist": "the dentist",
         "set a reminder for friday at 5 to call mom": "call mom", "remind me at 5 to buy milk and set the table": "buy milk and set the table",
         "remind me to eat at 5 and play music": "eat and play music", "set a timer for 10 minutes for the pasta": "Your timer for the pasta is done",
         "set a pasta timer for 10 minutes": "Your pasta timer is done", "set a timer for 10 minutes to check the oven": "Your timer is done: check the oven",

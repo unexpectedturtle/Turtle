@@ -653,6 +653,19 @@ for words, text, told in (("Type hello and press enter", "hello", True), ("Type 
     note = tools.run_actions([does(words)], several)[0]
     assert typed == [text] and bool(note) == told, (words, typed, note)
 pc.type_text = kept
+# an alarm keeps its name
+for words, called in (("Set an alarm at 7 called gym", "gym "), ("Set an alarm for the gym at 7", "gym "), ("Set an alarm for 7 for the gym", "gym "), ("Set a gym alarm for 7", "gym "), ("Set an alarm for work at 7 tomorrow", "work "), ("Set a football practice alarm for 7 pm", "football practice "), ("Set an alarm for my English class at 9", "english class "),
+                    ("Set an alarm for 7", ""), ("Set a new alarm for 7", ""), ("Set another alarm for 7", ""), ("Set a loud alarm for 7", ""), ("Set an early alarm for 5", ""), ("Set a daily alarm for 7", ""), ("Set a morning alarm for 7", ""), ("Set an alarm with music at 7", ""), ("Set an alarm for 7 for me", ""), ("Set an alarm for me at 7", ""),
+                    ("Set my alarm for 7 please", ""), ("I need an alarm at 7", ""), ("Can you set an alarm for 7", ""), ("Set the alarm for about 7", ""), ("Set an alarm for tomorrow at 7", ""), ("Set an alarm for 7 sharp", ""), ("Alarm for 7", ""), ("Give me an alarm at 7", ""), ("I have an exam so set an alarm for 7", ""), ("Set a second alarm for 7", ""), ("Set a one time alarm for 7", ""), ("Set an alarm clock for 7", "")):
+    assert does(words)["text"] == f"Wake up! It's your {called}alarm", (words, does(words))
+several.items = []
+for words in ("Set a gym alarm for 7 am tomorrow", "Set an alarm for 8 am tomorrow"):
+    tools.run_actions([does(words)], several)
+note = tools.run_actions([does("Cancel my gym alarm")], several)[0][0]
+assert [r["text"] for r in several.items] == [ALARM], (note, several.items)
+assert does("Set a timer for half a minute")["minutes"] == 0.5 and does("Set a timer for half an hour")["minutes"] == 30 and does("Set a half minute timer")["minutes"] == 0.5
+for words in ("Set a timer for 5 to 10 minutes", "Set a timer for 5-10 minutes", "Set three alarms for 7", "Set 2 alarms at 7 am"):
+    assert tools.quick_reply(words) is None, (words, tools.quick_reply(words))
 # typed on the phone in small letters: a full stop ends a wish there too
 for written in ("Take a note: buy paint. Set a timer for 5 minutes", "Text Anna I'm late. Take a screenshot and send it to me", "Remember that I like tea. Set a timer for 5 minutes.",
                 "Remind me at 5 to call Bob. Add milk to my list", "Text Anna I met Dr. Smith today", "Take a note: ask Dr. Smith about it"):

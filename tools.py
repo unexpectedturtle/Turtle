@@ -2087,6 +2087,9 @@ def parse_reminder(t: str):
     if part:
         t = re.sub(r"\s+", " ", t[:part.start()] + ("every day" if part.group(0).startswith("every") else "") + t[part.end():])       # "ten to nine  tomorrow"
         part = part.group(1) or "night"
+    if re.search(r"\b(?:timer|alarm) (?:for |of )?\d+ ?(?:to|-) ?\d+ (?:minutes?|hours?|seconds?)\b|\b(?:two|three|four|five|[2-9]) alarms (?:for|at) \d{1,2}(?::\d\d)?(?: ?[ap]m)?$", t):
+        return None                              # "5 to 10 minutes": which of them?
+    t = re.sub(r"\bhalf(?: a|-a)? minute\b", "30 seconds", t)
     t = re.sub(r"\bhalf an hour\b", "30 minutes", _plain_times(re.sub(r" ?\bo'?clock\b(?! (?:news|show|train|bus|flight|movie|film|meeting|class)\b)", "", t)))
     said = t
     # Take the day words out, so they don't end up inside the reminder's text.
@@ -2262,7 +2265,13 @@ def _what_to_say(about: str, kind: str, before: str) -> str:
     about = re.sub(r"^(?:not to|to not|to never)\b", "to don't", about)       # never "forget the keys" for "not to forget the keys"
     if kind == "alarm":
         m = re.fullmatch(r"to (.+)", about)
-        return f"Wake up! {m.group(1)[:1].upper()}{m.group(1)[1:]}" if m else "Wake up! It's your alarm"
+        if m:
+            return f"Wake up! {m.group(1)[:1].upper()}{m.group(1)[1:]}"
+        plain = (r"(?:new|another|other|loud|quiet|soft|gentle|silent|early|late|quick|smart|daily|weekly|weekday|weekend|repeating|single|normal|regular|usual|good|big|small|short|test|one|first|second|third|last|next|extra|more|"
+                 r"me|us|you|it|this|that|now|sure|about|around|today|tomorrow|tonight|morning|afternoon|evening|night|noon|midnight|week|month|time|clock|wake|waking|getting|get|at|on|in|by|to|for|of|with|and|or|if|so|but|until|when|then|sharp|exactly|please|here|every|each|all|the|my|an?)")
+        named = re.fullmatch(r"(?:called|named|labell?ed|for) (?:the |my |an? )?([a-z]+(?: (?!at$|for$|on$)[a-z]+)?)(?: at| for| on)?", about) or re.fullmatch(r"(?:please )?(?:set|make|create|add|put)(?: up)? (?:an? |the |my )([a-z]+(?: [a-z]+)?)", before.strip())
+        name = named.group(1) if named and not re.search(rf"\b{plain}\b", named.group(1)) else ""
+        return f"Wake up! It's your {name} alarm" if name else "Wake up! It's your alarm"
     if kind == "timer":
         about = re.sub(r"\s+for$", "", about)            # "a timer for pasta for 10 minutes"
         m = re.fullmatch(r"(?:for|to|called|named|labell?ed) (.+)", about)
