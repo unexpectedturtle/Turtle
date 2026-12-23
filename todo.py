@@ -132,6 +132,18 @@ def clear(finished_only=False) -> str:
     return "I cleared the finished tasks." if finished_only else "Your to-do list is empty now."
 
 
+def clear_shopping() -> str:
+    """"Clear my shopping list": what you wanted to buy goes, your other tasks stay."""
+    with _lock:
+        saved = tasks()
+        kept = [t for t in saved if not re.match(r"(?:buy|get)\b", t["text"], re.IGNORECASE)]
+        if len(kept) == len(saved):
+            return "There's nothing to buy on your list."
+        store.write_json(_file(), kept)
+    many = len(saved) - len(kept)
+    return f"I took {many} thing{'s' if many != 1 else ''} to buy off your list. Your other tasks are still there."
+
+
 def changed():
     """A number that changes whenever the list is saved (so the widget knows when to redraw)."""
     try:
@@ -163,7 +175,9 @@ def parse(raw: str):
         return {"type": "todo", "do": "read"}
     if re.fullmatch(rf"(?:show|open)(?: me)? {LIST}", low):
         return {"type": "todo", "do": "show"}
-    if re.fullmatch(rf"(?:clear|delete|empty|remove)(?: all)?(?: of)? {LIST}|(?:clear|delete|remove|take) (?:everything|all(?: (?:the |my )?(?:tasks|things|items))?) (?:from|on|off|in) {LIST}", low):
+    if re.fullmatch(rf"(?:clear|delete|empty|remove)(?: all)?(?: of)? {LIST}|(?:clear|delete|remove|take) (?:everything|all(?: (?:the |my )?(?:tasks|things|items))?) (?:from|on|off|in) (?=my |.*(?:do|task|shopping)){LIST}", low):
+        if "shopping" in low:
+            return {"type": "todo", "do": "clear_shopping"}
         return {"type": "todo", "do": "clear"}
     if re.fullmatch(rf"(?:clear|delete|remove)(?: all)?(?: the| my)? (?:finished|done|completed) (?:tasks|things|ones|to[- ]?dos)(?: from {LIST})?", low):
         return {"type": "todo", "do": "clear_finished"}
@@ -191,6 +205,8 @@ def run(action) -> str:
         return remove(text)
     if do == "clear":
         return clear()
+    if do == "clear_shopping":
+        return clear_shopping()
     if do == "clear_finished":
         return clear(finished_only=True)
     return read()

@@ -263,7 +263,7 @@ def asks_to_look(text: str) -> bool:
 
 
 # "what is this button?", "what's this little car?": the AI decides whether that is something to see
-_THIS_ONE = re.compile(r"\bwhat(?:'s| is) this(?: (?!" + _NOT_SEEN + r"\b)[\w-]+){1,2}$")
+_THIS_ONE = re.compile(r"\bwhat(?:'s| is) this(?: (?!" + _NOT_SEEN + r"\b)[\w-]+){1,2}(?: over (?:here|there))?$")
 # ... and it may only read the words of a window when you were talking about something on the screen
 ABOUT_WORDS = re.compile(r"\b(?:this|that|these|screen|window|page|picture|error|message|warning|problem|wrong|read|see|look(?:ing)?)\b", re.I)
 

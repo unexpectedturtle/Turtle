@@ -561,7 +561,7 @@ _MISHEARD = [(re.compile(wrong, re.I), right) for wrong, right in (
     (rf"^((?:(?:set|switch|go|put|change)(?: it)? (?:to|on|into) |turn on )?)(?:bounce|bounced|balance) mode{_ENDS}", r"\1balanced mode"),
     (rf"^(?:luck|lack) (my|the) (laptop|computer|pc){_ENDS}", r"lock \1 \2"),
     (rf"^(?:f?rightness|lightness) (maximum|minimum|up|down|\d+(?: percent|%)?){_ENDS}", r"brightness \1"),
-    (rf"^(?:it was|who's|quit|quits) me on (?!the\b|my\b|your\b|that\b|a\b)([\w ]+?){_ENDS}", r"quiz me on \1"),
+    (rf"^(?:it was|who's|quit|quits) me on (?!discord|whatsapp|telegram|instagram|tiktok|spotify|youtube|teams|zoom|the\b|my\b|your\b|that\b|a\b)([\w ]+?){_ENDS}", r"quiz me on \1"),
     (r"\bkeyword,? (?=lights?\b)", "keyboard "),
     (rf"^(?:keyboard|keyword),? (?:lite|like|lights?),? (?:media|median){_ENDS}", "keyboard light medium"),
     (rf"^keyboard (?:lite|like) (?=(?:maximum|minimum|medium|high|low|off|on|\d+){_ENDS})", "keyboard light "),
@@ -914,7 +914,9 @@ def quick_reply(text: str, remote=False, _split=True):
     sep = r"(?:(?:saying|that says|and say|to say|that|:)\s*)"
     send = (re.fullmatch(rf"(?:please )?send {name} an? (?P<voice>voice )?(?:message|note),? ?{sep}(?P<say>.{{1,500}})", own, re.I | re.S)
             or re.fullmatch(rf"(?:please )?send an? (?P<voice>voice )?(?:message|note) to {name},? ?{sep}(?P<say>.{{1,500}})", own, re.I | re.S)
-            or re.fullmatch(rf"(?:please )?(?:text|message) {name}(?:, ?| )(?P<voice>){sep}?(?P<say>.{{1,500}})", own, re.I | re.S))
+            or re.fullmatch(rf"(?:please )?(?:text|message) {name}(?:, ?| |(?=:))(?P<voice>){sep}?(?P<say>.{{1,500}})", own, re.I | re.S))
+    if send and re.fullmatch(r"(?:please|now|for me|again|right now|too|back)[ .!]*", send["say"].strip(), re.I):
+        return None                                   # "text mom please": there is no message yet
     if send:
         return "", [{"type": "telegram", "do": "contact_send", "name": send["name"].lower(), "say": send["say"].strip(),
                      "voice": bool(send["voice"])}]
@@ -1041,6 +1043,13 @@ def parse_laptop(t: str):
     t = re.sub(r"\s+", " ", t).strip()
     if re.search(r"\b(?:volume|sound|brightness)\b", t):
         t = _level_in_digits(t)
+        if "keyboard" not in t:
+            t = re.sub(r" (?:by )?(?:a|\d+) (?:levels?|notch(?:es)?|steps?)\b", "", t)         # "up one notch": no number to set
+    step = re.fullmatch(r"(?:(?:can|could) you |i want |now |and |okay |ok )*(?:(?P<verb>turn|raise|increase|lower|decrease|reduce) )?(?:(?P<way>up|down) )?(?:the |my |laptop |system |screen )*"
+                        r"(?P<what>volume|sound|brightness)(?: level)?(?: (?P<way2>up|down))?(?P<by> by)? (?P<n>\d{1,3}) ?(?:%|percent)?", t)
+    if step and (step["way"] or step["way2"] or step["verb"] not in (None, "turn")) and (step["by"] or not step["verb"] or int(step["n"]) <= 30 and (step["way"] or step["way2"])):
+        less = "down" in (step["way"], step["way2"]) or step["verb"] in ("lower", "decrease", "reduce")          # "up by 20", not "up to 20"
+        return {"type": "laptop", "do": "brightness_change" if step["what"] == "brightness" else "volume_change", "value": -int(step["n"]) if less else int(step["n"])}
     number = re.search(r"\b(\d{1,3})\s*(?:%|percent)?|\b(a hundred|zero|ten|twenty|thirty|forty|fifty|sixty|"
                        r"seventy|eighty|ninety|hundred|max(?:imum)?|full|half|minimum)\b", t)
     value = None
@@ -1125,14 +1134,10 @@ def parse_laptop(t: str):
         if re.search(r"\b(down|dimmer|dim|darker|less|decrease|lower)\b", t):
             return {"type": "laptop", "do": "brightness_change", "value": -20}
     # --- volume (sound)
-    step = re.fullmatch(r"(?:(?:can|could) you )?(?:(?P<verb>turn|raise|increase|lower|decrease|reduce) )?(?:(?P<way>up|down) )?(?:the |my |laptop )*(?:volume|sound)(?: (?P<way2>up|down))?(?P<by> by)? (?P<n>\d{1,3}) ?(?:%|percent)?", t)
-    if step and (step["by"] or not step["verb"]) and (step["way"] or step["way2"] or step["verb"] not in (None, "turn")):      # "up by 20", not "up to 20"
-        less = "down" in (step["way"], step["way2"]) or step["verb"] in ("lower", "decrease", "reduce")
-        return {"type": "laptop", "do": "volume_change", "value": -int(step["n"]) if less else int(step["n"])}
     if value is not None and re.fullmatch(
             r"(?:(?:can|could) you |i want |now |and |okay |ok )?"
             r"(?:(?:set|put|turn|change|make|raise|lower|increase|decrease|reduce) )?(?:up |down )?"
-            r"(?:the |my |laptop |system )*(?:volume|sound)(?: level)?(?: up| down)?(?: (?:to|at|by))?"
+            r"(?:the |my |laptop |system )*(?:volume|sound)(?: level)?(?: up| down)?(?: (?:to|at))?"
             r"(?: a)? [a-z0-9]+ ?(?:%|percent)?", t):
         return {"type": "laptop", "do": "volume", "value": value}
     if re.fullmatch(r"unmute(?: (?:the|my))?(?: sound| volume| laptop| computer)?|turn (?:the )?(?:sound|volume) (?:back )?on|turn (?:back )?on (?:the )?(?:sound|volume)", t):
@@ -2078,6 +2083,9 @@ def run_actions(actions, reminders: Reminders):
                     if media.spotify_title() is None or media.spotify_playing():
                         media.media_key("play_pause")
                     notes.append("Paused.")
+                elif key == "mute":             # the key alone would switch the sound on again
+                    import laptop
+                    notes.append(laptop.mute())
                 elif key in media.KEYS:
                     media.media_key(key, times=5 if key.startswith("volume") else 1)
                     notes.append({"next": "Next song.", "previous": "Previous song.", "volume_up": "Louder.",

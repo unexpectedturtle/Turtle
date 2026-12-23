@@ -103,6 +103,8 @@ def parse(text: str):
         if pattern is _CHECK and app in ("signal", "teams", "messenger", "slack") and f"my {app}" not in t:
             return None                                  # "check the signal"
         who = re.sub(r"^(?:my|the) ", "", who)           # "my mom" is saved as "Mom"
+        if who in ("friends", "everyone", "everybody", "anyone", "anybody", "people"):
+            who = ""
         if re.fullmatch(r"(?:the |my )?(?:you|i|we|he|she|it|they|turtle|claude)", who):
             return None
         last = {"last": True} if re.search(r"\b(?:last|latest|newest) (?:\w+ )?message\b", t) else {}
@@ -111,17 +113,19 @@ def parse(text: str):
 
 
 _CODE = re.compile(r"\w*code\w*|\b(?:otp|pins?|2fa|kod\w*|verif\w*|password\w*|parol\w*|şifr\w*|пароль\w*|код\w*)\b|\b(?:log|sign) ?in\b", re.I)
-_SECRET = re.compile(r"\b(?=\w*\d)[A-Z0-9]{4,10}\b|\d[\d -]{2,}\d")            # 482913, 123-456, F4K2P
+_SECRET = re.compile(r"\b(?=\w*\d)(?!\d{1,2}[ap]m\b)[A-Za-z0-9]{4,}\b|\d[\d -]{2,}\d")            # 482913, 123-456, F4K2P
+_PASSWORD_IS = re.compile(r"\b(?:password|passcode|parol\w*|şifr\w*|пароль)\b[^.?!]{0,20}(?:\bis\b|:)", re.I)
 
 
-def keeps_a_code(text: str) -> bool:
-    return bool(_CODE.search(text) and _SECRET.search(text) or re.fullmatch(r"\W*\d[\d -]{2,8}\d\W*", text))
+def keeps_a_code(text: str, who="") -> bool:
+    return bool(_CODE.search(f"{who} {text}") and _SECRET.search(text) or _PASSWORD_IS.search(text)
+                or re.fullmatch(r"(?:[^\d:]{1,30}:)?\W*\d[\d -]{2,8}\d\W*", text))                # in a group: "Anna: 4821"
 
 
 def _aloud(one: dict) -> str:
     import clip
     who = f"{one['who']} on {one['app']}"
-    if keeps_a_code(one["text"]):
+    if keeps_a_code(one["text"], one["who"]):
         return f"{who} sent a code. I don't read codes aloud."
     if clip.other_letters(one["text"]):
         return f"{who} wrote in letters I can't read aloud."
