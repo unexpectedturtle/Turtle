@@ -419,6 +419,32 @@ for words in ("Make my alarm daily", "Change my 7 am alarm to every day"):
     note = tools.run_actions([does(words)], several)[0][0]
     assert several.items[0].get("repeat") == "daily" and "every day" in note and dt.datetime.fromtimestamp(several.items[0]["due"]).hour == 7, (words, note)
     several.items[0].pop("repeat")
+# which task: by number, several at once, all of them
+import todo
+def list_after(words):
+    todo.clear()
+    for task in ("Buy milk", "Buy bread", "Call the bank"):
+        todo.add(task)
+    said = does(words)
+    assert said["type"] == "todo", (words, said)
+    return todo.run(said), todo.open_tasks(), len(todo.tasks())
+for words, left in (("Tick off the first one", ["Buy bread", "Call the bank"]), ("Mark the second task as done", ["Buy milk", "Call the bank"]), ("Mark task 2 as done", ["Buy milk", "Call the bank"]), ("Mark all tasks as done", []), ("Mark everything as done", []),
+                    ("Remove the last thing from my list", ["Buy milk", "Buy bread"]), ("Remove milk and bread from my list", ["Call the bank"]), ("Remove number 1 from my list", ["Buy bread", "Call the bank"]), ("Delete the first task", ["Buy bread", "Call the bank"]),
+                    ("Delete task number 3", ["Buy milk", "Buy bread"]), ("Mark milk, bread and the bank as done", []), ("Remove everything except milk from my list", ["Buy milk"]), ("Mark everything except milk as done", ["Buy milk"]),
+                    ("Remove milk and cheese from my list", ["Buy bread", "Call the bank"]), ("Mark task 7 as done", ["Buy milk", "Buy bread", "Call the bank"]), ("Remove everything except cheese from my list", ["Buy milk", "Buy bread", "Call the bank"]), ("I'm done with milk", ["Buy bread", "Call the bank"])):
+    note, open_now, _ = list_after(words)
+    assert open_now == left, (words, open_now, note)
+assert "cheese" in list_after("Remove milk and cheese from my list")[0] and list_after("Mark everything as done")[2] == 3
+todo.clear(), todo.add("Buy salt and pepper"), todo.add("Buy salt")
+assert "Salt and pepper" in todo.run(does("Remove salt and pepper from my list")).replace("Buy salt", "Salt") and todo.open_tasks() == ["Buy salt"]
+todo.clear()
+assert does("Put milk back on my list")["text"] == "milk" and does("Add a task call mom tomorrow") == {"type": "todo", "do": "add", "text": "call mom tomorrow"}
+for words in ("Add milk to the shopping list and eggs to the to-do list", "Mark bread as not done", "I'm done with school", "Dim the screen in 5 minutes", "Set brightness to 40 at 10 pm", "Set the volume to 20 in 10 minutes", "Turn on silent mode at 10 pm", "Mute in 5 minutes"):
+    said = tools.quick_reply(words)
+    assert said is None or not said[1] or said[1][0]["type"] == "answer", (words, said)
+import memory
+assert "Not" not in str(tools.quick_reply("My name is not Alex")) and "Not" not in str(tools.quick_reply("I'm called nothing special"))
+assert [does(f"Keyboard brightness {n}")["value"] for n in (0, 1, 2, 3, 100)] == [0, 1, 2, 3, 3]
 # typed on the phone in small letters: a full stop ends a wish there too
 for written in ("Take a note: buy paint. Set a timer for 5 minutes", "Text Anna I'm late. Take a screenshot and send it to me", "Remember that I like tea. Set a timer for 5 minutes.",
                 "Remind me at 5 to call Bob. Add milk to my list", "Text Anna I met Dr. Smith today", "Take a note: ask Dr. Smith about it"):

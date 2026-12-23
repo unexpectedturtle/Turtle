@@ -93,6 +93,37 @@ def find(spoken, done=False):
     return next((t for t in texts if close and t.lower() == close[0]), None)
 
 
+_NTH = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"]
+_WHICH = (rf"(?:(?:the |my )?(?P<nth>{'|'.join(_NTH)}|last)(?: (?:one|task|thing|item|to[- ]?do))|(?:the |my )?(?:task|number|item|thing)(?: number)? (?P<number>\d{{1,3}}))")
+
+
+def which(spoken) -> tuple:
+    """All the open tasks that were meant ("the first one", "task 2", "milk and bread", "everything except milk"), and the words that fit none."""
+    left, said = open_tasks(), " ".join(str(spoken).split()).lower()
+    m = re.fullmatch(_WHICH, said)
+    if m:
+        place = int(m["number"]) - 1 if m["number"] else len(left) - 1 if m["nth"] == "last" else _NTH.index(m["nth"])
+        return ([left[place]], []) if 0 <= place < len(left) else ([], [spoken])
+    m = re.fullmatch(r"(?:everything|all(?: of them| (?:the |my )?(?:tasks|things|items))?)(?: (?:except|but)(?: for)? (?P<keep>.+))?", said)
+    if m:
+        kept, unknown = which(m["keep"]) if m["keep"] else ([], [])
+        return ([], unknown) if unknown else ([t for t in left if t not in kept], [])
+    task = find(spoken)
+    parts = [p for p in re.split(r",? and |, ", str(spoken)) if p.strip()]
+    if task and (len(parts) < 2 or _words(spoken) <= _words(task)) or len(parts) < 2:                    # "salt and pepper" may be one task
+        return ([task], []) if task else ([], [spoken])
+    found, unknown = [], []
+    for part in parts:
+        tasks_of_it, missing = which(part)
+        found += [t for t in tasks_of_it if t not in found]
+        unknown += missing
+    return found, unknown
+
+
+def _missing(words) -> str:
+    return f"I can't find {' or '.join(map(str, words))} on your list."
+
+
 def set_done(text, done=True):
     """Tick (or untick) the task with exactly this text."""
     with _lock:
@@ -105,17 +136,25 @@ def set_done(text, done=True):
 
 
 def finish(spoken) -> str:
-    task = find(spoken)
-    if not task:
-        return f"I can't find {spoken} on your list."
-    set_done(task)
+    found, unknown = which(spoken)
+    if not found:
+        return _missing(unknown) if unknown else "Your to-do list is empty."
+    for task in found:
+        set_done(task)
     left = len(open_tasks())
-    return f"Well done! {task} is finished. " + ("That was the last one." if not left else f"{left} left.")
+    many = f"{', '.join(found[:4])}{f' and {len(found) - 4} more' if len(found) > 4 else ''} are finished. "
+    return "Well done! " + (many if len(found) > 1 else f"{found[0]} is finished. ") + ("That was the last one." if not left else f"{left} left.") + (f" {_missing(unknown)}" if unknown else "")
 
 
 def remove(spoken, exactly=False) -> str:
     with _lock:
-        task, done = spoken if exactly else find(spoken), False
+        found, unknown = ([spoken], []) if exactly else which(spoken)
+        if len(found) > 1:
+            saved = tasks()
+            _keep_copy([t for t in saved if t["text"] in found and not t["done"]])
+            store.write_json(_file(), [t for t in saved if t["done"] or t["text"] not in found])
+            return f"I took this off your list: {', '.join(found[:6])}{f' and {len(found) - 6} more' if len(found) > 6 else ''}." + (f" {_missing(unknown)}" if unknown else "")
+        task, done = found[0] if found else None, False
         if not task:
             task, done = find(spoken, done=True), True
         if not task:
@@ -123,7 +162,7 @@ def remove(spoken, exactly=False) -> str:
         saved = tasks()
         del saved[next(i for i, t in enumerate(saved) if t["text"] == task and t["done"] == done)]       # last week's "buy milk" may be there too
         store.write_json(_file(), saved)
-    return f"I took {task} off your list."
+    return f"I took {task} off your list." + (f" {_missing(unknown)}" if unknown and not done else "")
 
 
 def _keep_copy(saved):
@@ -172,11 +211,14 @@ def parse(raw: str):
     raw = re.sub(r"\s+", " ", raw).strip(" .!?")
     m = re.fullmatch(rf"(?:add|put|write)(?: down)? (.+?),? (?:to|on|in|into) ({LIST})", raw, re.IGNORECASE)
     if m:
-        what = m.group(1)
+        what = re.sub(r" back$", "", m.group(1)) if low.startswith("put") else m.group(1)
+        if re.search(r" (?:to|on) (?:the|my) (?:[\w-]+ )?list and ", what, re.IGNORECASE):
+            return None                             # "milk to the shopping list and eggs to the to-do list": two wishes
         if "shopping" in m.group(2).lower() and not re.match(r"(buy|get)\b", what, re.IGNORECASE):
             what = "Buy " + what
         return {"type": "todo", "do": "add", "text": what}
-    m = re.fullmatch(r"(?:(?:add|make|create) )?(?:a )?(?:new )?(?:task|to[- ]?do)(?:\s*[:,]\s*| to | called )(.+)", raw, re.IGNORECASE)
+    m = re.fullmatch(r"(?:(?:add|make|create) )?(?:a )?(?:new )?(?:task|to[- ]?do)(?:\s*[:,]\s*| to | called )(.+)", raw, re.IGNORECASE) \
+        or re.fullmatch(r"(?:add|make|create) an? (?:new )?(?:task|to[- ]?do) (?!(?:for|on|in|at|about|and|list|called)\b|to\b)(.+)", raw, re.IGNORECASE)
     if m:
         return {"type": "todo", "do": "add", "text": m.group(1)}
     if re.fullmatch(rf"(?:what(?:'s| is)(?: left)? on|read(?: me)?|tell me|check) {LIST}|what(?:'s| is) {LIST}|"
@@ -198,10 +240,15 @@ def parse(raw: str):
     here = re.sub(rf" (?:on|in|from) {LIST}$", "", low)                 # "check off milk on my to-do list"
     m = re.fullmatch(r"(?:mark|tick|check|cross) (?:off )?(.+?)(?: off| as (?:done|finished|complete[d]?)| done)", here) \
         or re.fullmatch(r"(?:tick|check|cross) off (.+)", here)
+    if m and re.search(r"\bnot$", m.group(1)):
+        return None                                 # "mark bread as not done"
     if m:
         return {"type": "todo", "do": "done", "text": m.group(1)}
+    m = re.fullmatch(rf"(?P<verb>delete|remove|finish|complete) (?P<which>{_WHICH})", low)
+    if m and "task" in m["which"]:                  # "delete the first task"
+        return {"type": "todo", "do": "remove" if m["verb"] in ("delete", "remove") else "done", "text": m["which"]}
     # "I finished the homework" only counts when the homework really is on the list.
-    m = re.fullmatch(r"(?:i(?:'ve| have)?(?: just)? )?(?:finished|completed|did|done)(?: with)? (.+)|(.+) is (?:done|finished)", low)
+    m = re.fullmatch(r"(?:i(?:'ve| have|'m| am)?(?: just)? )?(?:finished|completed|did|done)(?: with)? (.+)|(.+) is (?:done|finished)", low)
     if m and find(m.group(1) or m.group(2)):
         return {"type": "todo", "do": "done", "text": m.group(1) or m.group(2)}
     return None

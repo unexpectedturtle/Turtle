@@ -80,6 +80,8 @@ next number and the date.
 - "Turn my 7 am alarm off" turns it off; before, it set a new one. "Cancel both alarms", "cancel alarms 7 and 8", "cancel my morning alarm" and "cancel the alarm I set for tomorrow" work
 - With two alarms, Turtle suggests "cancel all alarms" and no longer "cancel all reminders", which would remove your reminders too
 - "Remind me tomorrow and on Friday" sets both. "For the next three days" or "on school days" is no longer set once without a word
+- To-do list: "tick off the first one", "delete task 2", "mark everything as done", "remove milk and bread" and "remove everything except milk" work, and Turtle names what it can't find
+- "Dim the screen in 5 minutes" no longer sets the brightness to 5 at once, "add a task call mom tomorrow" goes to the to-do list and not to the calendar, "keyboard brightness 2" is the second step, and "my name is not Alex" no longer makes your name "Not"
 - Two wishes typed on the phone in small letters are kept apart: "remember that i like tea. set a timer for 5 minutes" does both
 - The quiz no longer counts "asymmetric" as right for "symmetric", "decryption" for "encryption" or "HTTPS" for "HTTP"
 - More files stay on the laptop when you ask for them on the phone: backup codes, access codes, security questions, LastPass lists and some names in other languages

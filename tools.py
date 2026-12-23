@@ -672,7 +672,7 @@ def memory_reply(t: str, text=""):
         called = None                        # "can you call me later" is not a name
     m = (called
          or re.search(r"^(?:my name is|my name's|i am called|i'm called) ([a-z][a-z'-]{1,20})(?: [a-z'-]{1,20})?$", t))
-    if m and not re.search(r"\b(don't|do not|never|stop) call me\b", t):
+    if m and m.group(1) not in NOT_NAMES and m.group(1) != "nothing" and not re.search(r"\b(don't|do not|never|stop) call me\b", t):
         name = memory.set_name(m.group(1))
         hook = UI_HOOKS.get("name")
         if hook:
@@ -1341,6 +1341,8 @@ def parse_laptop(t: str):
     """
     t = re.sub(r"\b(please|for me|on my laptop|of my laptop|my laptop's|the laptop's)\b", "", t)
     t = re.sub(r"\s+", " ", t).strip()
+    if re.search(rf"\b(?:in (?:about )?(?:{_SPAN}|half an hour|an hour)|(?:at|until|till) \d{{1,2}}(?::\d\d)? ?[ap]\.?m\b|for {_SPAN})", t):
+        return None                                  # "dim the screen in 5 minutes": later, and 5 is no brightness
     if re.search(r"\b(?:volume|sound|brightness)\b", t):
         t = _level_in_digits(t)
         if "keyboard" not in t:
@@ -1418,6 +1420,8 @@ def parse_laptop(t: str):
             return {"type": "laptop", "do": "keyboard_colour", "value": "ask"}
         if re.search(r"\b(off|disable)\b", t):
             return {"type": "laptop", "do": "keyboard", "value": 0}
+        if value is not None and value <= 3 and "%" not in t and "percent" not in t:                        # "keyboard brightness 2": it has three steps
+            return {"type": "laptop", "do": "keyboard", "value": value}
         if value is not None and re.search(r"\bbrightness|bright|percent|%|light|lights|backlight\b", t):
             return {"type": "laptop", "do": "keyboard", "value": max(0, min(3, round(min(value, 100) / 100 * 3)))}
         level = (1 if re.search(r"\b(low|dim|dimmer|lowest|darker)\b", t) else
