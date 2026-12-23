@@ -439,9 +439,9 @@ class Reminders:
             if picked and none:
                 remark += f" I found none for {' and '.join(none)}."
             matches, everything = picked, everything or len(days) > 1 and most == 1        # one for each day
-        if matches and not words and kind.startswith("reminder") and (days or at or not everything):         # "my reminder for tomorrow" is not the alarm
+        if matches and kind.startswith("reminder") and (days or at or not everything):         # "my reminder for tomorrow" is not the alarm
             real = [r for r in matches if not _RINGS.search(r["text"].lower())]
-            if (days or at) and not real:
+            if (days or at) and not words and not real:
                 return f"I found no reminder then, only an alarm or timer: {_what_and_when(matches[0]).rstrip(',')}. Say alarm or timer if you mean that one."
             matches = real or matches
         if not matches:
@@ -489,7 +489,8 @@ class Reminders:
             self.items = [r for r in self.items if r not in matches]
             self._save()
         if len(matches) > 1:
-            return f"Cancelled {len(matches)}.{remark}"
+            ringing = sum(bool(_RINGS.search(r["text"].lower())) for r in matches) if kind.startswith("reminder") else 0
+            return f"Cancelled {len(matches)}{f', {ringing} of them alarms or timers' if ringing else ''}.{remark}"
         plain = not _RINGS.search(matches[0]["text"].lower())        # its name shows if it was the right one
         return (f"Cancelled: {matches[0]['text'].rstrip('.!')}." if plain else "Cancelled.") + remark
 
@@ -1711,6 +1712,10 @@ def parse_alarm_off(t: str):
         # names an alarm but says more than we can be sure of: ask, and above all don't just go to sleep
         if re.match(r"(?:please |can you |could you )?(?:turn off|switch off)\b.*\balarms?\b", t) \
                 and not re.search(r"\b(and|when|if|after|before|until|then)\b", t):
+            if re.search(r"\balarms? (?:at|for|on) (?:tomorrow|\d|noon|midnight|" + "|".join(WEEKDAYS) + ")", t):               # "turn off my alarm at 9 am"
+                clear = parse_reminder_control(re.sub(r"(?:turn off|switch off)", "cancel", t, count=1))
+                if clear and clear.get("do") == "cancel":
+                    return clear
             return {"type": "answer", "text": 'Which alarm? Say "cancel my alarm", "cancel the 7 am alarm" or "cancel all alarms".'}
         return None
     words = m.group(1).split()

@@ -126,6 +126,8 @@ def forget_facts(about: str) -> list:
             wiped += 1
     for fact in gone:
         diary.forget_about(fact, data["when"].get(fact, 0))
+        for copy in (*store.copies(FILE), diary.FILE.with_suffix(".bad")):       # a damaged copy, kept aside, may hold it too
+            diary.remove_if_it_holds(copy, words)
     return gone
 
 

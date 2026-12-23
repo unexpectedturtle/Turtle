@@ -49,6 +49,8 @@ next number and the date.
 - Calendar names stay whole ("parents evening", "morning run"), and "check off milk on my to-do list" works
 - A voiceprint damaged by a power cut is made again from your recordings. Before, "only my voice" was silently off, also after teaching it again
 - Alarms and reminders are changed and cancelled more exactly: "push my alarm to 8 o'clock" and "bring my alarm forward" move it instead of adding a second one, "at 5" is always a time, "turn off my daily alarms" leaves the others, "my reminder for tomorrow" is never the alarm, and "next Friday" is never today
+- "Turn off my alarm at 9 am" works, and "delete all my reminders" says how many alarms went with them
+- Forgetting a fact also removes a damaged old copy that holds it
 - An alarm that rings every day is no longer moved to one day only. Turtle says so and asks for a time without a day
 - A voiceprint or reminder list that is only in use when Turtle starts is read again later, and never replaced. "Forget that" forgets nothing by halves, and the settings page says it when your name could not be forgotten
 - When Spotify doesn't open in time, Turtle says so for a named song too

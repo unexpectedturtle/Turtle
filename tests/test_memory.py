@@ -173,6 +173,14 @@ diary.keep("today", "Yes.")                          # copies the diary first
 assert diary.BACKUP.exists()
 diary.FILE.write_bytes(b"this is not a database" * 500)
 assert diary.count() == 1 and diary.latest(1)[0][1] == "the good copy" and diary.FILE.with_suffix(".bad").exists()
+
+# a damaged copy that is kept aside: forgetting one thing takes it away only when it holds that thing
+aside = [memory.FILE.with_suffix(".bad"), memory.FILE.with_suffix(".bad2"), diary.FILE.with_suffix(".bad")]
+memory.add_fact("lives at 12 Rose Lane")
+aside[0].write_text('{"facts": ["Lives at 12 Rose Lane", ', "utf-8"), aside[1].write_text('{"facts": ["likes owls", ', "utf-8")
+aside[2].write_bytes(b"\x00\xffI live at 12 Rose Lane\x00")
+assert memory.forget_facts("rose lane") and [p.exists() for p in aside] == [False, True, False]
+aside[1].unlink(), aside[2].write_bytes(b"nothing about it")
 diary.FILE.write_bytes(b"broken again" * 500)
 diary.keep("starting fresh", "Yes.")
 assert diary.count() == 1

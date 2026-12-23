@@ -144,6 +144,15 @@ start = __import__("time").time()
 tools.quick_reply("Is my alarm" + " on monday" * 40 + " x")
 assert __import__("time").time() - start < 1
 assert does("Turn off for now") == {"type": "sleep"}
+assert after([once, ("call Mom", {"at": "9 am", "day": "tomorrow"})], "Cancel my 9 am reminder")[1] == [alarm]
+# "turn off my alarm at 9" is clear; and "all my reminders" says that alarms went too
+assert after([once, ("call Mom", later)], "Turn off my alarm at 9 am")[1] == ["call Mom"] and after([once], "Turn off my alarm for tomorrow")[1] == []
+assert "Which alarm" in does("Turn off the alarm that my brother set")["text"]
+said, left = after([once, ("call Mom", later)], "Delete all my reminders")
+assert left == [] and "1 of them" in said and "alarm" in said, said
+said, left = after([("gym", tomorrow), ("call Mom", later)], "Delete all my reminders")
+assert left == [] and said == "Cancelled 2.", said
+
 # words that are not all there, and words that only look the same
 for words in ("Cancel my reminders about the", "Cancel my reminders about my", "Delete my reminders about that"):
     assert len(after([("call Mom", later), ("buy milk", tomorrow)], words)[1]) == 2, words

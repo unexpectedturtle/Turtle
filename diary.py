@@ -201,6 +201,17 @@ def _remove(path) -> bool:
         return False
 
 
+def remove_if_it_holds(path, words):
+    """Delete a damaged copy that has all these words in it."""
+    try:
+        text = path.read_bytes().decode("utf-8", "ignore") if path.exists() else ""
+    except OSError as error:
+        log.warning("Couldn't look in %s: %s", path.name, error)
+        return
+    if text and matches(words, text) == len(words):
+        _remove(path)
+
+
 def forget_all() -> bool:
     with _lock:
         return all([_remove(p) for p in (FILE, BACKUP, FILE.with_suffix(".bad"), FILE.with_name(FILE.name + "-journal"))])
