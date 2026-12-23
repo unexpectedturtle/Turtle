@@ -1120,6 +1120,7 @@ def quick_reply(text: str, remote=False, _split=True):
         if look:
             return "", [look]
     text = re.sub(r"^(\W*(?:(?:set|put|turn|make) )?(?:the |my )?(?:volume|sound|brightness)(?: to| at)? \d+(?: ?%| percent)?),? (?=(?:the |my )?(?:volume|sound|brightness)(?: to| at)? \d+)", r"\1 and ", text, flags=re.I)       # "volume 30 brightness 50"
+    text = re.sub(rf"^\W*{_POLITE}(?:reset|restart) (?:the |my )?timer (?:to|for|at|with) (?={_SPAN})", "Cancel my timer and set a timer for ", text, flags=re.I)
     several = _several(text, remote) if _split else False
     if several is not False:
         return several
@@ -1875,6 +1876,9 @@ def parse_reminder_control(t: str):
     if m:
         minutes = _minutes(m["long"] or m["more"])
         return {"type": "reminders", "do": "move", "kind": m["kind"] or m["kind2"], "minutes": -minutes if m["early"] or " forward" in digits else minutes}
+    m = re.fullmatch(rf"{_POLITE}(?:take|remove|cut) {_LONG} (?:off|from|off of) (?:the |my )?(?P<kind>alarm|reminder|timer)(?: please)?", digits)
+    if m:
+        return {"type": "reminders", "do": "move", "kind": m["kind"], "minutes": -_minutes(m["long"])}
     if re.fullmatch(r"how (long|much time|much longer)( is| do i have)?( (left|remaining))?"
                     r"( (on|for|until|in)( my| the)? (timer|alarm|focus( timer| session| time)?|next reminder))?", t) \
             and re.search(r"left|remaining|timer|alarm|focus|reminder|longer", t):
@@ -1988,6 +1992,7 @@ def parse_reminder(t: str):
     t = re.sub(r"\bping me\b", "remind me", plain_meridiem(t))
     t = re.sub(r"^(?:please )?(?:(?:can|could) you )?(?:get me up|i(?:'ve| have)? (?:need|want|have|got|must|should)(?: to)? (?:wake up|get up|be up|be awake)) (?=(?:at|by|on|tomorrow|in) )", "wake me up ", t)
     t = re.sub(r"^(?:please )?(?:don't|do not) (?:let me forget|forget to remind me)\b", "remind me", t)
+    t = re.sub(rf"^((?:please )?remind me )from ({_AT}) (?:to|until|till) ({_AT}),? to (.+)$", r"\1at \2 to \4 until \3", t)
     t = re.sub(r"\ba couple(?: of)? (?=minutes|hours|days|weeks)", "2 ", t)
     t = re.sub(rf"\b({_SPAN}) from now\b", r"in \1", t)                    # "10 minutes from now"
     t = re.sub(rf"\b(remind me in (?:\d+|{'|'.join(HOURS)}))(?= to [a-z]|$)", r"\1 minutes", t)      # "remind me in 5"
@@ -2025,6 +2030,8 @@ def parse_reminder(t: str):
         return None
     if first.group(1) != "remind me" and (_HAPPENED.match(about) or re.search(rf"^(?!to ).*\b{_TIME}", about)):
         return None                              # "the alarm at 7 was too loud"; and a second time is not dropped silently
+    if re.match(r"or \d", about) or kind == "alarm" and re.search(r"\b(?:(?:for|on|at) (?:the |this |next )?(?:week|weekend|month|year)|(?:next|this) (?:week|weekend|month|year)|day (?:after|before)|(?:last|first) day)\b", about):
+        return None                              # "at 5 or 6", "for next week at 7": not understood, so never simply today
     if re.search(r"\b(?:on|for) (?:easter|thanksgiving|(?:my|\w+'s) birthday|ramadan|eid)\b" if kind == "alarm" else r"^on (?!time\b|top\b|foot\b)[\w' ]+? to [a-z]", about) and not day:
         return None                              # a day that Turtle doesn't know: never simply today
     what = _what_to_say(about, kind, before)
@@ -2158,14 +2165,14 @@ def _when_and_what(rest: str, kind: str):
 
 def _what_to_say(about: str, kind: str, before: str) -> str:
     """What Turtle says when the time has come."""
-    about = re.sub(r"\s+(?:please|okay|ok)$|^(?:please|and)\s+", "", about.strip(" .,!?"))
+    about = re.sub(r"\s+(?:please|okay|ok)$|^(?:please|and|sharp|exactly)\s+", "", about.strip(" .,!?"))
     about = re.sub(r"^(?:not to|to not|to never)\b", "to don't", about)       # never "forget the keys" for "not to forget the keys"
     if kind == "alarm":
         m = re.fullmatch(r"to (.+)", about)
         return f"Wake up! {m.group(1)[:1].upper()}{m.group(1)[1:]}" if m else "Wake up! It's your alarm"
     if kind == "timer":
         about = re.sub(r"\s+for$", "", about)            # "a timer for pasta for 10 minutes"
-        m = re.fullmatch(r"(?:for|to) (.+)", about)
+        m = re.fullmatch(r"(?:for|to|called|named|labell?ed) (.+)", about)
         name = re.search(r"\b(?:a|an|the|my) ([a-z]{3,}(?: [a-z]{3,})?)$", before)
         return (f"Your timer is done: {m.group(1)}" if m and about.startswith("to ") else f"Your timer for {m.group(1)} is done" if m else
                 f"Your {name.group(1)} timer is done" if name and name.group(1) not in ("new", "quick", "short", "another", "new quick") else "Your timer is done")

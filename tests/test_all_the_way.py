@@ -353,6 +353,23 @@ assert does("Do I have anything on Christmas?") == {"type": "calendar", "do": "r
 for words in ("Set an alarm for Easter at 8 am", "Set an alarm for 8 am on my birthday", "Remind me on Easter at 10 am to call Bob", "Remind me on my birthday at 9 am to call Bob"):
     assert tools.quick_reply(words) is None, (words, tools.quick_reply(words))
 assert does("Set an alarm for 7 am for school")["type"] == "set_reminder"
+# words about a day that Turtle doesn't understand: never simply today
+for words in ("Set an alarm for the weekend at 10", "Set an alarm for next week at 7", "Set an alarm for 7 the day after Christmas", "Set an alarm at 7 for next month", "Wake me up at 7 next week", "Set an alarm for 7 on the last day of the month", "Remind me at 5 or 6 to call Bob"):
+    assert tools.quick_reply(words) is None, (words, tools.quick_reply(words))
+fifth = dt.date.today().replace(day=5)
+fifth = fifth if fifth >= dt.date.today() else (fifth + dt.timedelta(days=31)).replace(day=5)
+for words in ("Remind me the 5th at 9 am to pay rent", "Remind me on the 5th at 9 am to pay rent"):
+    assert does(words) == {"type": "set_reminder", "text": "pay rent", "at": "9 am", "day": fifth.isoformat()}, (words, does(words))
+assert does("Set an alarm for the 5th at 7 am")["day"] == fifth.isoformat()
+assert does("Take 5 minutes off the timer") == {"type": "reminders", "do": "move", "kind": "timer", "minutes": -5}, does("Take 5 minutes off the timer")
+assert does("Take ten minutes off my timer")["minutes"] == -10
+said = tools.quick_reply("Reset my timer to 10 minutes")[1]
+assert [a["type"] for a in said] == ["reminders", "set_reminder"] and said[0]["do"] == "cancel" and said[1]["minutes"] == 10, said
+assert does("Remind me from 5 pm to 6 pm to study")["at"] == "5 pm" and does("Remind me from 5 pm to 6 pm to study")["text"] == "study until 6 pm"
+assert does("Remind me at 5 pm sharp to call Bob")["text"].lower() == "call bob" and "tea" in does("Set a 5 minute timer called tea")["text"]
+for words, hour in (("There is a party on Saturday at 8", "20:00"), ("Add dinner with Bob tomorrow at 9", "21:00"), ("Add an exam tomorrow at 8", "08:00"), ("Add a concert on Friday at 8:30", "20:30"), ("Add a party on Friday at 10 am", "10:00")):
+    assert does(words)["at"] == hour, (words, does(words))
+assert does("Add a trip from January 3 to January 6")["text"] == "trip until January 6"
 # small things that were kept or lost
 assert does("Set a reminder for 5 pm called gym")["text"] == "gym" and does("Remind me to watch the 8 o'clock news at 7:45")["text"] == "watch the 8 o'clock news"
 assert does("Take a note that says delete my alarms")["text"] == "delete my alarms" and does("Make a note saying the code is blue")["text"] == "the code is blue"

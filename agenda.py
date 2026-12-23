@@ -77,7 +77,7 @@ _YEAR = r"(?:,? (20\d\d)\b)?"
 _WEEKDAY = rf"(?:on )?(?:(?:this |next )?(?:{'|'.join(DAYS)}),? )?"             # "on Friday, December 25": the date decides
 # not the "7 may" in "at 7 may" or "7 maybe 8"
 _DATE = (rf"{_WEEKDAY}(?:on )?(?:the )?(?<!at )(?<!\d)(\d{{1,2}})(?:st|nd|rd|th)?(?: of)? ({'|'.join(MONTHS)})\b{_YEAR}|{_WEEKDAY}({'|'.join(MONTHS)}) (?:the )?(\d{{1,2}})(?:st|nd|rd|th)?\b{_YEAR}|"
-         rf"(?:(?:on )?(?:{'|'.join(DAYS)}),? |on )the (\d{{1,2}})(?:st|nd|rd|th)|(?:on )?\b(\d{{1,2}})[./](\d{{1,2}})[./](20\d\d)\b|(?:on )?\b(20\d\d)-(\d\d)-(\d\d)\b")
+         rf"(?:(?:on )?(?:{'|'.join(DAYS)}),? |on |(?<=\bremind me )|(?<=\balarm )for )the (\d{{1,2}})(?:st|nd|rd|th)\b(?! time)|(?:on )?\b(\d{{1,2}})[./](\d{{1,2}})[./](20\d\d)\b|(?:on )?\b(20\d\d)-(\d\d)-(\d\d)\b")
 _UNTIL = (r"\b(?:from|between|at) (\d{1,2}(?::[0-5]\d)?) ?([ap]\.?m\b\.?)? ?(?:to|until|till|and|-|–) ?"
           r"(\d{1,2}(?::[0-5]\d)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b(?! (?:days?|weeks?|people|minutes?|hours?)\b) ?([ap]\.?m\b\.?)?(?: o'?clock)?(?![\w:])")
 _TIME = r"\b(?:at|from|around|by) (\d{1,2}(?::[0-5]\d)?) ?(am|pm|a\.?m\.?|p\.?m\.?|o'?clock)?(?![\w:])|\b(\d{1,2}(?::[0-5]\d)?) ?(am|pm|a\.m\.|p\.m\.)(?!\w)|\b(?:at )?(noon|midnight)\b"
@@ -421,6 +421,8 @@ def parse(raw: str):
         if named or (mine and not re.search(r"\b(?:reminder|alarm|timer)s?\b", low) and find(when_in(words)[2])):
             return {"type": "calendar", "do": "remove", "text": words}
     # --- adding something
+    one = rf"(?:(?:{'|'.join(MONTHS)}) \d{{1,2}}(?:st|nd|rd|th)?|\d{{1,2}}(?:st|nd|rd|th)? (?:{'|'.join(MONTHS)})|{'|'.join(DAYS)})"
+    raw = re.sub(rf"\bfrom ({one}) (?:to|until|till) (?={one}\b)", r"on \1 until ", raw, flags=re.IGNORECASE)       # only the first day is kept as the date
     m = re.fullmatch(rf"(?:add|put|schedule|create|make|book|write|set up) (.+?) (?:to|in|into|on) {book}\b ?(.*)", raw, re.IGNORECASE)
     if m:
         day, hour, rest = when_in(f"{m.group(1)} {m.group(2)}")
@@ -434,6 +436,9 @@ def parse(raw: str):
     rest = re.sub(r"^(?:an?|the|my|that|that i have) ", "", rest, flags=re.IGNORECASE)
     if not rest or len(rest.split()) > 8 or re.search(r"[,;?]|\b(?:can|could|would) you\b", rest):
         return None                                 # a long story: the AI works out what you mean
+    if re.fullmatch(r"(?:08|09|10|11):\d\d", hour) and re.search(r"\b(?:party|dinner|concert|movie|cinema|show)\b", rest, re.IGNORECASE) \
+            and not re.search(r"\d ?[ap]\.?m\b|\bmorning\b|\b0\d:", low):
+        hour = f"{int(hour[:2]) + 12}{hour[2:]}"        # nobody has a party at 8 in the morning
     return {"type": "calendar", "do": "add", "text": rest, "date": day.isoformat() if day else "", "at": hour}
 
 

@@ -74,6 +74,9 @@ next number and the date.
 - Holidays are days: "set an alarm for Christmas at 8" rang the next morning before, now on December 25. Turtle knows Christmas, New Year, Halloween and Valentine's Day; for a day that it doesn't know (Easter, your birthday) it no longer sets anything for today
 - "Text Anna and Bob that I'm late" no longer sends "and Bob that I'm late" to Anna, and "text Anna tomorrow at 9 happy birthday" is not sent at once. Turtle says that it sends to one person at a time, right away
 - "Volume 30 brightness 50" sets both; before, it set the brightness to 30. "Make my alarm daily" works
+- An alarm "for next week", "for the weekend" or "the day after Christmas" is no longer set for today; Turtle asks instead. "Remind me the 5th at 9" is the 5th
+- "Take 5 minutes off the timer" shortens it (before, it started a second one), and "reset my timer to 10 minutes" replaces it
+- A party, dinner or concert "at 8" is in the evening
 - Two wishes typed on the phone in small letters are kept apart: "remember that i like tea. set a timer for 5 minutes" does both
 - The quiz no longer counts "asymmetric" as right for "symmetric", "decryption" for "encryption" or "HTTPS" for "HTTP"
 - More files stay on the laptop when you ask for them on the phone: backup codes, access codes, security questions, LastPass lists and some names in other languages
