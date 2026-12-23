@@ -80,6 +80,7 @@ Claude Code.
 
 - **Only your voice**: after *Teach Turtle my voice* (tray menu), Turtle ignores other people, even when they say "Hey Turtle" (offline voice ID with the free WeSpeaker model).
 - **Any app**: *"open Discord"*, *"open Notion"*, *"open Steam"*: anything in your Start menu. System tools (Command Prompt, Registry Editor...) are locked for safety.
+  For sites that also have an app, such as WhatsApp, Turtle opens the app if you installed it, otherwise the website (*"open WhatsApp Web"* is always the website).
 - **Chrome**: *"open YouTube"*, *"open a new tab"*, *"go to github.com"*, *"google best pizza near me"*, *"search YouTube for cat videos"*.
 - Run quietly in the **background**, start with **Windows**, and give you a **tray icon** to pause it, open settings, or quit
 
@@ -125,14 +126,41 @@ Write to Turtle from your phone when you're not at home. Free.
 From your phone: questions, to-do list, calendar, reminders, notes, weather, battery and how the laptop is doing.
 From the phone you can also change the laptop's sound, screen brightness, mode, keyboard light, mute, lock it, take a screenshot and control the music
 (`/volume 30`, `/brightness 60`, `/mode turbo`, `/keys red`, `/mute`, `/lock`, `/screenshot`, `/pause`, `/next`, or just write it).
-It can't open or run anything, type, or run security checks.
+Unless you allow more, that is all it can do.
 You can also send **voice messages** instead of typing (up to a minute; the laptop turns them into words).
 **Files and pictures of the screen**: first say *"let my phone get my files"* at the laptop. Then `/file my CV` or `/screenshot`
 (or *"send me a screenshot"*) work from the phone. Only documents, pictures, music and videos from your own folders are sent,
 never programs or anything named like a password or key, and nothing over 49 MB. *"Stop letting my phone get my files"* locks it again.
+
+**Control the whole laptop from your phone**: say *"let my phone control my laptop"* at the laptop, once (or tick it in the Telegram window). Then
+*"open WhatsApp"*, *"play Despacito"*, *"close Discord"*, *"click Play"*, *"type hello"*, *"open Spotify, take a screenshot and send it to me"* work from the phone too,
+and so do `/open spotify`, `/play` and a song, and **`/photo`** or *"take a photo with my camera and send it to me"* (one photo; the camera's light goes on).
+It also switches files and screenshots on. *"Stop letting my phone control my laptop"* ends it, and a newly linked phone starts without it.
+What the phone can never do: delete anything, open system tools such as the Command Prompt, press buttons that delete, send or buy, write to other people,
+run security checks, or change the bot's own switches. The AI never clicks, types or takes a photo on its own idea. When the laptop is locked, apps start behind
+the sign-in screen, there is no picture of the screen, and Turtle can't unlock it.
+
+### The guard
+
+Once your phone is linked, Turtle looks after the laptop while you are away.
+
+- **By itself:** when nobody has touched the laptop for 30 minutes, the next touch of the mouse or the keys counts as someone else's.
+- **At once:** *"guard my laptop"*, *"guard my laptop for 2 hours"* or *"I'm going away, look after my laptop"*, at the laptop or on the phone (`/guard`, `/guard 2 hours`).
+  It starts when nobody has touched the laptop for ten seconds, and after a minute at the latest.
+
+When someone touches it, you get a message, a picture of the screen and a photo from the camera on your phone, and then the laptop is locked. The pictures need
+*"let my phone control my laptop"*; without it you get only the message and the lock. They are not saved on the laptop.
+
+- Turtle can't know who it is: **if you come back yourself after 30 minutes, it does the same to you.** Sign in and go on. *"Set the guard to 60 minutes"* changes the time
+  (up to 4 hours), *"turn off the guard"* switches it off, *"turn on the guard"* on. A film or a game in full screen doesn't count as being away.
+- *"I'm back"* or *"stop guarding"* ends "guard my laptop", and so does signing in. Once it is on, it only listens to that at the laptop if you taught it your voice
+  ("Only your voice"); from your phone it always does.
+- It works only while the laptop is on and awake, Turtle is running and there is internet. The lock doesn't need internet.
+- Everyone who uses Turtle links their own bot, so your guard only ever writes to you.
+
 The buttons under the chat do the common things: to-do list, reminders, calendar, briefing, laptop status, battery,
 "Add a task" and "Remind me". Type `/` for commands: /today, /todo, /add, /done, /focus, /disk, /news, /remind, /reminders, /calendar, /note,
-/notes, /status, /battery, /help, /off. A reminder set from the phone is also sent to the phone when it comes due; say *"send my reminders to Telegram too"* at the laptop to get every reminder and timer there.
+/notes, /status, /battery, /open, /play, /photo, /guard, /help, /off. A reminder set from the phone is also sent to the phone when it comes due; say *"send my reminders to Telegram too"* at the laptop to get every reminder and timer there.
 Say *"call my phone"* at the laptop and Turtle sends its own voice to your phone as a voice message (Telegram bots cannot make real calls); *"call my phone and say dinner is ready"* makes it say that.
 *"Add a Telegram contact called Anna"* gives a six-digit code; she sends it to your bot (once, within ten minutes). After that, *"send Anna a message saying I'm late"* or *"send Anna a voice message saying dinner is ready"* reaches her as "Message from Turtle". Contacts can only receive: what they write is never carried out, and they can send /stop to stop it. *"Forget Telegram contact Anna"* removes her.
 Every message is written in `data/telegram_log.txt`. *"Stop the Telegram bot"* switches it off (also from the phone);
@@ -140,7 +168,7 @@ only the laptop can switch it on. The laptop must be on, awake and online. Teleg
 they aren't end-to-end encrypted, so Turtle's saved facts about you and old talks are not sent with phone questions.
 
 Keep it safe: turn on **two-step verification** in Telegram (someone who takes over your Telegram account can read your
-to-do list and calendar and, if you allowed it, get your documents and pictures of your screen), keep the token secret (if it leaks, send `/revoke` to BotFather and set Turtle up again), and send
+to-do list and calendar and, if you allowed it, get your documents and pictures of your screen, take a photo and control the laptop), keep the token secret (if it leaks, send `/revoke` to BotFather and set Turtle up again), and send
 `/setjoingroups` to BotFather and choose *Disable*, so nobody can add your bot to a group.
 
 ## Alarms and other helpers
@@ -314,6 +342,7 @@ lab.py, tutor.py                       the practice lab (a weak website on this 
 news.py, disk.py                       three headlines; free space and what fills the disk
 online.py                              a time limit that holds, for everything that goes over the internet
 telegram_bot.py, telegram_setup.py        the Telegram bot and its setup window
+guard.py, camera.py                       "guard my laptop"; one photo with the laptop's camera, for your phone
 voice_note.py                             turns Turtle's speech into a Telegram voice message
 memory.py, diary.py          facts about you, and the long-term memory of your conversations
 routines.py, briefing.py     "work mode", the morning briefing

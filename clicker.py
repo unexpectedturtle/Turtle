@@ -2,8 +2,8 @@
 clicker.py - "click Play", "like this song": press a button in the window you are using.
 
 Windows itself says which buttons the window has (UI Automation), so Turtle presses the button with that
-name and never clicks blindly. Only your own words at the laptop can do this: never the AI on its own,
-never your phone. Buttons that delete, send, buy or switch things off are refused.
+name and never clicks blindly. Only your own words can do this, never the AI on its own; from your phone only
+after "let my phone control my laptop". Buttons that delete, send, buy or switch things off are refused.
 """
 
 import os

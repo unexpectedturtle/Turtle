@@ -54,7 +54,13 @@ only when you ask for something that needs one:
 - **To Claude**: *"what is this?"* and *"what's on my screen?"* send a picture of one window
   (for *"what is this?"* the one under your mouse), and its title. The picture is not saved. It is not taken when the title
   says that it is a password manager. *"Read my screen"* and *"explain this error"* send only the words.
-- **To your own phone**: a screenshot, when you ask for it.
+- **To your own phone**: a screenshot or a photo from the laptop's camera, when you ask for it, and both when the guard
+  sees that someone touches the laptop while you are away. Only after you said *"let my phone control my laptop"* (for
+  screenshots *"let my phone get my files"* is enough). They are not saved on the laptop, and Claude never gets them.
+
+**How does the guard know that someone is there?** Windows tells every program *when* a key or the mouse was last touched,
+but not which key. Turtle looks at that moment twice a second. It writes down when it presses a key itself (for example
+to make the music louder), so it doesn't take its own hand for a stranger's.
 
 **Your messages** (*"read my messages"*, off until you allow it in Settings) stay on the laptop: Turtle reads
 them aloud from Windows' notification list, and Claude never gets them. Only *"send that to my phone"* sends
