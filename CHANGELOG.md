@@ -26,7 +26,7 @@ Fixed
 - A camera that stopped answering in the middle of a photo stayed busy until Turtle was restarted. The camera now runs in a small process of its own, which Turtle ends when it hangs.
 - The to-do widget could miss a change when two were made in the same moment.
 - The System widget no longer starts two Windows programs every few seconds for numbers it doesn't show, and Turtle reserves about 740 MB less memory.
-- **A question could erase Turtle's memory.** "How do I open WhatsApp and delete my chats?" deleted all your old talks while Turtle was only working out what you meant, and it never said so.
+- **A question could erase Turtle's memory.** "How do I open WhatsApp and delete my chats?" deleted all your old talks while Turtle was only working out what you meant, and it never said so. In the same way "How do I open the settings and cancel all my alarms?" cancelled them instead of answering. Now a question is answered.
 - "Click" no longer opens files in Explorer or on the desktop, because Windows hides that "invoice" is really "invoice.exe". Say "open" and the name: that only opens documents, pictures, music and videos.
 - The guard's pictures stop at once when you take the permission back or link another phone. When someone lets your phone control the laptop and Turtle doesn't know your voice, your phone gets a message.
 - When headphones or speakers disappear, Turtle looks for the new ones instead of staying silent. If Windows' sound isn't ready after sleep, Turtle keeps trying.

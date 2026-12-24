@@ -1152,6 +1152,12 @@ _ASKS_HOW = re.compile(r"\bhow (?:to|do|does|did|can|could|would|should|will)\b|
                        r"can i|could i|may i|(?:will|would) (?!you)\w+)\b")
 
 
+# The same for everything else, but only where it is surely a question: "what time is it and set an alarm for 7" is two wishes
+_HOW_TO = re.compile(r"(?:(?:and|so|but|okay|ok|hey|please|well) )*(?:(?:(?:can|could|would) you )?(?:tell|show|teach|explain)(?: to)?(?: me)? |do you know |i (?:want|need) to know )?"
+                     r"(?:how to|how (?:do|can|could|should|would|does|will) (?:i|you|we|one|it|somebody|someone)|why (?:should|do|does|would|did)|should (?:i|we)|(?:when|where) (?:should|can|do|could) (?:i|we)|"
+                     r"what (?:happens|will happen|would happen|if)|(?:what is|what's|whats|is there) (?:the |an? )?(?:\w+ )?way to|is it \w+(?: \w+)? to|(?:will|would|does|did) it)\b")
+
+
 def read_only(text: str, remote=False):
     """What quick_reply would do, without forgetting anything."""
     before, _reading.only = getattr(_reading, "only", False), True
@@ -1247,9 +1253,10 @@ def _several(text: str, remote: bool):
     if not all(found):
         return None
     for part, (_, wanted) in zip(parts, found):
-        if any(a["type"] == "forgot" for a in wanted or []):
+        kinds = {a["type"] for a in wanted or []} - {"answer"}
+        if kinds:
             own = next((s for s in sentences if part.strip(" .!?,").lower() in s.lower()), text)
-            if _ASKS_HOW.search(_tidy(own)):             # "how do I open WhatsApp and delete my chats?" is one question
+            if _HOW_TO.match(_tidy(own)) or "forgot" in kinds and _ASKS_HOW.search(_tidy(own)):             # "how do I open WhatsApp and delete my chats?" is one question
                 return None                              # "How much battery do I have? Delete my chats." are two sentences
     actions = []
     for say, wanted in found:
@@ -1269,7 +1276,20 @@ LIST_NAME = re.compile(rf"\W*(?:(?:hey )?{CALLED}\W+)?(?:(?:my|the) )?(to[- ]?do
 _OWN_WORDS = re.compile(rf"(?:(?:hey )?{CALLED} )?{_POLITE}(?:text|message|send|tell (?!me\b)|say|type|dictate|write|note|take (?:a |down )?(?:a )?note|jot|remember|play|put on|search|google|look up|translate|spell|my|i)\b")
 
 
+# These only tell or show you something, so they may also answer a question
+_ONLY_TELLS = {"answer", "dashboard", "tutor", "weather", "web_search", "screen", "news", "selfcheck", "missed", "disk", "messages", "copied", "translate", "webcheck", "pccheck", "repeat", "night_report"}
+
+
 def quick_reply(text: str, remote=False, _split=True):
+    """_quick_reply, but a question is never carried out: "should I open the settings, then lock my laptop?"."""
+    found = _quick_reply(text, remote, _split)
+    if _split and isinstance(found, tuple) and _HOW_TO.match(_tidy(text)) and not re.search(r"[.!?]\s+\S", text) \
+            and any(a["type"] not in _ONLY_TELLS and a.get("do") not in ("read", "list", "show", "when", "status") for a in found[1]):
+        return None
+    return found
+
+
+def _quick_reply(text: str, remote=False, _split=True):
     """
     Answer the simplest requests instantly, without asking the AI (saves a few seconds).
     Returns (spoken_reply, actions) or None if the brain should handle it.
