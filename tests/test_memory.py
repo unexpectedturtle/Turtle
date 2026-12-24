@@ -121,7 +121,7 @@ assert all(b"number is 7719" not in f.read_bytes()      # the words: save times 
 assert len(memory.load()["facts"]) == 501
 thinker.handle("don't forget that I'm allergic to nuts")
 assert "nuts" in memory.describe("nuts")
-assert thinker.handle("forget everything about me")[0] == "Okay, I've forgotten everything about you."
+assert thinker.handle("forget everything about me")[0] == "Okay, I've forgotten what I knew about you, and our talks. " + memory.STAYS
 assert diary.count() == 0 and memory.describe() == "nothing yet" and "nuts" not in str(thinker.history) and not diary.BACKUP.exists()
 assert thinker.handle("forget that")[0] == "There's nothing to forget."
 
@@ -152,7 +152,7 @@ for words in ("forget where I live", "Please forget that I live in Bergen.", "co
 for words in ("forget everything", "forget everything about me", "please forget everything about me", "can you forget everything you know about me", "forget everything you know",
               "erase your memory", "clear your memory please", "wipe your memory", "reset your memory", "delete my memory", "delete everything you know about me"):
     answer = fill().handle(words)[0]
-    assert answer == "Okay, I've forgotten everything about you." and memory.describe() == "nothing yet" and diary.count() == 0, (words, answer)
+    assert answer == "Okay, I've forgotten what I knew about you, and our talks. " + memory.STAYS and memory.describe() == "nothing yet" and diary.count() == 0, (words, answer)
 for words in ("forget our conversations", "please delete all our old conversations", "erase our chat history"):
     answer = fill().handle(words)[0]
     assert "deleted our old talks" in answer and diary.count() == 0 and len(memory.load()["facts"]) == 2, (words, answer)

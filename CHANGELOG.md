@@ -37,6 +37,11 @@ Safety (found by reading Turtle like an attacker)
 - Turtle doesn't press these risky buttons any more either, such as "Subscribe", "Book now", "Sell", "Turn off", or a downloaded program.
 - Another website can't send your browser into the practice lab.
 - When you switch the Telegram bot off, guard pictures that still wait for the Wi-Fi are not sent later.
+- If you taught Turtle your voice and it can't check it (a missing file, or Windows blocks it), it says so and does only small things. Before, it silently listened to everybody.
+- If your settings can't be read at the start, Turtle tries again and tells you, because your blocked apps and websites would open again. One wrong entry no longer unblocks the others, and "Reset to defaults" keeps what you blocked.
+- "Forget everything about me" also deletes the copies of notes and tasks you had deleted, and says what stays: your notes, tasks, calendar, reminders and voice recordings.
+- With "Remember all our conversations" switched off, old talks are not used for answers either.
+- What other people say near the laptop, and the text of your reminders, no longer go into the log.
 - "Let my phone control my laptop" now says that your phone can also ask for your new messages.
 
 ## 0.5.0 - 2026-12-24

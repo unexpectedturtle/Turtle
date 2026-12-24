@@ -150,10 +150,16 @@ class Assistant(threading.Thread):
             log.info("Voice ID: %s", "on (only your voice)" if self.knows_voice() else "off, or your voice isn't taught yet")
         except Exception as error:
             log.warning("Voice ID unavailable: %s", error)
+        import settings
+        threading.Thread(target=settings.look_again, args=(config, lambda words: self.bridge.notify.emit(config.NAME, words)), daemon=True).start()
+        import screen
+        threading.Thread(target=screen.remove_old_pictures, daemon=True).start()
         self.reminders = tools.Reminders()
         self.brain = brain.Brain(self.reminders)
         import pc
-        self.brain.stranger = lambda: not self.knows_voice() and ("locked" if pc.locked() else "guarded" if self.guarded() else "")
+        self.brain.stranger = lambda: not self.knows_voice() and ("locked" if pc.locked() else "guarded" if self.guarded() else "voice" if self.voice_lost() else "")
+        if self.voice_lost():
+            self.bridge.notify.emit(config.NAME, "I can't check whose voice I hear, so I only do small things. Restart me, or teach me your voice again.")
         self.brain.resume()
         self.mic = Microphone()
         try:
@@ -276,6 +282,13 @@ class Assistant(threading.Thread):
         """Is "only answer to my voice" on, and has it learned your voice?"""
         return bool(config.ONLY_MY_VOICE and self.voice_id and self.voice_id.voiceprint is not None)
 
+    def voice_lost(self) -> bool:
+        """You taught Turtle your voice, and now it can't check it (the model is missing, or Windows blocks it)."""
+        if not config.ONLY_MY_VOICE or self.knows_voice():
+            return False
+        import speaker
+        return speaker.taught()
+
     def ask_brain(self, text):
         """(what to say, go to sleep?). Whatever goes wrong while answering, you hear so: silence helps nobody."""
         try:
@@ -316,7 +329,7 @@ class Assistant(threading.Thread):
             second = self.transcriber.wake_phrase(audio, hint=True)
             ok = bool(re.search(WAKE_SOUNDS, second))
             heard = f"{heard} / {second}"
-        log.info("Wake check: heard %s -> %s", for_the_log(heard), "yes" if ok else "no, ignoring it")
+        log.info("Wake check: heard %s -> %s", for_the_log(heard) if ok else f"({len(heard)} letters)", "yes" if ok else "no, ignoring it")
         return ok and self.is_my_voice(audio)
 
     def is_my_voice(self, audio, follow_up=False) -> bool:
@@ -477,7 +490,7 @@ class Assistant(threading.Thread):
             begun = None
             if text:
                 ears.frames.clear()              # (a pause after the name: the rest is still to come)
-            log.info("Heard (%.1fs): %s", time.time() - started, for_the_log(raw))
+            log.info("Heard (%.1fs): %s", time.time() - started, f"({len(raw)} letters, whose voice is not checked yet)" if follow_ups else for_the_log(raw))
             if not raw.strip() or FILLERS.fullmatch(raw):      # only a noise: keep listening, but not for ever
                 if ignored >= 2:
                     break
@@ -649,7 +662,7 @@ class Assistant(threading.Thread):
 
     def announce_reminder(self, text, late=""):
         """late: " from 5:00 PM", when it should have come long ago."""
-        log.info("Reminder%s: %s", late, text)
+        log.info("Reminder%s (%d letters)", late, len(text))
         if hasattr(self.bridge, "reminder"):
             self.bridge.reminder.emit(text)
         self.bridge.notify.emit("Reminder", text)

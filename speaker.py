@@ -31,6 +31,11 @@ log = logging.getLogger("turtle")
 SAMPLES = config.DATA_DIR / "wake_samples" / "positive"
 
 
+def taught() -> bool:
+    """Did you ever teach Turtle your voice? (there is a voiceprint, or your recordings)"""
+    return VOICEPRINT.exists() or any(SAMPLES.glob("*.wav"))
+
+
 # ------------------------------------------------------------------ sound -> numbers (Kaldi "fbank")
 def _mel_banks(num_bins=80, fft=512, rate=16000, low=20.0):
     def mel(f):

@@ -341,7 +341,7 @@ class TodoWidget(HudWidget):
             done = said.startswith("Added") or said.endswith("already on your list.")
             if done:
                 self.input.clear()
-            self.input.setToolTip("" if done else said)
+            self.input.setToolTip("" if done else _escape(said))
             self.refresh()
 
     def toggle(self, task):
@@ -371,7 +371,7 @@ class TodoWidget(HudWidget):
             row = QPushButton()
             row.setText(row.fontMetrics().elidedText(("✓  " if task["done"] else "○  ") + task["text"].replace("&", "&&"),
                                                      Qt.ElideRight, 215))
-            row.setToolTip(task["text"])
+            row.setToolTip(_escape(task["text"]))           # a tooltip would show <img ...> as a picture
             row.setStyleSheet("text-align: left;" + (" color: #5F86A0;" if task["done"] else ""))
             row.setCursor(Qt.PointingHandCursor)
             row.clicked.connect(lambda _=False, t=task: self.toggle(t))

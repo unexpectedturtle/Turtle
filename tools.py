@@ -828,7 +828,7 @@ def forget_reply(t: str, remote=False):
             return "I forgot the facts, but I couldn't delete our old talks. Please try again in a moment.", done
         if hook:
             hook("")
-        return "Okay, I've forgotten everything about you.", done
+        return f"Okay, I've forgotten what I knew about you, and our talks. {memory.STAYS}", done
     if _OLD_TALKS.fullmatch(t):
         if not memory.forget_talks():
             return "I couldn't delete our old talks. Please try again in a moment.", done

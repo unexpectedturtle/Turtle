@@ -371,12 +371,12 @@ class SettingsWindow(HudWidget):
         except OSError:
             self.status.setText("Your settings file is in use. Please try again in a moment.")
             return
-        changed = {k: v for k, v in settings.DEFAULTS.items() if getattr(config, k) != v}
+        changed = {k: v for k, v in settings.DEFAULTS.items() if getattr(config, k) != v and k not in settings.KEPT}
         for key, value in changed.items():
             setattr(config, key, value)
         self.saved.emit(changed)                  # apply them now, like Save does
         self._fill()
-        self.status.setText("Defaults restored.")
+        self.status.setText("Defaults restored. What you blocked, and whether I save our talks, stay as they were.")
 
     def forget(self):
         done = memory.forget_all()
@@ -386,7 +386,7 @@ class SettingsWindow(HudWidget):
         self.name.clear()
         self.shown_name = ""
         self.name_changed.emit("")
-        self.status.setText(f"Okay, {config.NAME} has forgotten everything about you." if done else
+        self.status.setText(f"Okay, {config.NAME} has forgotten what it knew about you. {memory.STAYS}" if done else
                             "The old talks are in use. Please try again in a moment.")
 
     def open(self):

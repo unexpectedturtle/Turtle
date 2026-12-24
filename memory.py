@@ -88,11 +88,15 @@ def add_fact(fact: str) -> bool:
     return True
 
 
+STAYS = "Your notes, tasks, calendar, reminders and voice recordings stay until you delete them."
+
+
 def forget_all() -> bool:
     global wiped
     with _lock:
         steps = [_forget_file] + [lambda copy=copy: copy.unlink(missing_ok=True) for copy in store.copies(FILE)]
         wiped += 1
+    steps += [(config.DATA_DIR / name).unlink for name in ("notes_deleted.json", "todo_deleted.json") if (config.DATA_DIR / name).exists()]      # what you deleted, kept in case of a mistake
     done = True
     for step in (*steps, missed.clear, habits.clear):    # one file in use must not keep the others from being forgotten
         try:

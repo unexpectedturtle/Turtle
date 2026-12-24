@@ -15,7 +15,9 @@ import re
 import struct
 import subprocess
 import tempfile
+import time
 from ctypes import wintypes
+from pathlib import Path
 
 LONGEST = 5000
 # PowerShell 5 can use the text reader that is built into Windows. The file name comes in through
@@ -122,6 +124,16 @@ def picture_of(handle) -> bytes:
         gdi.DeleteObject(bitmap)
         gdi.DeleteDC(memory_dc)
         user.ReleaseDC(handle, window_dc)
+
+
+def remove_old_pictures():
+    """If Turtle was ended while Windows read a picture of your screen, the picture is still in the folder for temporary files."""
+    for path in Path(tempfile.gettempdir()).glob("turtle-*.bmp"):
+        try:
+            if time.time() - path.stat().st_mtime > 300:
+                path.unlink()
+        except OSError:
+            pass
 
 
 def words_in(picture: bytes) -> str:

@@ -9,6 +9,7 @@ checked (type and range) before it is used, so a broken or edited file can't do 
 import os
 import re
 import threading
+import time
 from pathlib import Path
 
 import store
@@ -16,6 +17,7 @@ import store
 FILE = Path(os.environ.get("TURTLE_DATA_DIR") or Path(__file__).resolve().parent / "data") / "settings.json"
 
 _lock = threading.Lock()
+KEPT = ("BLOCKED_APPS", "BLOCKED_SITES", "KEEP_TALKS")          # what protects you stays when you go back to the standard settings
 
 # key: (kind, low, high) for numbers, (kind, choices) for choices
 SCHEMA = {
@@ -107,8 +109,40 @@ def load() -> dict:
         try:
             good[key] = clean(key, value)
         except ValueError:
-            pass
+            if key in KEPT and isinstance(value, list):         # one wrong entry must not unblock all the others
+                good[key] = [item for item in value[:60] if _fits(key, item)]
     return good
+
+
+def _fits(key, item) -> bool:
+    try:
+        clean(key, [item])
+        return True
+    except ValueError:
+        return False
+
+
+def look_again(config, tell, wait=5, tries=60):
+    """After the start: tell you when your settings could not be read, because then your blocked apps would open again."""
+    for _ in range(tries):
+        saved = load()
+        if not store.locked(FILE):
+            break
+        time.sleep(wait)                 # a backup holds the file
+    if saved:
+        for key, value in saved.items():
+            if getattr(config, key, None) == DEFAULTS.get(key) != value:           # not what you changed in the meantime
+                setattr(config, key, value)
+    elif store.locked(FILE) or any(copy.exists() and _newer(copy) for copy in store.copies(FILE)):
+        tell("I couldn't read your settings, so I use the standard ones. Please look at your blocked apps and websites in Settings.")
+
+
+def _newer(copy) -> bool:
+    """Was this damaged copy put aside just now, and not weeks ago?"""
+    try:
+        return time.time() - copy.stat().st_mtime < 600
+    except OSError:
+        return False
 
 
 def save(values: dict) -> dict:
@@ -121,7 +155,12 @@ def save(values: dict) -> dict:
 
 
 def reset():
-    FILE.unlink(missing_ok=True)
+    """Back to the standard settings, except what you blocked and whether your talks are saved."""
+    with _lock:
+        kept = {key: value for key, value in load().items() if key in KEPT}
+        FILE.unlink(missing_ok=True)
+        if kept:
+            store.write_json(FILE, kept)
 
 
 DEFAULTS = {}     # config.py's own values, kept so "Reset to defaults" can bring them back

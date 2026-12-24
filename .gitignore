@@ -14,6 +14,9 @@ models/
 # Turtle's personal data (your reminders and to-dos)
 data/
 
+# Claude Code's own files (working copies, notes)
+.claude/
+
 # Personal to-do lists
 /lists/
 

@@ -332,7 +332,7 @@ def _line(at, said, answer, room=170) -> str:
 
 def recall(text: str, seen=()) -> str:
     """The old talks that can help with this question, for the AI's prompt ('' if there are none)."""
-    if not FILE.exists():
+    if not config.KEEP_TALKS or not FILE.exists():       # switched off: the old talks are not used either
         return ""
     text = text.replace("\u2019", "'")
     days, words = past_days(text), None

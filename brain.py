@@ -194,6 +194,7 @@ def with_control(action, files=False) -> bool:
 WHILE_LOCKED = ("answer", "set_reminder", "weather", "fun", "sleep", "news")
 LOCKED = "The laptop is locked, and I can't tell who you are. Sign in first, or teach me your voice."
 GUARDED = "I'm guarding the laptop, and I can't tell who you are. Switch the guard off from your phone, or sign in again."
+VOICE_LOST = "I can't check whose voice I hear right now, so I only do small things. Restart me, or teach me your voice again."
 # "type hunter2", "open Notepad and type ...": what you let Turtle type may be a password, so it is not remembered either.
 LET_TYPE = re.compile(r"(?:^|\b(?:and|then|please|turtle|you|you to)[, ]+|[,;.] ?)(?:type|dictate)\b", re.I)
 
@@ -299,7 +300,7 @@ class Brain:
     def resume(self):
         """After a restart, carry on where you stopped a moment ago."""
         import diary
-        talks = [t for t in diary.latest(config.HISTORY_TURNS) if 0 <= time.time() - t[0] < config.FORGET_AFTER_MINUTES * 60]
+        talks = [t for t in (diary.latest(config.HISTORY_TURNS) if config.KEEP_TALKS else []) if 0 <= time.time() - t[0] < config.FORGET_AFTER_MINUTES * 60]
         if talks:
             self.history, self.last_talk = [(said, answer) for _, said, answer in talks], talks[-1][0]
             self.last_said = "" if talks[-1][2] == diary.NOT_KEPT else talks[-1][2]
@@ -334,7 +335,7 @@ class Brain:
             quick = tools.quick_reply(text, remote=True)               # remote: nothing about you is read or forgotten
             rings = tools._alarm_just_rang() or any(r.get("snoozed") for r in list(self.reminders.items))
             if quick is None or not all(while_locked(a) and (a["type"] != "reminders" or rings) for a in quick[1]):       # not tomorrow's alarm
-                return GUARDED if who == "guarded" else LOCKED, False
+                return {"guarded": GUARDED, "voice": VOICE_LOST}.get(who, LOCKED), False
             notes, sleep, replace = tools.run_actions(quick[1], self.reminders)
             return " ".join(part for part in ([] if replace else [quick[0]]) + notes if part).strip() or "Done.", sleep
         if self.pending:
