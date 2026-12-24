@@ -59,6 +59,9 @@ for words, kind, do in (("reminders", "reminders", "list"), ("my reminders", "re
                         ("is my laptop charging", "laptop", "battery"), ("is the laptop plugged in", "laptop", "battery")):
     found = means(words)
     assert (found["type"], found["do"]) == (kind, do), (words, found)
+for words in ("log out of spotify", "how do i shut down windows", "restart the music", "sign out of my account", "shut down the lab", "sleep in on sunday", "hibernate means what"):
+    found = tools.quick_reply(words, remote=True)
+    assert found is None or "turn the laptop off" not in str(found), (words, found)
 for words, task in (("add task buy milk", "buy milk"), ("add new task call the bank", "call the bank"), ("new task: pay rent", "pay rent"), ("Add task Call Anna", "Call Anna")):
     assert means(words) == {"type": "todo", "do": "add", "text": task}, (words, means(words))
 for words in ("add task", "add task list", "add task for tomorrow", "new task", "new task manager", "is it charging too much money", "tasks for tomorrow"):
@@ -70,7 +73,16 @@ for words in ("is my laptop locked", "Is the laptop locked?", "is my pc locked")
 pc.locked = lambda: False
 assert means("is my laptop locked") == {"type": "answer", "text": "No, the laptop is not locked."}
 pc.locked = real
-for words in ("shut down", "shutdown", "sleep my laptop", "sleep laptop", "reboot"):
+for words, note in (("note buy milk", "buy milk"), ("Note Anna's number is 0501234567", "Anna's number is 0501234567"), ("note that the car is at B2", "the car is at B2"), ("note: call Bob", "call Bob"), ("note down call Bob", "call Bob")):
+    assert means(words) == {"type": "note", "do": "add", "text": note}, (words, means(words))
+for words in ("lock", "Lock now", "lock please", "lock!"):
+    assert means(words) == {"type": "laptop", "do": "lock"}, words
+assert tools.quick_reply("lock") is None and tools.quick_reply("note buy milk") is None                       # at the laptop it may be a word that was heard wrong
+for words in ("note taking apps", "notepad", "note this", "lock the door", "lock screen wallpaper ideas", "notes about the war"):
+    found = tools.quick_reply(words, remote=True)
+    assert found is None or found[1][0]["type"] not in ("note", "laptop"), (words, found)
+for words in ("shut down", "shutdown", "sleep my laptop", "sleep laptop", "reboot", "shut down in 10 minutes", "shut down my laptop at 11 pm", "turn my laptop off", "turn the computer off in an hour", "restart the laptop tonight",
+              "log out", "log off", "sign out", "hibernate", "shut the laptop down", "shutdown now", "put the laptop to sleep after the movie"):
     assert "don't turn the laptop off" in means(words)["text"], words
 
 # ---- the weather, when your city is known

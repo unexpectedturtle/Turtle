@@ -1296,6 +1296,9 @@ def _quick_reply(text: str, remote=False, _split=True):
     Returns (spoken_reply, actions) or None if the brain should handle it.
     """
     text = said_once(dates_in_digits(fix_misheard(without_sounds(text.replace("\u2019", "'")))))      # phones write don\u2019t with a curly apostrophe
+    if remote:                                            # typed in a hurry. At the laptop it may be a word that was heard wrong
+        text = re.sub(r"^\W*note (?:that )?(?!(?:down|to|taking|pad|book|this|these|it|that)\b)(?=\w)", "note: ", text, flags=re.I)
+        text = "lock my laptop" if re.fullmatch(r"\W*lock(?: (?:now|please|it))*\W*", text, re.I) else text
     if _split:                                            # only the name of a list: you want to hear it
         name = LIST_NAME.fullmatch(text)
         if name:
@@ -1983,7 +1986,9 @@ def parse_pc(t: str):
         return {"type": "laptop", "do": "battery"}
     if re.fullmatch(r"is (my|the) (laptop|computer|pc) locked", t):
         return {"type": "answer", "text": "Yes, the laptop is locked." if pc.locked() else "No, the laptop is not locked."}
-    if re.fullmatch(r"(turn off|shut ?down|switch off|power off|restart|reboot|hibernate|sleep)( my| the)? (laptop|computer|pc)|shut ?down|reboot|put( my| the)? (laptop|computer|pc) (to sleep|in(to)? (sleep|hibernat\w+)( mode)?)", t):
+    it = r"(?:(?:my |the )?(?:laptop|computer|pc))"
+    if re.fullmatch(rf"(?:(?:turn off|shut ?down|switch off|power off|restart|reboot|hibernate|sleep) {it}|(?:turn|switch|shut|power) {it} (?:off|down)|shut ?down|reboot|hibernate|(?:log|sign) (?:me )?(?:out|off)|"
+                    rf"put {it} (?:to sleep|in(?:to)? (?:sleep|hibernat\w+)(?: mode)?))(?: now| tonight| (?:in|at|after) [\w: ]{{1,25}})?", t):
         return {"type": "answer", "text": "I don't turn the laptop off, so you can't lose work by accident. I can lock it."}
     if re.fullmatch(r"lock( down)?( my| the)? (laptop|computer|pc|screen)|lock it", t):
         return {"type": "laptop", "do": "lock"}
