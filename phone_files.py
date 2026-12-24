@@ -145,7 +145,9 @@ _NO_FILE = re.compile(r"\b(?:message|text(?! files?\b| documents?\b)|note|voice|
 def seconds(words: str):
     """How long a video or a sound recording is to be: "10", "10s", "5-second", "a minute and a half" -> seconds, or None."""
     import tools
-    t = " ".join(words.lower().replace("-", " ").split()).strip(" .!?")
+    unit = r"(?=(?:s|secs?|seconds?|mins?|minutes?)\b)"
+    t = re.sub(rf"-{unit}", " ", words.lower())          # "5-second", but "forty-five" stays one number
+    t = " ".join(re.sub(rf"(\d){unit}(?!s\b)", r"\1 ", t).split()).strip(" .!?")          # "2min"
     if words.strip().startswith("-"):
         return None
     if t == "half a minute":
@@ -185,7 +187,10 @@ def _recording(t: str, cam: str, to: str):
     for do, pattern, usual in (("video", video, 5), ("sound", sound, 10)):
         if re.fullmatch(pattern, t, re.I):
             asked = re.search(long, t, re.I)
-            return do, str(seconds(asked[0]) if asked else usual)
+            if not asked or re.search(r"\ba second (?:video|clip)\b", t, re.I):          # "take a second video" is another one
+                return do, str(usual)
+            length = seconds(asked[0])
+            return (do, str(length)) if length is not None else None
     return None
 
 

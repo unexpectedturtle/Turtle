@@ -556,8 +556,11 @@ class Bot:
             if content:
                 self._keep_trying(SOON, post)
                 write_log(f"turtle: ({do})")
-                if do == "video" and not sound:
-                    self.send(token, chat, "The microphone didn't work, so the video has no sound.")
+                if do == "video" and not sound and goes_on():
+                    try:                     # the video has arrived: a failure here is not "I couldn't send that"
+                        self.send(token, chat, "The microphone didn't work, so the video has no sound.")
+                    except Exception as error:
+                        log.warning("Telegram video: %s", scrub(error)[:200])
             elif goes_on():
                 self.send(token, chat, NOT_RECORDED.get(why, "I couldn't record that. Please try again."))
         except _SwitchedOff:

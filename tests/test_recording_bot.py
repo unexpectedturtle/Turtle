@@ -196,6 +196,23 @@ result["answer"] = (b"film", False, "")
 write("/video")
 done()
 assert posted and any("no sound" in words for words in sent), sent
+reset()                                                             # switched off right after the upload: not another word
+result["answer"] = (b"film", False, "")
+real_post = telegram_bot.requests.post
+
+
+def switched_off_by_the_upload(url, **more):
+    answered = real_post(url, **more)
+    if "data" in more:
+        telegram_bot.change(phone_control=False)
+    return answered
+
+
+telegram_bot.requests.post = switched_off_by_the_upload
+write("/video")
+done()
+telegram_bot.requests.post = real_post
+assert posted and len(sent) == 1, sent
 reset()
 broken.extend([ValueError("x")] * 3)
 write("/video")

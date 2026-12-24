@@ -184,7 +184,8 @@ VIDEO = {"film a 5 second video with my camera and send me": 5, "film the 5-seco
          "Film a ten second video, please": 10, "record a ten second video and send it to me": 10, "take a 20 second video with the webcam": 20,
          "send me a 10s video": 10, "film for 10 seconds": 10, "film me": 5, "film the room for half a minute": 30, "record a video": 5,
          "record a video with sound": 5, "take a video": 5, "send me a video from my camera": 5, "can you film a video for a minute and a half": 90,
-         "Turtle, record a 2 minute video and send it to my phone": 120}
+         "Turtle, record a 2 minute video and send it to my phone": 120,
+         "film a forty-five second video": 45, "film a 10seconds video": 10, "take a 2min video": 120, "take a second video": 5}
 SOUND = {"record 10 seconds of sound and send it to me": 10, "record the sound for half a minute": 30, "record only the sound": 10,
          "send me 10 seconds of audio": 10, "make a 10 second sound recording": 10, "record a minute of audio with my microphone": 60,
          "record the sound": 10}
@@ -204,7 +205,7 @@ for words in ("record a note", "record a voice message saying hi", "film music",
     assert phone_files.parse(words, remote=True) is None or phone_files.parse(words, remote=True)[0] == "send_file", words
     assert not got or not any(a.get("do") in ("video", "sound") for a in got[1]), (words, got)
 assert phone_files.parse("send me the video from my trip", remote=True)[0] == "send_file"
-for words, length in (("5", 5), ("10s", 10), ("10 seconds", 10), ("5-second", 5), ("a minute", 60), ("one minute", 60), ("half a minute", 30),
+for words, length in (("5", 5), ("10s", 10), ("10 seconds", 10), ("5-second", 5), ("forty-five seconds", 45), ("10seconds", 10), ("2min", 120), ("a minute", 60), ("one minute", 60), ("half a minute", 30),
                       ("a minute and a half", 90), ("2 minutes", 120), ("1 minute and 20 seconds", 80), ("0", 0), ("90", 90), ("10 Seconds.", 10),
                       ("loud", None), ("", None), ("5 hours of it", None), ("-5", None)):
     assert phone_files.seconds(words) == length, (words, phone_files.seconds(words))

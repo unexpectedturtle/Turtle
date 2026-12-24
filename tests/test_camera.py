@@ -163,10 +163,15 @@ assert os.environ["TURTLE_NO_CAMERA"] == "1"
 camera._start = isolate.real_start
 for job in ("photo", "video", "sound"):
     assert camera._ask(job, 3, 20) == (b"", False, "refused"), job
-usual = sys.executable
-sys.executable = str(Path(usual).with_name("pythonw.exe"))             # as Turtle itself runs, without a window
-assert camera._ask("photo", 3, 20)[2] == "refused"
-sys.executable = usual
+usual = sys.executable, sys._base_executable                          # as Turtle itself runs, without a window
+sys.executable, sys._base_executable = (str(Path(one).with_name("pythonw.exe")) for one in usual)
+assert camera._python()[0].endswith("pythonw.exe") and camera._ask("photo", 3, 20)[2] == "refused"
+python, env = camera._python()                                        # and its answer arrives byte for byte
+whole = bytes(range(256)) * 1000
+done = subprocess.run([python, "-c", f"import sys; sys.path.insert(0, {ROOT!r}); import camera; camera._answer(bytes(range(256)) * 1000)"],
+                      env=env, capture_output=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW)
+assert camera._understand(done.stdout) == (whole, False, "")
+sys.executable, sys._base_executable = usual
 
 # the whole way with a pretend camera: camera.py's own code in the other process
 script = f"""import sys
