@@ -1,9 +1,15 @@
-"""tests/test_camera.py - a photo with the laptop's camera, to your own phone only. A pretend camera: the real one never goes on."""
+"""tests/test_camera.py - a photo with the laptop's camera, to your own phone only. A pretend camera: the real one never goes on.
+The camera is read by a process of its own, so a camera that stops answering can be ended."""
 
 import isolate
 
+import json
+import os
+import subprocess
+import sys
 import threading
 import time
+from pathlib import Path
 
 import numpy as np
 import requests
@@ -19,8 +25,8 @@ av = camera._av()
 
 # ---- the photo itself: not the first, dark pictures; the camera is always let go
 class Source:
-    def __init__(self, stuck=False):
-        self.closed, self.stuck = False, stuck
+    def __init__(self):
+        self.closed = False
 
     def __enter__(self):
         return self
@@ -32,8 +38,6 @@ class Source:
         for light in range(0, 256, 40):
             time.sleep(0.02)
             yield av.VideoFrame.from_ndarray(np.full((48, 64, 3), light, np.uint8), format="rgb24")
-        while self.stuck:
-            time.sleep(0.05)
 
 
 def brightness(jpeg):
@@ -41,6 +45,14 @@ def brightness(jpeg):
     image = QImage.fromData(jpeg)
     assert (image.width(), image.height()) == (64, 48)
     return image.pixelColor(30, 20).red()
+
+
+def why(job, *args):
+    try:
+        job(*args)
+    except camera.CameraProblem as problem:
+        return str(problem)
+    raise AssertionError("no problem was raised")
 
 
 used = []
@@ -54,7 +66,7 @@ def camera_is(source, *names):
 camera.WARM_UP = 0.08
 good = Source()
 camera_is(good)
-picture = isolate.real_photo(3)
+picture = camera._take(3)
 assert picture[:2] == b"\xff\xd8" and brightness(picture) > 100 and good.closed
 
 
@@ -65,20 +77,145 @@ def second_only(name):
 
 
 camera_is(second_only, "Broken", "Webcam")
-assert isolate.real_photo(3) and used[-2:] == ["Broken", "Webcam"]
+assert camera._take(3) and used[-2:] == ["Broken", "Webcam"]
 camera_is(lambda name: second_only("Broken"))
-assert isolate.real_photo(3) == b""
+assert why(camera._take, 3) == "in use"
 camera.names = lambda: []
-assert isolate.real_photo(3) == b""
+assert why(camera._take, 3) == "none"
 
-# stuck: nobody waits for ever, and the next one does not pile up behind it
-camera.WARM_UP = 60
-stuck = Source(stuck=True)
-camera_is(stuck)
-begun = time.time()
-assert isolate.real_photo(0.4) == b"" and isolate.real_photo(0.4) == b"" and time.time() - begun < 2
-stuck.stuck = False
-camera.WARM_UP = 0.08
+# ---- the parent: what the camera process answers, and a process that hangs
+ROOT = str(Path(__file__).resolve().parent.parent)
+started = []
+
+
+def pretend(*scripts):
+    """The next camera processes run these few lines instead of camera.py."""
+    waiting = list(scripts)
+
+    def start(job, seconds, most):
+        script = waiting.pop(0) if len(waiting) > 1 else waiting[0]
+        started.append(subprocess.Popen([sys.executable, "-c", script], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                        stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW))
+        return started[-1]
+    camera._start = start
+
+
+def says(header, content=b""):
+    return f"import sys; sys.stdout.buffer.write({json.dumps(header).encode() + bytes([10]) + content!r})"
+
+
+HANGS = "import time; time.sleep(30)"
+GOOD = says({"ok": True, "size": 4, "sound": False}, b"jpeg")
+pretend(GOOD)
+assert isolate.real_photo(8) == b"jpeg" and not camera.busy()
+for bad in ("print('rubbish')", says({"ok": True, "size": 9}, b"jpeg"), says({"ok": True, "size": 2}, b"jpeg"),
+            says({"ok": False, "why": "in use"}), says([1, 2]), "raise SystemExit(3)", ""):
+    pretend(bad)
+    assert isolate.real_photo(8) == b"" and not camera.busy(), bad
+pretend(says({"ok": False, "why": r"C:\secret\Webcam"}))
+assert camera._ask("photo", 8, 8)[2] == "broken"                        # never the other side's own words
+
+pretend(HANGS)
+begun = time.monotonic()
+assert isolate.real_photo(1) == b"" and time.monotonic() - begun < 3
+assert started[-1].poll() is not None and not camera.busy(), "the stuck process is still there"
+pretend(GOOD)
+assert isolate.real_photo(8) == b"jpeg", "a stuck camera blocked the next photo"
+
+# somebody else has the camera: a photo takes it, and tries once more when the first try fails
+film = []
+pretend(HANGS, GOOD)
+filming = threading.Thread(target=lambda: film.append(camera.record("video", 20, lambda: True)))
+filming.start()
+while not camera.busy():
+    time.sleep(0.01)
+assert camera.record("video", 5, lambda: True)[2] == "busy"
+assert isolate.real_photo(8) == b"jpeg"
+filming.join(5)
+assert film == [(b"", False, "taken")] and not camera.busy(), film
+pretend(HANGS, says({"ok": False, "why": "in use"}), GOOD)
+filming = threading.Thread(target=lambda: camera.record("video", 20, lambda: True))
+filming.start()
+while not camera.busy():
+    time.sleep(0.01)
+assert isolate.real_photo(8) == b"jpeg"
+filming.join(5)
+
+# sound never blocks a photo, and "stop" ends the process
+go = [True]
+film.clear()
+pretend(HANGS, GOOD)
+listening = threading.Thread(target=lambda: film.append(camera.record("sound", 20, lambda: go[0])))
+listening.start()
+time.sleep(0.3)
+assert not camera.busy() and isolate.real_photo(8) == b"jpeg" and not film
+go[0] = False
+listening.join(5)
+assert film == [(b"", False, "stopped")] and all(child.poll() is not None for child in started), film
+
+# the real process: Python itself and not the venv's starter, and in a test it opens nothing
+python, env = camera._python()
+child = subprocess.Popen([python, "-c", "import os, sys; print(os.getpid()); print(sys.prefix)"], env=env,
+                         stdout=subprocess.PIPE, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+pid, prefix = child.communicate(timeout=30)[0].split("\n")[:2]
+assert int(pid) == child.pid and os.path.normcase(prefix) == os.path.normcase(sys.prefix), (pid, child.pid, prefix)
+assert os.environ["TURTLE_NO_CAMERA"] == "1"
+camera._start = isolate.real_start
+for job in ("photo", "video", "sound"):
+    assert camera._ask(job, 3, 20) == (b"", False, "refused"), job
+usual = sys.executable
+sys.executable = str(Path(usual).with_name("pythonw.exe"))             # as Turtle itself runs, without a window
+assert camera._ask("photo", 3, 20)[2] == "refused"
+sys.executable = usual
+
+# the whole way with a pretend camera: camera.py's own code in the other process
+script = f"""import sys
+sys.path.insert(0, {ROOT!r})
+import numpy as np, camera
+av = camera._av()
+class Source:
+    def __enter__(self): return self
+    def __exit__(self, *args): pass
+    def decode(self, video):
+        while True:
+            yield av.VideoFrame.from_ndarray(np.full((48, 64, 3), 200, np.uint8), format="rgb24")
+camera.WARM_UP, camera.names, camera._open = 0.05, lambda: ["Webcam"], lambda name: Source()
+camera._child(["photo", "8", "8"])
+"""
+pretend(script)
+assert brightness(isolate.real_photo(8)) > 150
+
+# a process whose parent is gone, or that runs past its time, ends by itself
+orphan = f"""import sys, time
+sys.path.insert(0, {ROOT!r})
+import camera
+camera._die_with_parent(0.5)
+time.sleep(30)
+"""
+assert subprocess.run([sys.executable, "-c", orphan], creationflags=subprocess.CREATE_NO_WINDOW, timeout=20).returncode == 1
+# and when the one that started it is gone, long before its time
+grandchild = f"import sys, time; sys.path.insert(0, {ROOT!r}); import camera; camera._die_with_parent(60); time.sleep(60)"
+middle = f"""import subprocess, sys, time
+sys.path.insert(0, {ROOT!r})
+import camera
+python, env = camera._python()
+subprocess.Popen([python, "-c", {grandchild!r}], env=env, stdout=sys.stdout, creationflags=subprocess.CREATE_NO_WINDOW)
+time.sleep(1.5)
+"""
+begun = time.monotonic()
+subprocess.run([sys.executable, "-c", middle], stdout=subprocess.PIPE, creationflags=subprocess.CREATE_NO_WINDOW, timeout=30)       # waits for both
+assert time.monotonic() - begun < 15
+camera._start = isolate._no_camera_process
+
+# ---- no test ever reaches the microphone
+import sounddevice  # noqa: E402
+
+for job in (sounddevice.InputStream, sounddevice.rec):
+    try:
+        job()
+        raise AssertionError(job)
+    except OSError:
+        pass
 
 # ---- the sentences
 for words in ("take a photo with my camera", "Take a picture with the camera and send it to me", "send me a photo from my laptop camera", "take photo with my laptop camera and send me",
