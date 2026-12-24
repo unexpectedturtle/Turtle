@@ -72,7 +72,10 @@ class Microphone:
             self.stop()
         except Exception:
             pass                    # it's already gone
-        sd._terminate()             # makes the sound library look for new devices
+        try:
+            sd._terminate()         # makes the sound library look for new devices
+        except Exception:
+            pass                    # the last try ended half-way: it is closed already, and only opening it helps
         sd._initialize()
         self.start()
 

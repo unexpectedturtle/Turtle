@@ -307,7 +307,12 @@ class Bot:
         def go():
             for name, content, kind in pictures:
                 try:
-                    self._keep_trying(AN_HOUR, lambda: self.send_file(token, owner, name, content, kind), stop)
+                    def job():
+                        now = settings()                 # an hour later you may have linked another phone, or taken the permission back
+                        if now.get("owner") != owner or not now.get("phone_control" if kind == "Photo" else "phone_files"):
+                            raise RuntimeError("this phone may not get it any more")
+                        self.send_file(token, owner, name, content, kind)
+                    self._keep_trying(AN_HOUR, job, stop)
                     write_log(f"turtle: ({name})")
                 except Exception as error:
                     log.warning("Telegram picture: %s", scrub(error)[:200])

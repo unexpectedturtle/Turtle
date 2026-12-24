@@ -703,6 +703,9 @@ class Brain:
         """Read, summarise, explain or translate the text you copied. It only ever talks: no actions."""
         import clip
         do = str(action.get("do"))
+        if self.last_source != "instant" and not clip.ABOUT_WORDS.search(text):                 # never on the AI's own idea
+            self._remember(text, 'If you want me to read what you copied, say: "read what I copied."')
+            return self.last_said
         content, problem = clip.copied_text()
         if problem:
             self._remember(text, problem)

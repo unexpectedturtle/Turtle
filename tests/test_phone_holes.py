@@ -142,7 +142,7 @@ assert "screen.png" in sent
 
 # ---- 6. no program is started by clicking in Explorer or the Start menu
 pressed = []
-clicker.press = lambda handle, name: pressed.append(name) or f"ok {name}"
+clicker.press = lambda handle, name, files=True: pressed.append(name) or f"ok {name}"
 for program, may in (("explorer", False), ("searchhost", False), ("startmenuexperiencehost", False), ("", False), ("spotify", True)):
     pressed.clear()
     pc.windows = lambda hidden=False: [(5, program, "a window")]
@@ -151,7 +151,7 @@ for program, may in (("explorer", False), ("searchhost", False), ("startmenuexpe
 pc.windows = lambda hidden=False: [(5, "explorer", "Downloads")]
 pressed.clear()
 at_laptop.handle("click setup")
-assert pressed == ["setup"]                                              # with your own voice at the laptop as before
+assert pressed == ["setup"]                                              # with your own voice at the laptop buttons still work (files do not: test_security_round_three.py)
 
 # ---- 7. nothing private in the log, also not the second time
 written = []

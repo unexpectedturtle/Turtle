@@ -212,8 +212,9 @@ def _search_youtube(query: str):
     try:
         from ddgs import DDGS
         for video in DDGS().videos(query, max_results=5):
-            if "youtube.com/watch" in video.get("content", ""):
-                return video["content"]
+            m = re.match(r"https://(?:www\.)?youtube\.com/watch\?v=([\w-]{11})(?![\w-])", str(video.get("content")))          # the site itself
+            if m:
+                return f"https://www.youtube.com/watch?v={m[1]}"
     except Exception:
         pass
     return None

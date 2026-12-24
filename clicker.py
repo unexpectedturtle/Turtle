@@ -28,7 +28,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $root = [Windows.Automation.AutomationElement]::FromHandle([IntPtr][long]$env:TURTLE_WINDOW)
 $wanted = $env:TURTLE_TARGET
-$kinds = 'Button', 'Hyperlink', 'MenuItem', 'TabItem', 'CheckBox', 'ListItem', 'RadioButton', 'SplitButton'
+$kinds = if ($env:TURTLE_NO_FILES) { 'Button', 'MenuItem', 'TabItem', 'CheckBox', 'RadioButton', 'SplitButton' } else { 'Button', 'Hyperlink', 'MenuItem', 'TabItem', 'CheckBox', 'ListItem', 'RadioButton', 'SplitButton' }
 $all = $root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
 $usable = @($all | Where-Object { $kinds -contains ($_.Current.ControlType.ProgrammaticName -replace 'ControlType.', '') -and $_.Current.IsEnabled })
 $found = @($usable | Where-Object { $_.Current.Name.Trim() -eq $wanted })
@@ -55,11 +55,11 @@ def risky(words: str) -> bool:
     return bool(re.search(rf"\b(?:{RISKY.pattern})\b", words.replace("’", "'"), re.I))
 
 
-def press(handle, name: str) -> str:
-    """"ok <name>", "none", "many" or "risky"."""
+def press(handle, name: str, files=True) -> str:
+    """"ok <name>", "none", "many" or "risky". files=False: nothing in a list, because in Explorer that could start a program."""
     done = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", SCRIPT], capture_output=True, text=True,
                           encoding="utf-8", errors="replace", timeout=30, creationflags=subprocess.CREATE_NO_WINDOW,
-                          env={**os.environ, "TURTLE_WINDOW": str(int(handle)), "TURTLE_TARGET": name,
+                          env={**os.environ, "TURTLE_WINDOW": str(int(handle)), "TURTLE_TARGET": name, "TURTLE_NO_FILES": "" if files else "1",
                                "TURTLE_RISKY": rf"\b(?:{RISKY.pattern})\b"})
     lines = done.stdout.strip().splitlines()
     return lines[-1] if lines else "none"
@@ -80,13 +80,16 @@ def run(action) -> str:
         return "Spotify isn't open. Say \"open Spotify\" first."
     if not handle:
         return "I don't see an open window."
-    if action.get("phone") and not like:
+    explorer = False
+    if not like:
         import pc
-        if next((program for one, program, _title in pc.windows() if one == handle), "") in STARTS_PROGRAMS:
+        program = next((program for one, program, _title in pc.windows() if one == handle), "")
+        explorer = program and program in STARTS_PROGRAMS
+        if action.get("phone") and program in STARTS_PROGRAMS:
             return "I don't press anything there from your phone, because it could start a program. Say: open, and the app's name."
     try:
         for name in LIKE_NAMES if like else (target,):
-            said = press(handle, name)
+            said = press(handle, name, files=False) if explorer else press(handle, name)
             if said.startswith("ok"):
                 return "Liked it." if like else f"I pressed {said[3:][:60]}."
             if said == "many":
@@ -97,6 +100,8 @@ def run(action) -> str:
         return "Sorry, I couldn't reach that window."
     if like:
         return "I couldn't find the like button. Open Spotify with the song showing, and check it isn't already liked."
+    if explorer:                             # Windows may hide the ".exe" of a download
+        return f"I can't find a button called {target} here. I don't open files by pressing them. Say: open {target}."
     return f"I can't find a button called {target} in this window."
 
 

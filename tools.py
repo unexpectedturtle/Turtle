@@ -807,6 +807,12 @@ _UNCLEAR = re.compile(r"forget (?:about )?me|forget (?:everything|all) (?:that |
 _NOT_A_FACT = re.compile(r"\b(?:alarms?|timers?|reminders?|meetings?|events?|appointments?|lists?|notes?|tasks?|songs?|music|calls?|messages?)\b")
 
 
+def _forgets(t: str) -> bool:
+    """Would reading this forget something at once? Then it must not be read only to find out what a sentence means."""
+    t = _POLITELY.sub("", _POLITELY.sub("", t))
+    return any(words.fullmatch(t) for words in (_ONE_FACT, _LAST_TALK, _ALL_OF_IT, _OLD_TALKS, _UNCLEAR))
+
+
 def forget_reply(t: str, remote=False):
     """"Forget that", "forget my name", "forget where I live", "forget everything about me". The AI can't delete anything, so it must not answer these."""
     import memory
@@ -1097,7 +1103,7 @@ def _halves(wish: str, remote: bool) -> list:
     the "and" is in its text.
     """
     def does(words):                                     # reading "remember that..." would already store it
-        reply = None if _REMEMBERS.match(_tidy(words)) else quick_reply(words, remote, _split=False)
+        reply = None if _REMEMBERS.match(_tidy(words)) or _forgets(_tidy(words)) else quick_reply(words, remote, _split=False)
         return reply and (reply[1] or [{"type": "words", "text": reply[0]}])
 
     def is_order(words):
@@ -1169,7 +1175,7 @@ def _several(text: str, remote: bool):
         return None                                      # "Play music. No." or "... Never mind."
 
     def understood(part):                                # these change things while they are read: later
-        return bool(_REMEMBERS.match(_tidy(part))) or quick_reply(part, remote, _split=False)
+        return bool(_REMEMBERS.match(_tidy(part))) or _forgets(_tidy(part)) or quick_reply(part, remote, _split=False)
 
     parts = []
     for wish in wishes:

@@ -371,6 +371,7 @@ def fake_post(url, json=None, data=None, files=None, timeout=0):
 telegram_bot.requests.post, telegram_bot.load_token, telegram_bot.AN_HOUR = fake_post, lambda: "T", (0.01, 0.01, 0.01)
 real_bot._stop = threading.Event()
 assert real_bot.reachable()
+telegram_bot.change(phone_control=True, phone_files=True)          # without these no picture leaves the laptop
 real_bot.send_pictures([("screen.png", b"1", "Document"), ("photo.jpg", b"2", "Photo")])
 for _ in range(100):
     if len(posts) == 2:

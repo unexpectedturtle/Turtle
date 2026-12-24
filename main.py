@@ -120,6 +120,25 @@ class Assistant(threading.Thread):
         except Exception:
             log.exception("Turtle crashed")
             self.bridge.status.emit("Error - see the log")
+            self.bridge.notify.emit(config.NAME, "Something went wrong, so I can't hear you or talk. Your reminders still show here. Please start me again.")
+            self.only_reminders()
+
+    def only_reminders(self):
+        """The voice or the hearing could not start: alarms and reminders still reach the screen and the phone."""
+        import tools
+        try:
+            self.make_brain()                    # the Telegram bot waits for it
+        except Exception:
+            log.exception("No brain either")
+        while self.running and self.reminders:
+            try:
+                for reminder in self.reminders.pop_due():
+                    self.bridge.notify.emit("Reminder", reminder["text"])
+                    if "phone" in tools.UI_HOOKS:
+                        tools.UI_HOOKS["phone"](f"Reminder: {reminder['text']}", not reminder.get("phone"))
+            except Exception:
+                log.exception("A reminder went wrong")
+            time.sleep(1)
 
     def load(self):
         import compat
@@ -130,21 +149,22 @@ class Assistant(threading.Thread):
         if blocked:
             self.bridge.notify.emit(config.NAME, f"Windows blocks a file I need ({', '.join(blocked)}). "
                                                  "Close me and start me again when the internet works.")
-        import brain
         import tools
         from audio import Microphone
         from listener import Transcriber
         from voice import Voice
 
+        self.reminders = tools.Reminders()          # first: they must come even when something below fails
         self.bridge.status.emit("Loading voice...")
         self.voice = Voice()
+        self.voice.renew = self.look_for_speakers
         self.bridge.status.emit("Loading speech recognition...")
         self.transcriber = Transcriber()
         self.bridge.status.emit("Loading wake word...")
         try:
             from wake_word import WakeWordDetector
             self.detector = WakeWordDetector()
-        except FileNotFoundError as error:
+        except Exception as error:                  # no model, or a damaged one
             log.warning("%s - only the hotkey will wake Turtle.", error)
         self.voice_id = None            # always loaded, so the setting can be switched on later
         try:
@@ -155,10 +175,7 @@ class Assistant(threading.Thread):
             log.warning("Voice ID unavailable: %s", error)
         import screen
         threading.Thread(target=screen.remove_old_pictures, daemon=True).start()
-        self.reminders = tools.Reminders()
-        self.brain = brain.Brain(self.reminders)
-        import pc
-        self.brain.stranger = lambda: not self.knows_voice() and ("locked" if pc.locked() else "guarded" if self.guarded() else "voice" if self.voice_lost() else "")
+        self.make_brain()
         if self.voice_lost():
             self.bridge.notify.emit(config.NAME, "I can't check whose voice I hear, so I only do small things. Restart me. If that doesn't help, switch off \"Only answer to my voice\" in Settings.")
         self.brain.resume()
@@ -172,6 +189,23 @@ class Assistant(threading.Thread):
         threading.Thread(target=__import__("apps").installed_apps, daemon=True).start()  # read the Start menu
         self.bridge.status.emit(f"Ready - say \"Hey {config.NAME}\"" if self.detector else f"Ready - press {config.HOTKEY}")
         log.info("Turtle is ready.")
+
+    def make_brain(self):
+        import brain
+        import pc
+        made = brain.Brain(self.reminders)
+        made.stranger = lambda: not self.knows_voice() and ("locked" if pc.locked() else "guarded" if self.guarded() else "voice" if self.voice_lost() else "")
+        self.brain = made
+
+    def look_for_speakers(self) -> bool:
+        """The voice could not open the speakers. Only this thread may do it: another one would close the sound under our feet."""
+        if threading.current_thread() is not self or not self.mic:
+            return False
+        try:
+            self.mic.restart()
+        except Exception as error:                  # no microphone now, but perhaps speakers
+            log.warning("No microphone while I looked for the speakers: %s", error)
+        return True
 
     def facts(self) -> dict:
         """For the right-hand panel of the window: which AI answers, the voice lock, the internet."""
@@ -371,6 +405,7 @@ class Assistant(threading.Thread):
         stamp = int(time.time())
         saved = 0
         for i in range(count):
+            self.ring_all(self.reminders.pop_due())              # an alarm doesn't wait until the lesson is over
             self.bridge.caption.emit(f"Say \"Hey {config.NAME}\"  ({i + 1} of {count})", "")
             self.bridge.state.emit("listening")
             play_chime("wake")
@@ -400,6 +435,7 @@ class Assistant(threading.Thread):
         if saved < 4:
             self.say("I didn't get enough recordings. Let's try again later.")
             self.bridge.state.emit("sleeping")
+            self.bridge.status.emit(f"Ready - say \"Hey {config.NAME}\"" if self.detector else f"Ready - press {config.HOTKEY}")
             return
         self.bridge.state.emit("thinking")
         self.bridge.caption.emit("", "Learning your voice. This takes a minute or two...")
@@ -408,7 +444,24 @@ class Assistant(threading.Thread):
         if self.voice_id:
             used = self.voice_id.enroll_from_folder(train_wake_word.POSITIVE)
             log.info("Voiceprint made from %d recordings", used)
-        train_wake_word.retrain()
+        problems = []
+
+        def train():
+            try:
+                train_wake_word.retrain()
+            except BaseException as error:
+                problems.append(error)
+        training = threading.Thread(target=train, daemon=True)
+        training.start()
+        while training.is_alive():                               # a minute or two: alarms ring meanwhile
+            self.ring_all(self.reminders.pop_due())
+            training.join(0.5)
+        if problems:
+            log.error("The wake word could not be trained", exc_info=problems[0])
+            self.say("Sorry, I couldn't learn it this time. I still hear my name as before. Please try again later.")
+            self.bridge.state.emit("sleeping")
+            self.bridge.status.emit(f"Ready - say \"Hey {config.NAME}\"" if self.detector else f"Ready - press {config.HOTKEY}")
+            return
         from wake_word import WakeWordDetector
         self.detector = WakeWordDetector()
         if not self.voice_id:
@@ -732,7 +785,7 @@ def run_gui():
     app.setQuitOnLastWindowClosed(False)   # closing the orb must not quit Turtle
 
     lock = QLockFile(str(config.DATA_DIR / "turtle.lock"))
-    if not lock.tryLock(100):
+    if not lock.tryLock(8000):             # closed and started again at once: the old one needs a few seconds to end
         log.info("Turtle is already running.")
         return 0
     log.info("Turtle starts. It is %s.", time.strftime("%A, %d %B %Y"))        # the other lines only have the time
@@ -855,8 +908,19 @@ def run_gui():
     tools.UI_HOOKS["phone_message"] = lambda words, private=False: the_bot().message_me(words, private) if the_bot() else "The Telegram bot is not ready."
     tools.UI_HOOKS["phone_call"] = lambda words: (the_bot().voice_call(words, assistant.voice.render)
                                                   if the_bot() and assistant.voice else "The Telegram bot is not ready.")
-    tools.UI_HOOKS["phone_file"] = lambda do, query: (guard.NOT_BY_VOICE if do in ("files_off", "control_off") and watchman.held()
-                                                      else the_bot().phone_file(do, query) if the_bot() else "The Telegram bot is not ready.")
+    tools.UI_HOOKS["phone_file"] = lambda do, query: phone_file(do, query)
+
+    def phone_file(do, query):
+        """What your phone may do does not change while anybody could be speaking, and your phone hears about it."""
+        if do in ("files_on", "files_off", "control_on", "control_off") and watchman.held():
+            return guard.NOT_BY_VOICE
+        if not the_bot():
+            return "The Telegram bot is not ready."
+        said = the_bot().phone_file(do, query)
+        if do in ("files_on", "control_on") and not assistant.knows_voice():
+            the_bot().tell("Someone at the laptop said that this phone may now " + ("control the laptop." if do == "control_on" else "get files and screenshots.")
+                           + ' Was it not you? Say "stop letting my phone control my laptop" at the laptop.')
+        return said
 
     import guard
     watchman = guard.Guard(lambda: bot[0] if bot else None, knows_voice=assistant.knows_voice)
@@ -1030,6 +1094,18 @@ def run_gui():
     try:
         import keyboard
         keyboard.add_hotkey(config.HOTKEY, assistant.hotkey_pressed)
+        unlocked, was_locked = QTimer(app), [False]
+
+        def look():
+            """Win+L: the lock screen keeps the "key up" of both, and with two keys down for ever the hotkey never fits again."""
+            import pc
+            now = pc.locked()
+            if was_locked[0] and not now:
+                with keyboard._pressed_events_lock:
+                    keyboard._pressed_events.clear()
+            was_locked[0] = now
+        unlocked.timeout.connect(look)
+        unlocked.start(1000)
     except Exception as error:
         log.warning("Hotkey unavailable: %s", error)
 

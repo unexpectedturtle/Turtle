@@ -101,6 +101,18 @@ class Voice:
         gap = np.zeros(int(self.sample_rate * 0.12), np.int16)
         return np.concatenate([np.concatenate([soften(p, self.sample_rate), gap]) for p in pieces]), self.sample_rate
 
+    renew = None        # main.py: makes the sound library look for new devices; True when that worked
+
+    def _speakers(self, rate):
+        """The speakers of now. The sound library only knows the devices from its start: headphones may be gone since."""
+        try:
+            return sd.OutputStream(samplerate=rate, channels=1, dtype="int16")
+        except Exception as error:
+            if not (self.renew and self.renew()):
+                raise
+            log.info("The speakers changed (%s), so I looked for them again", error)
+            return sd.OutputStream(samplerate=rate, channels=1, dtype="int16")
+
     def ring(self, on_level=None, seconds=600):
         """Ring like an alarm clock until stop() is called (hotkey, "Hey Turtle") or `seconds` have passed."""
         self._stop.clear()
@@ -109,7 +121,7 @@ class Voice:
         self.speaking = True
         rate, tone = 22050, alarm_tone(22050)
         try:
-            with sd.OutputStream(samplerate=rate, channels=1, dtype="int16") as stream:
+            with self._speakers(rate) as stream:
                 played = 0
                 while played < seconds * rate and not self._stop.is_set():
                     for start in range(0, len(tone), BLOCK):
@@ -151,12 +163,14 @@ class Voice:
                     if self._stop.is_set() or finished.is_set():
                         break
                     hand_over(chunk.audio_int16_array)
+            except Exception:
+                log.exception("The voice couldn't make this sentence")
             finally:
                 hand_over(None)  # "no more audio"
 
         threading.Thread(target=synthesize, daemon=True).start()
         try:
-            with sd.OutputStream(samplerate=rate, channels=1, dtype="int16") as stream:
+            with self._speakers(rate) as stream:
                 while (audio := audio_queue.get()) is not None:
                     gap = np.zeros(int(rate * 0.12), np.int16)  # breath between sentences
                     audio = np.concatenate([soften(audio, rate), gap])

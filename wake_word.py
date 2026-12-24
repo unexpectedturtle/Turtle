@@ -36,13 +36,13 @@ def pitch(frame) -> float:
 
 
 class WakeWordDetector:
-    def __init__(self, threshold=config.WAKE_THRESHOLD):
+    def __init__(self, threshold=None):
         from openwakeword.model import Model
 
         if not config.WAKE_MODEL.exists():
             raise FileNotFoundError(
                 f"No wake word model at {config.WAKE_MODEL}. Run:  python train_wake_word.py")
-        self.threshold = threshold
+        self.threshold = config.WAKE_THRESHOLD if threshold is None else threshold          # the setting of now, not of the start
         self.model = Model(
             wakeword_models=[str(config.WAKE_MODEL)],
             inference_framework="onnx",

@@ -158,7 +158,7 @@ def newest_download():
 
 # ------------------------------------------------------------------ showing and opening
 def _start(path):
-    os.startfile(path)
+    os.startfile(os.path.join(path, "") if os.path.isdir(path) else path)          # "holiday\\": never a holiday.exe beside the folder
 
 
 def _show(path):
@@ -191,6 +191,8 @@ def run(action) -> str:
         path = {"open": lambda: next(iter(search(str(action.get("query") or "").strip())), None), "open_found": lambda: last_found, "last_download": newest_download}[action["do"]]()
         if path and phone_files.secret(path):
             return "That looks like passwords or keys, so I only open it when you ask me at the laptop."
+        if path and path.exists():
+            return open_path(path)                      # the one that was checked: a second search could find another
     do, query = action.get("do"), str(action.get("query") or "").strip()
     if do == "downloads":
         _start(known_folder("downloads"))

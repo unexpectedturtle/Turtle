@@ -95,6 +95,9 @@ def pieces(text: str, size=260) -> list:
     return [p for p in parts if p]
 
 
+ABOUT_WORDS = re.compile(r"\b(?:cop(?:y|ied)|clipboard|this|that|it|text|article|page|paragraph|e-?mail|select(?:ed|ion))\b", re.I)
+
+
 def parse(t: str):
     t = re.sub(r"^(?:please |(?:can|could) you )+", "", re.sub(r"\s+", " ", t).strip(" .!?"))
     t = re.sub(r"(?: (?:please|for me|to me|out loud|aloud))+$", "", t)
