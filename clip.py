@@ -54,7 +54,7 @@ def for_reading(text: str) -> str:
     """Make copied text pleasant to listen to, and not endless."""
     text = re.sub(r"\[([^\[\]]{1,300})\]\([^()\s]*\)", r"\1", text)      # [words](link)
     text = lists(re.sub(r"(?:https?://|www\.)\S+?(?=[.,!?;:)]*(?:\s|$))", "a link", text))
-    text = re.sub(r"(?<=[\w)]) \* (?=[\w(])", " times ", text)
+    text = re.sub(r"(?<=[\d)]) \* (?=[\w(])|(?<=\w) \* (?=\d)", " times ", text)
     text = re.sub(r"[*`|{}\[\]\\]+|[_=~^<>#-]{2,}|</?[a-z]+>", " ", text)
     text = re.sub("[\U00010000-\U0010ffff\u2190-\u21ff\u2500-\u27bf\ufe0f]+", " ", text)         # emojis, arrows, lines
     text = re.sub(r"(?<![.!?:;,])\s*\n\s*\n\s*", ". ", text)            # a heading has no full stop
@@ -95,7 +95,7 @@ def pieces(text: str, size=260) -> list:
     return [p for p in parts if p]
 
 
-ABOUT_WORDS = re.compile(r"\b(?:cop(?:y|ied)|clipboard|this|that|it|text|article|page|paragraph|e-?mail|select(?:ed|ion))\b", re.I)
+ABOUT_WORDS = re.compile(r"\b(?:cop(?:y|ied)|clipboard|(?:this|the|that) (?:text|article|page|paragraph|e-?mail)|select(?:ed|ion)|(?:read|explain|translate|summari[sz]e|shorten|sum up) (?:me )?(?:this|that|it))\b", re.I)
 
 
 def parse(t: str):

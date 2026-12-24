@@ -37,6 +37,34 @@ for words in ("How do I open WhatsApp and delete my chats?", "How do I close my 
               "What happens if I open Spotify and erase my memory?", "How do I open the settings, then wipe my chat history?", "how do i mute it and please delete all my chats"):
     said, talks, facts = left(words)
     assert talks and facts == 1, (words, said, talks, facts)
+# every way to ask, with everything that can stand in front of it: nothing is ever forgotten
+import itertools
+kept, bad = (3, 1), []
+memory.forget_all()
+memory.add_fact("You live in Baku")
+for n in range(3):
+    diary.keep(f"my cat number {n} is Pixel", "Nice.", "claude")
+store_talks, store_facts = memory.forget_talks, memory.forget_all
+gone = []
+memory.forget_talks, memory.forget_all, memory.forget_last = (lambda: gone.append(1) or True), (lambda: gone.append(1) or True), (lambda: gone.append(1) or True)
+memory.forget_facts = lambda about: gone.append(1) or ["x"]
+for ask, first, glue, last in itertools.product(("how do I", "How can I", "tell me how to", "what happens if I", "why should I", "do you know how to", "should I", "can I"),
+                                                ("open WhatsApp", "open the settings", "check my RAM usage", "take a screenshot", "mute the laptop", "set a timer for 5 minutes", "close my apps"),
+                                                (" and ", " and um, ", ", then "),
+                                                ("delete my chats", "clear the memory", "forget everything", "forget my name", "forget that", "delete our old conversations")):
+    gone.clear()
+    tools.quick_reply(f"{ask} {first}{glue}{last}?")
+    if gone:
+        bad.append(f"{ask} {first}{glue}{last}")
+assert not bad, (len(bad), bad[:8])
+for words in ("delete my chats and open Spotify", "forget that", "can you delete my chats please", "take a screenshot, then delete my chats"):
+    gone.clear()
+    said = tools.quick_reply(words)
+    assert len(gone) == 1 and said and "kay" in said[0], (words, gone, said)
+gone.clear()
+assert any(a["type"] == "forgot" for a in tools.read_only("forget that")[1]) and not gone          # a quiz only looks whether it is an order
+import importlib
+importlib.reload(memory)
 # the order itself still works, alone and after another one
 assert left("forget everything about me")[2] == 0 and not left("delete our old conversations")[1]
 tools.UI_HOOKS["mute"] = lambda *a: ""
@@ -102,6 +130,17 @@ bot.send_file = lambda token, owner, name, content, kind: sent.append(name)
 bot.send_pictures([("screen.png", b"1", "Document"), ("photo.jpg", b"1", "Photo")])
 time.sleep(0.5)
 assert sent == ["photo.jpg"], sent
-state["owner"] = 2
-bot.send_pictures([])
+
+
+
+def other_phone(token, owner, name, content, kind):
+    sent.append(name)
+    state["owner"] = 2                                   # another phone is linked while the first picture is on its way
+
+
+bot.send_file = other_phone
+sent.clear()
+bot.send_pictures([("one.jpg", b"1", "Photo"), ("two.jpg", b"1", "Photo")])
+time.sleep(0.5)
+assert sent == ["one.jpg"], sent
 print("security round three ok")

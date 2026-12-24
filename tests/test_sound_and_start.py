@@ -6,6 +6,8 @@ import threading
 import time
 import types
 
+from pathlib import Path
+
 import audio
 import main
 import tools
@@ -86,6 +88,9 @@ def broken():
 
 
 two.load = broken
+# (load() itself makes them before anything that can fail)
+source = Path(main.__file__).read_text("utf-8")
+assert source.index("self.reminders = tools.Reminders()") < source.index("blocked = compat.load_patiently(")
 to_phone = []
 tools.UI_HOOKS["phone"] = lambda words, only_if_all: to_phone.append(words)
 two.start()

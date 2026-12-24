@@ -39,6 +39,10 @@ assert agenda.when_in("lunch tomorrow at 12")[:2] == (dt.date.today() + dt.timed
 assert agenda.when_in("party tomorrow night at 12")[:2] == (dt.date.today() + dt.timedelta(days=2), "00:00")
 assert agenda.when_in("party tomorrow at 8 in the evening")[1] == "20:00"
 
+assert agenda.when_in("meeting about the night shift tomorrow at 12")[:2] == (dt.date.today() + dt.timedelta(days=1), "12:00")
+said, there = saved("I have a dentist appointment on Friday June 31 at 3 pm")
+assert not there and "exist" in said, (said, there)
+
 # two on the same day: not "which day"
 agenda._save([{"text": "Meeting with Anna", "date": tomorrow, "time": "10:00", "warn": 0}, {"text": "Meeting with Tom", "date": tomorrow, "time": "15:00", "warn": 0}])
 assert "which one" in thinker.handle("cancel my meeting tomorrow")[0]
@@ -50,14 +54,14 @@ assert [e["text"] for e in agenda.events()] == ["good"]
 assert [dashboard._number(v) for v in ("a lot", None, 25, 2.5, float("nan"), float("inf"), -3, [])] == [0, 0, 25, 2, 0, 0, 0, 0]
 
 # the quiz
-for said, answer in (("C", "C++"), ("C", "C#"), ("c plus plus", "C"), ("5", "-5"), ("minus 5", "5")):
+for said, answer in (("C", "C++"), ("C", "C#"), ("c plus plus", "C"), ("5", "-5"), ("minus 5", "5"), ("positive feedback", "negative feedback"), ("feedback", "negative feedback")):
     assert not study.same(said, answer), (said, answer)
 for said, answer in (("C plus plus", "C++"), ("C++", "C++"), ("C sharp", "C#"), ("minus five", "-5"), ("it's -5", "-5"), ("five", "5"), ("TCP/IP", "TCP IP"), ("three-way handshake", "three way handshake"),
                      ("x-s-s", "XSS"), ("1,000", "1000"), ("1939-1945", "1939 1945")):
     assert study.same(said, answer), (said, answer, study._plain(said), study._plain(answer))
 
 # copied and spoken text
-assert "5 times 3 = 15" in clip.for_reading("5 * 3 = 15") and "*" not in clip.for_reading("**bold** and *thin*")
+assert "5 times 3 = 15" in clip.for_reading("5 * 3 = 15") and "times" not in clip.for_reading("SELECT * FROM users") and "*" not in clip.for_reading("**bold** and *thin*")
 assert clip.for_reading("See https://example.com/a. Then go on.") == "See a link. Then go on."
 clean = spoken.clean_for_speech
 assert "b and c" in clean("a<b and c>d"), clean("a<b and c>d")

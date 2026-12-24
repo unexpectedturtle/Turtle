@@ -193,6 +193,8 @@ def run(action) -> str:
             return "That looks like passwords or keys, so I only open it when you ask me at the laptop."
         if path and path.exists():
             return open_path(path)                      # the one that was checked: a second search could find another
+        if action["do"] == "open":
+            return f"I couldn't find a file called {str(action.get('query') or '').strip()}."
     do, query = action.get("do"), str(action.get("query") or "").strip()
     if do == "downloads":
         _start(known_folder("downloads"))

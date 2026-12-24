@@ -42,7 +42,8 @@ _LANGUAGE = rf"({'|'.join(LANGUAGES)})"
 def _plain(text) -> str:
     text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", str(text).lower())                               # "1,000"
     text = re.sub(r"\b([a-z]) ?(?:plus plus|\+ ?\+)", r"\1++", re.sub(r"\b([a-z]) sharp\b", r"\1#", text))                # "C sharp", "C plus plus"
-    text = re.sub(r"\b(?:minus|negative) (?=\w)", "-", text)
+    text = extras.digits(re.sub(r"\b(minus|negative) (?=\w)", r"\1 ", text))
+    text = re.sub(r"\b(?:minus|negative) (?=\d)", "-", text)                                 # not "negative feedback"
     text = extras.digits(re.sub(r"(?<=\w)-|-(?!\w)|(?<![a-z+])\+|(?<![a-z])#|[^\w\s.+#-]", " ", text))                 # "three" and "3" are the same
     text = re.sub(r"-(?!\d)", " ", text)
     text = re.sub(r"\b(?:the|a|an|it s|its|it is|is|i think|maybe|um|uh|that s)\b|\.(?!\d)", " ", text)

@@ -807,10 +807,7 @@ _UNCLEAR = re.compile(r"forget (?:about )?me|forget (?:everything|all) (?:that |
 _NOT_A_FACT = re.compile(r"\b(?:alarms?|timers?|reminders?|meetings?|events?|appointments?|lists?|notes?|tasks?|songs?|music|calls?|messages?)\b")
 
 
-def _forgets(t: str) -> bool:
-    """Would reading this forget something at once? Then it must not be read only to find out what a sentence means."""
-    t = _POLITELY.sub("", _POLITELY.sub("", t))
-    return any(words.fullmatch(t) for words in (_ONE_FACT, _LAST_TALK, _ALL_OF_IT, _OLD_TALKS, _UNCLEAR))
+_reading = threading.local()           # .only: a sentence is being read to find out what it means, so nothing may be forgotten yet
 
 
 def forget_reply(t: str, remote=False):
@@ -824,6 +821,8 @@ def forget_reply(t: str, remote=False):
         return None
     if remote:
         return "I only forget things when you ask me at the laptop.", []
+    if getattr(_reading, "only", False):
+        return "", [{"type": "forgot", "words": t}]
     done, hook = [{"type": "forgot"}], UI_HOOKS.get("name")
     if _LAST_TALK.fullmatch(t):
         return ("Okay, I've forgotten that." if memory.forget_last() else "There's nothing to forget."), done
@@ -1103,7 +1102,7 @@ def _halves(wish: str, remote: bool) -> list:
     the "and" is in its text.
     """
     def does(words):                                     # reading "remember that..." would already store it
-        reply = None if _REMEMBERS.match(_tidy(words)) or _forgets(_tidy(words)) else quick_reply(words, remote, _split=False)
+        reply = None if _REMEMBERS.match(_tidy(words)) else quick_reply(words, remote, _split=False)
         return reply and (reply[1] or [{"type": "words", "text": reply[0]}])
 
     def is_order(words):
@@ -1148,6 +1147,37 @@ def _halves(wish: str, remote: bool) -> list:
     return [wish]
 
 
+# "How do I open Chrome", "tell me how to", "what happens if I": what comes after it is part of the question
+_ASKS_HOW = re.compile(r"\bhow (?:to|do|does|did|can|could|would|should|will)\b|^(?:(?:and|so|but|okay|ok|hey|please) )*(?:how|why|where|who|which|should|do|does|did|is|are|am|"
+                       r"can i|could i|may i|will|would (?!you)|what (?:happens|if|would|will|should|do|does|did|else))\b")
+
+
+def read_only(text: str, remote=False):
+    """What quick_reply would do, without forgetting anything."""
+    before, _reading.only = getattr(_reading, "only", False), True
+    try:
+        return quick_reply(text, remote)
+    finally:
+        _reading.only = before
+
+
+def _together(text: str, remote: bool):
+    """The wishes of _several. Only when it is clear that all of them are done is something forgotten, and only once."""
+    before, _reading.only = getattr(_reading, "only", False), True
+    try:
+        found = _several(text, remote)
+    finally:
+        _reading.only = before
+    if before or not isinstance(found, tuple):
+        return found
+    said, actions = found
+    for i, action in enumerate(actions):
+        if action["type"] == "forgot":
+            words, done = forget_reply(action["words"], remote)
+            said, actions[i] = f"{said} {words}".strip(), done[0] if done else None
+    return said, [a for a in actions if a]
+
+
 def _several(text: str, remote: bool):
     """
     "Set a timer for 5 minutes and tell me a joke. Thanks." has two wishes. Returns (words, actions) if all can
@@ -1175,7 +1205,7 @@ def _several(text: str, remote: bool):
         return None                                      # "Play music. No." or "... Never mind."
 
     def understood(part):                                # these change things while they are read: later
-        return bool(_REMEMBERS.match(_tidy(part))) or _forgets(_tidy(part)) or quick_reply(part, remote, _split=False)
+        return bool(_REMEMBERS.match(_tidy(part))) or quick_reply(part, remote, _split=False)
 
     parts = []
     for wish in wishes:
@@ -1215,6 +1245,9 @@ def _several(text: str, remote: bool):
     found = [quick_reply(p, remote, _split=False) if f is True else f for p, f in zip(parts, found)]
     if not all(found):
         return None
+    forgets = next((i for i, (_, wanted) in enumerate(found) if any(a["type"] == "forgot" for a in wanted or [])), 0)
+    if any(_ASKS_HOW.search(_tidy(p)) for p in parts[:forgets]):
+        return None                                      # "how do I open WhatsApp and delete my chats?" is one question
     actions = []
     for say, wanted in found:
         for action in wanted or [{"type": "answer", "text": say}]:
@@ -1264,7 +1297,7 @@ def quick_reply(text: str, remote=False, _split=True):
                   lambda m: f"{m[1]} {'an' if m[2].lower() == 'alarm' else 'a'} {m[2]}", text, flags=re.I)               # "cancel the 7 am alarm and set one for 8"
     text = re.sub(rf"^(\W*{_POLITE}(?:cancel|delete|remove)) ((?:the |my )?(?:alarm|timer|reminder)) and ((?:the |my )?(?:alarm|timer|reminder))(?=\W*$)", r"\1 \2 and cancel \3", text, flags=re.I)
     text = re.sub(rf"^(\W*{_POLITE}play .+?),? (?:at|with(?: the)?) volume(?: at)? (\d{{1,3}})(?: ?%| percent)?[ .!?]*$", r"\1 and set the volume to \2", text, flags=re.I)
-    several = _several(text, remote) if _split else False
+    several = _together(text, remote) if _split else False
     if several is not False:
         return several
     if not _OWN_WORDS.match(_tidy(text)) and not _YOUR_WORDS.match(_tidy(text)):                 # "flip a coin, please"
@@ -1404,6 +1437,8 @@ def quick_reply(text: str, remote=False, _split=True):
         return f"Today is {now_text().rsplit(',', 1)[0]}.", []
     order = the_order(t, text)
     if order != text:
+        if order and _ASKS_HOW.search(t) and any(a["type"] == "forgot" for a in (read_only(order, remote) or ("", []))[1]):
+            return None                                  # "should I open it and, um, delete my chats?" asks
         return quick_reply(order, remote, _split=False) if order else None
     m = re.fullmatch(r"(?:(?:can|could|would) you )?(?:please )?(?:open|launch|start|(turn on)) (?:the |my )?(.+?)(?: app)?(?: please)?", t)
     if m and m[2] in media.SITES and apps.has(m[2]):          # WhatsApp, Claude...: the app you installed, not the website

@@ -123,38 +123,56 @@ class Assistant(threading.Thread):
             self.bridge.notify.emit(config.NAME, "Something went wrong, so I can't hear you or talk. Your reminders still show here. Please start me again.")
             self.only_reminders()
 
+    def waiting_for_windows(self, name=""):
+        """This can take many minutes: reminders come meanwhile, without a voice."""
+        self.bridge.status.emit("Waiting for Windows to allow a file...")
+
+        def keep_looking():
+            while self.waiting and self.running:
+                self.show_due()
+                time.sleep(1)
+        self.waiting = True
+        threading.Thread(target=keep_looking, daemon=True).start()
+
+    def show_due(self):
+        """Reminders without a voice: on the screen and on the phone."""
+        import tools
+        try:
+            for reminder in self.reminders.pop_due():
+                self.bridge.notify.emit("Reminder", reminder["text"])
+                if "phone" in tools.UI_HOOKS:
+                    tools.UI_HOOKS["phone"](f"Reminder: {reminder['text']}", not reminder.get("phone"))
+        except Exception:
+            log.exception("A reminder went wrong")
+
+    waiting = voice_test = False
+
     def only_reminders(self):
         """The voice or the hearing could not start: alarms and reminders still reach the screen and the phone."""
-        import tools
         try:
             self.make_brain()                    # the Telegram bot waits for it
         except Exception:
             log.exception("No brain either")
         while self.running and self.reminders:
-            try:
-                for reminder in self.reminders.pop_due():
-                    self.bridge.notify.emit("Reminder", reminder["text"])
-                    if "phone" in tools.UI_HOOKS:
-                        tools.UI_HOOKS["phone"](f"Reminder: {reminder['text']}", not reminder.get("phone"))
-            except Exception:
-                log.exception("A reminder went wrong")
+            self.show_due()
             time.sleep(1)
 
     def load(self):
         import compat
+        import tools
+        self.reminders = tools.Reminders()          # first: they must come even when something below fails or has to wait
         voice_parts = "kokoro_onnx" if config.PIPER_VOICE.endswith("-kokoro") else "piper_tts"
         blocked = compat.load_patiently(
             ("sounddevice", "webrtcvad", "faster_whisper", "onnxruntime", "openwakeword.model", voice_parts),
-            lambda name: self.bridge.status.emit("Waiting for Windows to allow a file..."))
+            self.waiting_for_windows)
+        self.waiting = False
         if blocked:
             self.bridge.notify.emit(config.NAME, f"Windows blocks a file I need ({', '.join(blocked)}). "
                                                  "Close me and start me again when the internet works.")
-        import tools
         from audio import Microphone
         from listener import Transcriber
         from voice import Voice
 
-        self.reminders = tools.Reminders()          # first: they must come even when something below fails
         self.bridge.status.emit("Loading voice...")
         self.voice = Voice()
         self.voice.renew = self.look_for_speakers
@@ -199,7 +217,7 @@ class Assistant(threading.Thread):
 
     def look_for_speakers(self) -> bool:
         """The voice could not open the speakers. Only this thread may do it: another one would close the sound under our feet."""
-        if threading.current_thread() is not self or not self.mic:
+        if threading.current_thread() is not self or not self.mic or self.voice_test:
             return False
         try:
             self.mic.restart()
@@ -919,7 +937,7 @@ def run_gui():
         said = the_bot().phone_file(do, query)
         if do in ("files_on", "control_on") and not assistant.knows_voice():
             the_bot().tell("Someone at the laptop said that this phone may now " + ("control the laptop." if do == "control_on" else "get files and screenshots.")
-                           + ' Was it not you? Say "stop letting my phone control my laptop" at the laptop.')
+                           + ' Was it not you? Say at the laptop: "stop letting my phone control my laptop", and then: "stop letting my phone get my files".')
         return said
 
     import guard
@@ -1068,9 +1086,12 @@ def run_gui():
         def run():
             try:
                 from voice import Voice
+                assistant.voice_test = True              # it plays beside the assistant: nobody closes the sound now
                 Voice(name, rate).speak("Hello, this is how I sound.")
             except Exception as error:
                 log.warning("Voice test failed: %s", error)
+            finally:
+                assistant.voice_test = False
         threading.Thread(target=run, daemon=True).start()
 
     settings_window.saved.connect(apply_settings)

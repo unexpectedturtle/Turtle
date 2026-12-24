@@ -574,7 +574,7 @@ class Brain:
         if re.fullmatch(r"(?:(?:say|ask|read) (?:that|it|the question) again|repeat(?: that| the question)?|what was the question|pardon)", text.lower().strip(" .!?")):
             return self.quiz.ask()
         is_answer = study.skipped(text) or self.quiz.knows(text)
-        quick = None if is_answer else tools.quick_reply(text)
+        quick = None if is_answer else tools.read_only(text)          # handle() does it, and only once
         if quick is not None and (not quick[1] or any(a.get("type") != "answer" for a in quick[1])):
             return None
         return self.quiz.answer(text)

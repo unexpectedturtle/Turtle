@@ -171,9 +171,10 @@ def when_in(text: str):
         low = low[:match.start()] + " " + low[match.end():]
 
     day, m = date_in(low)
+    impossible = m and day is None                  # "Friday June 31": then the Friday does not count either
     if day:
         cut(m)
-    else:
+    elif not impossible:
         day, hour, m = ahead_in(low)
         if m:
             cut(m)
@@ -185,8 +186,9 @@ def when_in(text: str):
         low, low_text = (s[:m.start()] + f"at {m.group(1)} {half}" + s[m.end():] for s in (low, low_text))
     evening = re.search(r"\b(tonight|evening|night|afternoon)\b", low)
     morning = re.search(r"\bmorning\b", low)
-    night, tonight = re.search(r"\b(?:tonight|night)\b", low), re.search(r"\b(?:tonight|today|night)\b", low)
-    if day is None:
+    night = re.search(rf"\b(?:tonight|at night|(?:tomorrow|this|{'|'.join(DAYS)}) night)\b", low)                # not "the night shift"
+    tonight = night or re.search(r"\btoday\b", low)
+    if day is None and not impossible:
         m = re.search(rf"\b{_DAY}\b", low)
         if m:
             word = m.group(0)
