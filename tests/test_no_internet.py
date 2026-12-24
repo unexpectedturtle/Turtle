@@ -66,7 +66,7 @@ def ai(self, prompt, system=None):
     """The AI: first it wants to search the web, then it answers with what it got."""
     prompts.append(prompt)
     self.last_source = "claude"
-    if "Web search results" in prompt:
+    if "web_search again" in prompt:                      # with results, or told that the web gave no answer
         return {"say": "I couldn't look that up.", "actions": []}
     return {"say": "Let me check.", "actions": [{"type": "web_search", "query": "owls"}]}
 

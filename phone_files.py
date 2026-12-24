@@ -219,6 +219,11 @@ def _recording(t: str, cam: str, device: str, send: str):
     return None
 
 
+# said at the laptop: (video and sound, photo)
+ONLY_FOR_THE_PHONE = ("I record video and sound only when you write it to me on your phone, in our Telegram chat.",
+                      "I take photos only for your phone. Say: take a photo and send it to my phone.")
+
+
 def parse(t: str, remote=False):
     """(do, query) for "send ... to my phone" / "send me ...", or None. Messages and voice notes are not files.
     remote: written on the phone, where "get me my CV" can only mean this too."""
@@ -245,10 +250,13 @@ def parse(t: str, remote=False):
     recording = remote and _recording(t, cam, device, send)          # only written on the phone
     if recording:
         return recording
+    taken = r"take(?: an?| another)?(?: quick| new)? (?:photo|picture|selfie)(?: of (?:me|(?:my|the) room))?"
+    if re.fullmatch(rf"{taken},?(?: and| then)* send (?:it|me it|it to me|to me|me){to}", t, re.I):
+        return "photo", ""
     if re.fullmatch(rf"(?:send|take and send)(?: me)? {shot}(?:{to})?|{shot}{to}|take {shot},?(?: and| then)* send (?:it|me it|it to me|to me|me)(?:{to})?", t, re.I) \
             or remote and not (_ON_THE_LAPTOP.search(t) and re.match(r"send\b", t, re.I)) and re.fullmatch(
                                        rf"(?:take|get|give|show)(?: me)? (?:{shot}|{cam})|"
-                                       rf"(?:(?:take|send(?: me)?)(?: an?| another)?(?: quick| new)? (?:photo|picture|selfie)|make(?: an?)? (?:photo|selfie))(?: (?:with|from|using) {device})?{send}", t, re.I):
+                                       rf"{taken}(?: (?:with|from|using) {device})?{send}|(?:(?:take|send(?: me)?)(?: an?| another)?(?: quick| new)? (?:photo|picture|selfie)|make(?: an?)? (?:photo|selfie))(?: (?:with|from|using) {device})?{send}", t, re.I):
         return "photo", ""
     screen = r"(?:screen ?shot(?: of (?:my |the )?(?:screen|laptop|computer|pc))?|(?:picture|photo|image) of (?:my |the )?(?:(?:laptop|computer|pc)(?:'s)? )?screen)"
     verbs = r"(?:send|take and send|get|give|show)" if remote else r"(?:send|take and send)"

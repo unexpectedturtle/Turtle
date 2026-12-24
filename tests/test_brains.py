@@ -93,7 +93,8 @@ for system in (None, brain.PLAIN_PROMPT):
     assert one.ask("Hi", system)["say"]
     assert 100 < one.claude_skip_until - time.time() <= 120, one.claude_skip_until - time.time()
     assert len(lines) == 1 and len(lines[0]) < 120, lines
-for problem, wait in (("Not logged in \u00b7 Please run /login", 900), ("Invalid API key \u00b7 Please run /login", 900), ("The catalogue is closed", 120), ("a blogging error", 120)):
+for problem, wait in (("Not logged in \u00b7 Please run /login", 900), ("Invalid API key \u00b7 Please run /login", 900), ("The catalogue is closed", 120), ("a blogging error", 120),
+                      ("You've hit your limit \u00b7 resets 10pm (Asia/Baku)", 900), ("You've hit your weekly limit \u00b7 resets Dec 27, 3am", 900), ("Claude AI usage limit reached|1735261200", 900), ("No limit to this error", 120)):
     claude_says(wrapped(problem, is_error=True))
     one = turtle()
     one.ask("Hi")

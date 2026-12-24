@@ -116,4 +116,28 @@ for words in ("send my cv to Anna", "send my love", "send it", "send homework he
               "send the last message", "send last night's score"):
     assert phone_files.parse(words, remote=True) is None, (words, phone_files.parse(words, remote=True))
 
+# "take a photo and send it to me" is one wish, not two
+def job(said, remote):
+    found = tools.quick_reply(said, remote=remote)
+    return [(a["type"], a.get("do"), a.get("query")) for a in found[1]] if found else None
+
+
+PHOTO = [("telegram", "photo", "")]
+for said in ("Take a photo and send it to me", "Take a photo and send it to my phone", "take a picture and send it", "Take a picture of me", "take a photo of my room", "Take a picture of me and send it to me",
+             "take a photo, then send it to me"):
+    assert job(said, True) == PHOTO, (said, job(said, True))
+assert job("Film a 5 second video and send it to me", True) == [("telegram", "video", "5")] and job("record 10 seconds of sound and send it to my phone", True) == [("telegram", "sound", "10")]
+assert job("Take a photo and tell me a joke", True) == [*PHOTO, ("fun", None, None)] or job("Take a photo and tell me a joke", True)[0] == PHOTO[0]
+# at the laptop, by voice: a photo for your phone when you say so, and otherwise it says how
+for said in ("Take a photo and send it to my phone", "Take a picture of me and send it to my phone"):
+    assert job(said, False) == PHOTO, (said, job(said, False))
+for said, words in (("Take a photo", "send it to my phone"), ("Take a selfie", "send it to my phone"), ("Take a picture of me", "send it to my phone"), ("Film a 5 second video", "Telegram"), ("Record 10 seconds of sound", "Telegram"),
+                    ("Film a 5 second video and send it to my phone", "Telegram")):
+    found = tools.quick_reply(said)
+    assert found and [a["type"] for a in found[1]] == ["answer"] and words in found[1][0]["text"], (said, found)
+# ... and nothing of this for other sentences
+for said in ("Take a photo of my cat", "I want to take a photo", "How do I take a photo", "Remind me to take a photo and send it to Mom at 5 pm", "Text Anna take a photo and send it to me"):
+    for remote in (False, True):
+        assert not any(a[0] == "telegram" and a[1] in ("photo", "video", "sound") for a in job(said, remote) or []), (said, remote, job(said, remote))
+
 print("short messages: ok")

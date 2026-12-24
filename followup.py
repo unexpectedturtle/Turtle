@@ -188,6 +188,8 @@ def asked(actions: list, notes: list, reminders):
         return Asked({"type": "todo", "do": "list"}, todo.open_tasks()) if todo.open_tasks() else None
     if action.get("type") == "note" and action.get("do") == "read":
         return Asked({"type": "note", "do": "list"}, _look("note", reminders)) if _look("note", reminders) else None
+    if action.get("type") == "reminders" and action.get("do") == "when":
+        return Asked(action, []) if all(isinstance(action.get(k), str) for k in ("start", "what", "own", "text", "bare")) else None
     if action.get("type") == "calendar":
         import agenda
         if action.get("do") in ("remove", "move") and "ell me which" in said and agenda.choices:
@@ -222,6 +224,8 @@ def choose(text: str, it: Asked, reminders):
             return (said, None) if said else None
     if tools._QUESTION.match(re.sub(rf"^{_LEAD}", "", words)) or re.search(r"\b(?:is|are|was|were|does|do|did)\b", words):
         return None
+    if do == "when":
+        return _the_day_first(words, it)
     if do == "list" and (not re.match(rf"{_LEAD}(?:cancel|delete|remove) ", words) or re.search(r"\b(?:alarm|reminder|timer|event|note|task)s?\b", words)):
         return None                                     # nothing was asked: only "cancel the first one" is about the list
     if not it.choices:
@@ -322,6 +326,48 @@ def _the_day(words: str, it: Asked, reminders):
     if not day or re.sub(r"\b(?:on|at|the|in|for)\b", "", rest).strip():
         return None
     return agenda.run({**it.action, "date": day.isoformat(), "at": hour or it.action.get("at")}, reminders), None
+
+
+def _with(wish: str, action: dict, time: str) -> str:
+    """The time put into the wish: "remind me" + "at 5" + "to call mom", or at its end: "set an alarm for friday at 7"."""
+    return wish.replace(action["start"], f"{action['start']} {time}", 1) if action["what"] else f"{wish} {time}"
+
+
+def whole(text: str, it: Asked):
+    """"When should I remind you?" - "At five.": the wish with its time, "remind me at five to call Mom". None: that was no time."""
+    action = it.action
+    if action["do"] != "when" or time.monotonic() - it.when > LONG_AGO:
+        return None
+    said = re.sub(rf"^{_LEAD}(?:(?:make|set) it |it's |(?:let's )?(?:say|make it) |maybe |how about )?", "", re.sub(r"(?: please| thanks| thank you)+$", "", _tidy(text)))
+    if not said or len(said.split()) > 9:
+        return None
+    if action["kind"] == "timer":
+        said, sure = "for " + re.sub(r"^(?:for|in) ", "", said), "for 5 minutes"
+    else:
+        said, sure = re.sub(r"^for ", "", said), "at 5"
+        if re.fullmatch(rf"(?:{tools._SPAN}|(?:half )?an hour|{tools._NUMBER} (?:days?|weeks?))(?: from now)?", said):
+            said = f"in {said}"
+        elif re.match(rf"(?:the \d|(?:{tools.MONTH_NAMES}|{'|'.join(tools.WEEKDAYS)})\b)", said):
+            said = f"on {said}"
+        elif not re.match(r"(?:at|in|on|by|around|about|next|this|every|each|tomorrow|today|tonight|after)\b", said):
+            said = f"at {said}"
+    repeat, day, rest = tools._which_day(said)
+    wish = action["bare"] if repeat or day or rest != said else action["text"]            # another day than the one you said first
+    full = _with(wish, action, said)
+    found, right = tools.parse_reminder(full), tools.parse_reminder(_with(wish, action, sure))
+    if not found or not right or found["type"] != "set_reminder" or found.get("text") != right.get("text"):         # there were other words in it
+        return None
+    return full.replace(action["what"], action["own"], 1) if action["what"] else full
+
+
+def _the_day_first(words: str, it: Asked):
+    """"When should I remind you?" - "Tomorrow.": the time is still missing."""
+    if it.action["kind"] == "timer" or not _only_a_time(words) and not re.fullmatch(rf"in {tools._NUMBER} (?:days?|weeks?)", words):
+        return None
+    more = tools.asks_when(_with(it.action["bare"], it.action, words))
+    if not more or not more["day"] or more["what"] != it.action["what"]:
+        return None
+    return tools.when_question(more), Asked({**more, "own": it.action["own"]}, [])
 
 
 def _name(kind: str, one) -> str:

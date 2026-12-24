@@ -1050,6 +1050,12 @@ def _goes_on(before: str, piece: str) -> bool:
 _BOTH = re.compile(r"\b((?:turn|set|put|raise|lower|increase|decrease|reduce)(?: up| down)?) ((?:the |my )?(?:volume|sound|brightness)) and ((?:the |my )?(?:volume|sound|brightness))((?: up| down)?(?: (?:to|by|at) [\w%]+(?: percent)?)?)(?=\s*(?:$|[.,!?;]|(?:please|now|for me|a (?:little )?bit)\b))", re.I)
 
 
+def _one_recording(both: str, remote: bool) -> bool:
+    """"Film a 5 second video and send it to me" is one wish."""
+    import phone_files
+    return any((phone_files.parse(both, where) or ("",))[0] in ("photo", "video", "sound") for where in {remote, True})
+
+
 def _wishes(text: str, remote: bool) -> list:
     """What you said, one wish at a time. remote: from the phone, so nothing may be forgotten while reading it."""
     found = []
@@ -1077,7 +1083,7 @@ def _wishes(text: str, remote: bool) -> list:
                     and not re.search(r"\bon (?:youtube|spotify)\b", _tidy(piece)):
                 song, *more = _halves(piece.rstrip(" .!?"), remote)
                 whole[-1:] = [f"{song} on {site[1]}", *more]          # "open YouTube and play Hello": there, not on Spotify
-            elif _goes_on(_tidy(whole[-1]), _tidy(piece)):
+            elif _goes_on(_tidy(whole[-1]), _tidy(piece)) or re.match(r"send\b", _tidy(piece)) and _one_recording(whole[-1] + glue + piece, remote):
                 whole[-1] += glue + piece
             else:
                 whole.append(piece)
@@ -1423,6 +1429,8 @@ def _quick_reply(text: str, remote=False, _split=True):
     wanted = phone_files.parse(own, remote)
     if wanted:
         return "", [{"type": "telegram", "do": wanted[0], "query": wanted[1]}]
+    if not remote and (phone_files.parse(own, True) or ("",))[0] in ("photo", "video", "sound"):
+        return "", [{"type": "answer", "text": phone_files.ONLY_FOR_THE_PHONE[phone_files.parse(own, True)[0] == "photo"]}]
     if re.fullmatch(rf"{ask}send (?:me )?(?:a |the )?voice (?:message|note)(?: (?:to|on) (?:{me}|me))? and (?:say|tell me)", t.rstrip(". ")):
         return "What should it say? Say it all at once, like: send me a voice message and say dinner is ready.", []
     job = webcheck.parse(t) or pcsec.parse(t)
@@ -1505,6 +1513,9 @@ def _quick_reply(text: str, remote=False, _split=True):
         if own:
             reminder["text"] = re.sub(r",\s*(?:thanks|thank you)$", "", own[0], flags=re.I) or own[0]
         return "", [reminder]
+    question = asks_when(t, text) if _split else None
+    if question:
+        return "", [question]
     action = None if later else parse_laptop(t) or parse_music_or_web(t)
     if action:
         say = ""
@@ -2339,6 +2350,37 @@ def parse_reminder(t: str):
     return {"type": "set_reminder", "text": what, "at": clock, **({"repeat": repeat} if repeat else {}), **({"day": day} if day else {})}
 
 
+# "Remind me to call Mom": a wish without its time. Turtle asks for it, and followup.py puts your answer in.
+_NO_TIME = re.compile(r"(?:(?P<reminder>remind me|(?:set|make|add|create)(?: me)? (?:a|another) reminder)"
+                      r"|(?P<alarm>wake me(?: up)?|(?:set|make|add|create)(?: me)? (?:an|another|my|the) alarm|i (?:need|want) an alarm)"
+                      r"|(?P<timer>(?:set|start|make|create)(?: me)? (?:a|another|the) timer|i (?:need|want) a timer))(?: for| on)?"
+                      r"(?P<part> (?:in the |this |at )?(?:morning|afternoon|evening|night)| tonight)?(?P<what> (?:to|about|that) [a-z].*)?")
+# ... and what says when in other words: "when I get home", "after lunch", "next month". Or it is no such wish: "what you told me".
+_SAYS_WHEN = re.compile(r"\b(?:when|whenever|if|after|before|until|till|once|while|as soon as|later|soon|some ?time|every|each|daily|always|now|yesterday|last|ago|minutes?|hours?|weeks?|weekend|months?|years?|"
+                        r"morning|afternoon|evening|night|tonight|noon|midnight|birthday|christmas|easter|new year|you|at (?:breakfast|lunch|dinner|school|sunset|sunrise)|(?:at|in|by|on|around|about|from|for|to|or) \d)\b")
+
+
+def asks_when(t: str, text: str = ""):
+    """The question for "remind me on Friday to call Mom" or "set a timer", or None: no such wish, or it says when in a way that needs the AI."""
+    t = re.sub(r"^(?:(?:please|(?:can|could|will|would) you|i(?:'d like| want| need) you to) )+|(?: please| thanks| thank you)+$", "", t.strip())
+    repeat, day, bare = _which_day(t)
+    bare = re.sub(r" (?:for|on)$", "", bare)
+    m = _NO_TIME.fullmatch(bare)
+    if not m or _SAYS_WHEN.search(m["what"] or "") or re.fullmatch(r" (?:about|to do) (?:it|that|this|them|those)(?: one| too| as well)?", m["what"] or ""):      # what "it" is, the AI knows
+        return None
+    kind = m.lastgroup if m.lastgroup in ("reminder", "alarm", "timer") else next(k for k in ("reminder", "alarm", "timer") if m[k])
+    what, day = (m["what"] or "").strip(), bool(repeat or day or m["part"])
+    if m[kind] not in t or kind == "timer" and (what or day) or kind == "reminder" and not (what or day):
+        return None
+    own = re.search(re.escape(what), text, re.I) if what else None                       # with your capitals
+    return {"type": "reminders", "do": "when", "kind": kind, "start": m[kind], "what": what, "own": own[0] if own else what, "text": t, "bare": bare, "day": day}
+
+
+def when_question(action) -> str:
+    kind = action.get("kind")
+    return "For how long?" if kind == "timer" else "At what time?" if action.get("day") else "For what time?" if kind == "alarm" else "When should I remind you?"
+
+
 # "in the afternoon", "tomorrow evening", "friday morning", "tonight", "every night"
 _PART_OF_DAY = re.compile(r"\b(?:in the |this |at |every |(?<=tomorrow )|(?<=day ))(morning|afternoon|evening|night)s?\b(?!')|\btonight\b(?!')")
 
@@ -2729,6 +2771,8 @@ def run_actions(actions, reminders: Reminders):
                                                 action.get("day"), float(action.get("minutes") or 0)))
                 elif action.get("do") == "left":
                     notes.append(reminders.time_left(str(action.get("what") or "")))
+                elif action.get("do") == "when":
+                    notes.append(when_question(action))
                 else:
                     listed = reminders.describe()
                     notes.append("You have no reminders." if listed == "none" else IN_USE if listed.startswith("not known") else f"Your reminders: {listed}.")
