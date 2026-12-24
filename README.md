@@ -124,12 +124,12 @@ Write to Turtle from your phone when you're not at home. Free.
 3. Send the 6-digit code from that window to your bot. From then on it answers only your account.
 
 From your phone: questions, to-do list, calendar, reminders, notes, weather, battery and how the laptop is doing.
-From the phone you can also change the laptop's sound, screen brightness, mode, keyboard light, mute, lock it, take a screenshot (*"take a screenshot"* saves it on the laptop and sends nothing) and control the music
+From the phone you can also change the laptop's sound, screen brightness, mode, keyboard light, mute, lock it and control the music
 (`/volume 30`, `/brightness 60`, `/mode turbo`, `/keys red`, `/mute`, `/lock`, `/pause`, `/next`, or just write it).
 Unless you allow more, that is all it can do.
 You can also send **voice messages** instead of typing (up to a minute; the laptop turns them into words).
 **Files and pictures of the screen**: first say *"let my phone get my files"* at the laptop. Then `/file my CV` or `/screenshot`
-(or *"send me a screenshot"*) work from the phone. Only documents, pictures, music and videos from your own folders are sent,
+(or *"take a screenshot"*) work from the phone. The picture goes only to the chat and is not saved on the laptop. Only documents, pictures, music and videos from your own folders are sent,
 never programs or anything named like a password or key, and nothing over 49 MB. No picture of the screen is taken while the title of any open window
 says that it may show passwords (a minimized window doesn't count). *"Stop letting my phone get my files"* locks it again.
 

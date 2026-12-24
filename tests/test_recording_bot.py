@@ -56,7 +56,7 @@ brain.internet_available = lambda timeout=1.5: False
 camera.record = fake_record
 camera.photo = lambda seconds=8: b"jpeg"
 bot = telegram_bot.Bot(tools.Reminders(), shown=lambda title, words, seconds: events.append(("popup", words)) or True)
-tools.UI_HOOKS["phone_file"] = lambda do, query: bot.phone_file(do, query)
+tools.UI_HOOKS["phone_file"] = lambda *asked: bot.phone_file(*asked)
 
 
 def reset(control=True):

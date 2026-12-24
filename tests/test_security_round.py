@@ -92,8 +92,9 @@ real_windows = pc.windows
 pc.windows = lambda hidden=False: [(1, "notepad", "Notes"), (2, "keepassxc", "Passwords.kdbx - KeePassXC")]
 phone_files.whole_screen = lambda: b"picture"
 assert phone_files.screen_for_phone() == (b"", phone_files.SECRETS_OPEN)
-taken = []
-pc.screenshot = lambda: taken.append(1) or pc.SHOT_SAVED
+taken = []                                               # what goes to the phone
+pc.screenshot = lambda: 1 / 0                            # never on the laptop
+tools.UI_HOOKS["phone_file"] = lambda *asked: taken.append(asked) or "Okay, sending it to your phone."
 phone = brain.Brain(tools.Reminders())
 phone.remote = phone.control = phone.files = True
 assert phone.handle("take a screenshot")[0].endswith(phone_files.SECRETS_OPEN) and not taken
@@ -106,7 +107,7 @@ pc.windows = opened_first
 pc.windows = lambda hidden=False: [(1, "notepad", "Notes")]
 assert phone_files.screen_for_phone() == (b"picture", "")
 phone.handle("take a screenshot")
-assert taken
+assert taken == [("screenshot", "", True)]
 pc.windows = real_windows
 
 # 3. what you let Turtle type may be a password: not in the log

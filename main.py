@@ -374,10 +374,12 @@ class Assistant(threading.Thread):
         So before waking up, Whisper listens to the same 2 seconds and checks that the
         word "Turtle" (or something close to it) was actually said.
         """
-        if not config.VERIFY_WAKE_WORD or not frames:
+        if not frames:
             return True
         import numpy as np
         audio = np.concatenate(frames)
+        if not config.VERIFY_WAKE_WORD:          # you trust the quick model with the words, but whose voice it is still counts
+            return self.is_my_voice(audio)
         heard = self.transcriber.wake_phrase(audio, hint=False)
         ok = bool(re.search(WAKE_SOUNDS, heard))
         if not ok and hint and self.knows_voice():
@@ -496,6 +498,7 @@ class Assistant(threading.Thread):
     def conversation(self, before=()):
         """One wake-up: keep answering until you stop talking for a few seconds. `before` is the sound of "Hey Turtle"."""
         import numpy as np
+        import pc
         from listener import Replay, one_breath, record_utterance, unfinished
         from study import THINKING_TIME
         from voice import play_chime
@@ -503,6 +506,7 @@ class Assistant(threading.Thread):
         self.bridge.state.emit("listening")
         self.bridge.caption.emit("", "")
         begun = one_breath(self.mic, before) if before else None
+        by_key = not before                      # the hotkey or a click: no voice was checked yet
         if begun:                                # you went straight on: no beep or hello over your words
             log.info("Already talking: no greeting")
         else:
@@ -527,6 +531,7 @@ class Assistant(threading.Thread):
                 follow_ups, timeout = 0, config.NO_SPEECH_TIMEOUT
                 self.wake_event.clear()      # already listening: don't start a second conversation afterwards
                 before, self.wake_sound = self.wake_sound, ()
+                by_key = not before
                 if before and (begun := one_breath(self.mic, before)):          # "Hey Turtle, snooze"
                     ears = Replay(self.mic, begun)
             if due:
@@ -590,7 +595,8 @@ class Assistant(threading.Thread):
                     and not re.search(WAKE_SOUNDS, raw.lower()):
                 log.info("Not for Turtle (no 'Turtle' in a follow-up) - going back to sleep")
                 break
-            if follow_ups and not self.is_my_voice(audio, follow_up=True):
+            unsure = by_key and (pc.locked() or self.guarded())          # a stranger can press a key just before the guard locks the laptop
+            if (follow_ups or unsure) and not self.is_my_voice(audio, follow_up=bool(follow_ups)):
                 # Someone else talking: ignore it but keep listening for you (a few times at most).
                 ignored += 1
                 if ignored >= 3:
@@ -930,15 +936,15 @@ def run_gui():
     tools.UI_HOOKS["phone_message"] = lambda words, private=False: the_bot().message_me(words, private) if the_bot() else "The Telegram bot is not ready."
     tools.UI_HOOKS["phone_call"] = lambda words: (the_bot().voice_call(words, assistant.voice.render)
                                                   if the_bot() and assistant.voice else "The Telegram bot is not ready.")
-    tools.UI_HOOKS["phone_file"] = lambda do, query: phone_file(do, query)
+    tools.UI_HOOKS["phone_file"] = lambda do, query, from_phone=False: phone_file(do, query, from_phone)
 
-    def phone_file(do, query):
+    def phone_file(do, query, from_phone=False):
         """What your phone may do does not change while anybody could be speaking, and your phone hears about it."""
         if do in ("files_on", "files_off", "control_on", "control_off") and watchman.held():
             return guard.NOT_BY_VOICE
         if not the_bot():
             return "The Telegram bot is not ready."
-        said = the_bot().phone_file(do, query)
+        said = the_bot().phone_file(do, query, from_phone)
         if do in ("files_on", "control_on") and not assistant.knows_voice():
             the_bot().tell("Someone at the laptop said that this phone may now " + ("control the laptop." if do == "control_on" else "get files and screenshots.")
                            + ' Was it not you? Say at the laptop: "stop letting my phone control my laptop", and then: "stop letting my phone get my files".')

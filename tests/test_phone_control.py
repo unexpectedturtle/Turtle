@@ -41,7 +41,7 @@ real_run = tools.run_actions
 tools.run_actions = lambda actions, reminders: (ran.extend(actions), real_run(actions, reminders))[1]
 bot = telegram_bot.Bot(tools.Reminders())
 bot._stop = object()
-tools.UI_HOOKS["phone_file"] = lambda do, query: bot.phone_file(do, query)
+tools.UI_HOOKS["phone_file"] = lambda *asked: bot.phone_file(*asked)
 telegram_bot.change(owner=1)
 
 

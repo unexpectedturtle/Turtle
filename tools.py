@@ -1990,7 +1990,8 @@ def parse_pc(t: str):
     if re.fullmatch(r"(close|minimi[sz]e|hide)( all( of)?( the| my)?)? (everything|all windows)|minimi[sz]e( all)?( of)?( the| my)? windows|"
                     r"(close|minimi[sz]e) all|show( me)?( the| my)? desktop", t):
         return {"type": "laptop", "do": "show_desktop"}
-    if re.fullmatch(rf"(take|make|do|capture|grab)( me)?( a| the)? ({shot}|picture of (my|the) screen)|{shot}|(?:capture|grab|snap)(?: the| my)? screen", t):
+    of_it = r"(?: (?:from|of|on) (?:my|the|this) (?:(?:laptop|computer|pc)(?: screen)?|screen))?"
+    if re.fullmatch(rf"(take|make|do|capture|grab)( me)?( an?| the| another)?( new| quick| full)? ({shot}{of_it}|(?:picture|photo) of (my|the) screen)|{shot}{of_it}|(?:capture|grab|snap)(?: the| my)? screen", t):
         return {"type": "laptop", "do": "screenshot"}
     m = re.fullmatch(r"(show|hide|close|open|bring back)( me)?( the| my| your)? (mascot|pet|little turtle)", t)
     if m:
@@ -2763,11 +2764,13 @@ def run_actions(actions, reminders: Reminders):
                     notes.append(pc.show_desktop())
                 elif do == "screenshot":
                     import phone_files
-                    if action.get("phone") and phone_files.secrets_on_screen():        # it could be sent afterwards as "the last screenshot"
-                        notes.append(phone_files.SECRETS_OPEN)
-                        replace = True
-                    else:
+                    if not action.get("phone"):
                         notes.append(pc.screenshot())
+                    else:                             # asked for from the phone: only into the chat, nothing is saved on the laptop
+                        hook = UI_HOOKS.get("phone_file")
+                        notes.append(phone_files.SECRETS_OPEN if phone_files.secrets_on_screen() else hook("screenshot", "", True) if hook
+                                     else "The Telegram bot only works with my window open.")
+                        replace = True
                 elif do == "mode":
                     notes.append(laptop.set_performance_mode(str(value)))
                 elif do == "settings":
@@ -2822,7 +2825,8 @@ def run_actions(actions, reminders: Reminders):
                 replace = True
             elif kind == "telegram" and action.get("do") in ("send_file", "screenshot", "files_on", "files_off", "control_on", "control_off", "photo", "video", "sound"):
                 hook = UI_HOOKS.get("phone_file")
-                notes.append(hook(str(action["do"]), str(action.get("query") or "")) if hook else "The Telegram bot only works with my window open.")
+                notes.append(hook(str(action["do"]), str(action.get("query") or ""), action.get("phone") is True) if hook
+                             else "The Telegram bot only works with my window open.")
                 replace = True
             elif kind == "telegram" and action.get("do") == "message":
                 hook = UI_HOOKS.get("phone_message")

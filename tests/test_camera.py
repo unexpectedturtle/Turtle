@@ -258,7 +258,7 @@ telegram_bot.load_token = lambda: "T"
 brain.internet_available = lambda timeout=1.5: False
 bot = telegram_bot.Bot(tools.Reminders())
 bot._stop = threading.Event()
-tools.UI_HOOKS["phone_file"] = lambda do, query: bot.phone_file(do, query)
+tools.UI_HOOKS["phone_file"] = lambda *asked: bot.phone_file(*asked)
 telegram_bot.change(owner=1, phone_files=True)
 taken = []
 camera.photo = lambda seconds=8: taken.append(1) or b"jpeg"

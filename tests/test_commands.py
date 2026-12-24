@@ -215,6 +215,13 @@ for voice_id, wakes in ((None, False), (Ears(True), True), (Ears(False), False))
     assistant.voice_id = voice_id
     assert assistant.really_said_hey_turtle(sound) is wakes, wakes      # the hint needs your voice too
     assert assistant.really_said_hey_turtle(sound, hint=False) is False
+config.VERIFY_WAKE_WORD = False                                         # the words are taken on trust then, a voice never
+for voice_id, wakes in ((None, True), (Ears(True), True), (Ears(False), False)):
+    assistant, fake = pretend(OnlyWithHint)
+    assistant.voice_id = voice_id
+    assert assistant.really_said_hey_turtle(sound) is wakes, wakes
+    assert assistant.really_said_hey_turtle([]) is True
+config.VERIFY_WAKE_WORD = True
 
 assistant, fake = pretend(NotYou)
 assert assistant.say("Here is a long answer.") is False and not fake.stopped

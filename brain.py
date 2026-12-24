@@ -111,6 +111,7 @@ NO_REQUEST = re.compile(r"\W*(?:(?:no|nope|nah|nothing|cool|nice|great|good|not 
 NOT_ALL = "I can't do all of that from Telegram."
 NOT_FROM_PHONE = "I can't do that from Telegram."
 ASK_FOR_CONTROL = 'If you want that, say "let my phone control my laptop" at the laptop.'
+ASK_FOR_FILES = 'For safety, say "let my phone get my files" at the laptop first.'
 HISTORY_LETTERS = 4500           # how much earlier talk is sent along with a question
 SPARE_SECONDS = 5                # on top of CLAUDE_TIMEOUT, for a Claude program that doesn't end cleanly
 offline_until = 0.0              # "no internet" is remembered for a moment: not every question has to find out again
@@ -171,6 +172,10 @@ def from_phone(action) -> bool:
 # and notes, security checks, the lab, your contacts, and the switches of the Telegram bot itself. Turtle can't delete files at all.
 PHONE_CONTROL = ("open_app", "open_website", "play_music", "media", "google_search", "youtube_search", "close_app", "click", "dictate", "focus", "pomodoro", "routine",
                  "briefing", "widget", "dashboard", "mascot", "own_windows", "voice", "translate", "screen", "copied", "messages")
+
+
+def _picture_of_screen(action) -> bool:
+    return action.get("type") in ("laptop", "telegram") and action.get("do") == "screenshot"
 
 
 def _all_of_them(action) -> bool:
@@ -297,6 +302,8 @@ class Brain:
         """May your phone do this? own_words: you said it yourself; otherwise the AI thought of it, and may do no more than at the laptop."""
         if action.get("type") in ("guard", "alerts", "night_report"):
             return own_words
+        if _picture_of_screen(action):                  # it goes to the chat
+            return self.files and (own_words or action["type"] == "laptop")
         return from_phone(action) or self.control and with_control(action, self.files) and (own_words or allowed(action))
 
     def resume(self):
@@ -448,15 +455,16 @@ class Brain:
             if any(a.get("type") == "dashboard" and a.get("show", True) for a in actions):
                 actions = [a for a in actions if a.get("type") != "dashboard"] + [{"type": "answer", "text": laptop_status()}]
             refused = [a for a in actions if not self._may(a, quick is not None)]
-            actions = [{**a, "phone": True} if a.get("type") in ("guard", "alerts", "night_report", "file", "click", "laptop") else a for a in actions if a not in refused]
+            actions = [{**a, "phone": True} if a.get("type") in ("guard", "alerts", "night_report", "file", "click", "laptop", "telegram") else a for a in actions if a not in refused]
             if refused:
                 say = NOT_FROM_PHONE                  # whatever the AI claimed, it isn't happening
                 if not self.control and any(with_control(a) for a in refused):
                     say += " " + ASK_FOR_CONTROL
+                files_first = " " + ASK_FOR_FILES if not self.files and any(_picture_of_screen(a) for a in refused) else ""
                 if not actions:
-                    self._remember(text, say, keep=False)
-                    return say, False
-                say = NOT_ALL
+                    self._remember(text, say + files_first, keep=False)
+                    return say + files_first, False
+                say = NOT_ALL + files_first
 
         for kind, job in (("copied", self._copied), ("screen", self._screen), ("messages", self._messages), ("quiz", self._start_quiz), ("translate", self._translate),
                           ("webcheck", self._webcheck), ("pccheck", self._pccheck)):

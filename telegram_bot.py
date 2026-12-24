@@ -486,7 +486,7 @@ class Bot:
         if do in ("photo", "video", "sound") and settings().get("phone_control") is not True:
             return self._not_allowed(do)
         if do not in ("photo", "video", "sound") and not settings().get("phone_files"):
-            return 'For safety, say "let my phone get my files" at the laptop first.'
+            return brain.ASK_FOR_FILES
         return self._send_wanted(token, chat, do, query)
 
     def _send_wanted(self, token, chat, do, query) -> str:
@@ -630,8 +630,9 @@ class Bot:
         if not data.get("ok"):
             raise RuntimeError(f"{data.get('error_code', answer.status_code)} {data.get('description', '')}")
 
-    def phone_file(self, do: str, query: str = "") -> str:
-        """Said at the laptop: "send my CV to my phone", "let my phone get my files"."""
+    def phone_file(self, do: str, query: str = "", from_phone=False) -> str:
+        """Said at the laptop: "send my CV to my phone", "let my phone get my files".
+        from_phone: one of several wishes in a message, so what goes wrong is answered in the chat."""
         if do in ("files_on", "files_off"):
             change(phone_files=do == "files_on")
             return ("Okay. Your phone can now ask for documents, pictures and screenshots." if do == "files_on"
@@ -650,8 +651,11 @@ class Bot:
 
         def go():
             said = self._send_wanted(token, saved["owner"], do, query)
+            arrived = said.startswith("Here's")
+            if from_phone and not arrived:
+                return self.tell(said)                       # it writes the log too
             write_log(f"turtle: {said}")
-            if not said.startswith("Here's"):
+            if not arrived:
                 self.notify("Telegram bot", said)
         threading.Thread(target=go, daemon=True).start()
         return "Okay, sending it to your phone."

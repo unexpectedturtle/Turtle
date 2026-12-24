@@ -233,6 +233,37 @@ turtle.transcriber = types.SimpleNamespace(transcribe=lambda audio, prompt=None:
 turtle.conversation()
 assert asked == ["what time is it", "and the weather"], asked              # pressed it: no name needed
 
+# ------------------------------------------------------------------ the hotkey says nothing about whose voice comes next
+import pc  # noqa: E402
+
+real_locked = pc.locked
+
+
+def spoken(mine, locked=False, guarded=False, before=(), steps=("read my notes",), key_later=False):
+    """What Turtle answers when it has learned your voice; mine: is this your voice?"""
+    turtle, asked, steps = make(), [], [*steps]
+    turtle.knows_voice, turtle.is_my_voice, turtle.guarded = lambda: True, lambda audio, follow_up=False: mine, lambda: guarded
+    turtle.brain.handle = lambda text, say_now=None: (asked.append(text), key_later and turtle.wake_event.set(), ("Done.", not key_later))[2]
+    turtle.transcriber = types.SimpleNamespace(transcribe=lambda audio, prompt=None: audio)
+    pc.locked, listener.one_breath = lambda: locked, lambda mic, before: None
+
+    def record(mic, **kwargs):
+        step = steps.pop(0) if steps else None
+        return step(turtle) if callable(step) else step
+    listener.record_utterance = record
+    turtle.conversation(before)
+    return asked
+
+
+for locked, guarded in ((True, False), (False, True)):                     # pressed a moment before the guard locked it
+    assert spoken(False, locked, guarded) == [], (locked, guarded)
+    assert spoken(True, locked, guarded) == ["read my notes"], (locked, guarded)
+    assert spoken(False, locked, guarded, before=[SOUND]) == ["read my notes"]       # your "Hey Turtle" was checked just now
+    assert spoken(False, locked, guarded, before=[SOUND], steps=[press("read my notes")]) == ["read my notes"]     # and the key changes nothing about that
+assert spoken(False, True, before=[SOUND], steps=["what time is it", "read my notes"], key_later=True) == ["what time is it"]       # pressed in between
+assert spoken(False) == ["read my notes"]                                  # you sit at the open laptop: the key is enough
+pc.locked = real_locked
+
 # ------------------------------------------------------------------ teaching your voice
 saved, trained = [], []
 train_wake_word.save_wav = lambda path, audio: saved.append(path.name)
