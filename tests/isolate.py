@@ -111,12 +111,25 @@ apps._cache.update(time=_time.time() + 10 ** 9, apps={
 # ... or take a picture of your windows, or look where your mouse is.
 real_see, screen.see = screen.see, lambda point: ("", [], False, "I don't see an open window.", None)
 
-# ... or switch your camera on.
+# ... or switch your camera or microphone on. The camera and the microphone are read by a process of its own,
+# which no stub here can reach: TURTLE_NO_CAMERA is what stops it, and _start must be asked for by name.
+os.environ["TURTLE_NO_CAMERA"] = "1"
 import camera  # noqa: E402
 
+
+def _no_camera_process(*args, **kwargs):
+    raise OSError("tests never start the camera process")
+
+
+def _no_microphone(*args, **kwargs):
+    raise OSError("tests never open the microphone")
+
+
+real_start, camera._start = getattr(camera, "_start", None), _no_camera_process
 real_photo, camera.photo = camera.photo, lambda seconds=8: b""
 camera._open = lambda name: (_ for _ in ()).throw(OSError("tests never open the camera"))
 camera.names = lambda: []
+sounddevice.InputStream = sounddevice.rec = _no_microphone
 
 # ... or look whether you are at the laptop.
 pc.locked, pc.last_input, pc.quiet_for = lambda: False, lambda: 0, lambda: 0.0
