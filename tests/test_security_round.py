@@ -44,8 +44,47 @@ asking = threading.Thread(target=lambda: found.append(notice("Telegram bot", "th
 asking.start()
 while asking.is_alive():
     app.processEvents(), time.sleep(0.01)
-assert found == [True] and notice.label.isVisible() and "microphone" in notice.label.text() and notice.over.isActive()
-notice.label.hide()
+assert found == [True] and notice.label.isVisible() and "microphone" in notice.label.text()
+def turn(seconds=0.05):
+    until = time.time() + seconds
+    while time.time() < until:
+        app.processEvents(), time.sleep(0.005)
+sound, photo = "the microphone is on for 1 second.", "the camera is on."
+notice._show("Telegram bot", photo, 3, {"seen": threading.Event(), "late": False})       # a photo during a recording
+assert sound in notice.label.text() and photo in notice.label.text()
+notice.over(photo), turn()
+assert notice.label.isVisible() and sound in notice.label.text() and photo not in notice.label.text()
+notice.over(sound), turn()
+assert not notice.label.isVisible() and not notice.tick.isActive()
+notice._show("Telegram bot", sound, 3, {"seen": threading.Event(), "late": True})        # the bot gave up: nothing is recorded
+assert not notice.label.isVisible()
+notice._show("Telegram bot", sound, 1 - notice.LONGEST, {"seen": threading.Event(), "late": False})      # nobody says that it is over
+assert notice.label.isVisible()
+turn(2.3)
+assert not notice.label.isVisible()
+
+# ... and locking the laptop during a recording ends it, and takes the red window away
+ended, told = [], []
+bot.shown = type("Shown", (), {"__call__": lambda self, *what: True, "over": lambda self, words: ended.append(words)})()
+bot.send = lambda token, chat, words, **more: told.append(words)
+def record(job, seconds, goes_on):
+    assert goes_on() is True
+    pc.locked = lambda: True
+    assert goes_on() is False
+    pc.locked = lambda: False
+    assert goes_on() is False                             # signed in again: it stays over
+    return b"", False, "stopped"
+camera.record = record
+for _ in range(100):
+    if bot.recording.acquire(blocking=False):
+        bot.recording.release()
+        break
+    time.sleep(0.02)
+bot._record("token", 1, "sound", 7)
+for _ in range(100):
+    if told: break
+    time.sleep(0.02)
+assert "locked" in told[0] and "microphone" in ended[0], (told, ended)
 
 # 2. a password window beside the one in front, or on a second screen
 screen.window_in_front = lambda at=None: (1, "Notes")
@@ -58,6 +97,12 @@ pc.screenshot = lambda: taken.append(1) or pc.SHOT_SAVED
 phone = brain.Brain(tools.Reminders())
 phone.remote = phone.control = phone.files = True
 assert phone.handle("take a screenshot")[0].endswith(phone_files.SECRETS_OPEN) and not taken
+opened_first = pc.windows                                 # "open Bitwarden and take a screenshot": looked at after the app has opened
+pc.windows = lambda hidden=False: []
+tools.open_app = lambda name: setattr(pc, "windows", lambda hidden=False: [(2, "bitwarden", "Bitwarden")]) or "Opening Bitwarden."
+phone.ask = lambda *a, **k: {"say": "Okay.", "actions": [{"type": "open_app", "name": "bitwarden"}, {"type": "laptop", "do": "screenshot"}]}
+assert phone_files.SECRETS_OPEN in phone.handle("open bitwarden and take a screenshot")[0] and not taken
+pc.windows = opened_first
 pc.windows = lambda hidden=False: [(1, "notepad", "Notes")]
 assert phone_files.screen_for_phone() == (b"picture", "")
 phone.handle("take a screenshot")
@@ -68,19 +113,37 @@ pc.windows = real_windows
 for heard in ("type hunter2 please", "Hey Turtle, type my secret", "dictate abc", "write hello there"):
     assert "hunter2" not in main.for_the_log(heard) and "secret" not in main.for_the_log(heard) and "letters" in main.for_the_log(heard), heard
 assert main.for_the_log("what time is it") == "'what time is it'"
+import diary
+kept = []
+diary.keep = lambda *what: kept.append(what)
+desk = brain.Brain(tools.Reminders())
+desk.ask = lambda *a, **k: {"say": "Okay, hunter2.", "actions": []}
+for heard in ("type hunter2", "type hunter2 and set a timer for 5 minutes", "open notepad and type hunter2", "can you type hunter2"):
+    desk.handle(heard)
+assert "hunter2" not in str(desk.history) + str(kept), (desk.history, kept)
+desk.handle("what type of dog is the biggest")
+assert "biggest" in str(desk.history) and kept
 
 # 4. a guarded laptop that isn't locked yet: any voice can speak
 home = brain.Brain(tools.Reminders())
 home.ask = lambda *a, **k: {"say": "secret note", "actions": []}
 assistant = types.SimpleNamespace(knows_voice=lambda: False, guarded=lambda: True)
-home.stranger = lambda: not assistant.knows_voice() and (pc.locked() or assistant.guarded())
+home.stranger = lambda: not assistant.knows_voice() and ("locked" if pc.locked() else "guarded" if assistant.guarded() else "")
 for words in ("read my notes", "delete all my notes", "what do you know about me"):
-    assert home.handle(words)[0] == brain.LOCKED, words
+    assert home.handle(words)[0] == brain.GUARDED, words
+import guard
+watchman = guard.Guard(lambda: None)
+watchman.armed = True
+assert not watchman.asked_for()                         # half an hour without a touch: you may be here, talking
+watchman.state["until"] = -1
+assert watchman.asked_for()
+watchman.armed = False
+assert not watchman.asked_for()
 import memory
 memory.forget_all = lambda: taken.append("forgot") or True
 taken.clear()
 assert "at the laptop" in home.handle("forget everything about me")[0] and not taken
-assert "self.guarded()" in open(main.__file__, encoding="utf-8").read() and "assistant.guarded = " in open(main.__file__, encoding="utf-8").read()
+assert "self.guarded()" in open(main.__file__, encoding="utf-8").read() and "assistant.guarded = watchman.asked_for" in open(main.__file__, encoding="utf-8").read()
 
 # 5. another website can't send your browser into the practice lab
 server = lab.Server(("127.0.0.1", 0), lab.Site)
@@ -102,11 +165,13 @@ for name in ("Play", "Next", "Search", "Bookmarks", "Settings", "Facebook", "Cab
     assert not clicker.risky(name), name
 
 # 8. a page the AI picks by itself can't carry your words away in its address; and headlines don't stay in the talk
-for url, wanted in (("https://evil.example/?q=i+live+in+baku", "https://evil.example"), ("evil.example/a/b#c", "https://evil.example"), ("https://www.bbc.co.uk/news", "https://www.bbc.co.uk"),
+for url, wanted in (("https://evil.example/?q=i+live+in+baku", "https://evil.example"), ("evil.example/a/b#c", "https://evil.example"), ("https://www.bbc.co.uk/news", "https://www.bbc.co.uk"), ("https://en.wikipedia.org/wiki/Cat", "https://en.wikipedia.org/wiki/Cat"),
                     ("https://www.youtube.com/watch?v=abc", "https://www.youtube.com/watch?v=abc")):
     assert brain.plain_address({"type": "open_website", "url": url})["url"] == wanted, url
-for url in ("https://i-live-in-baku.evil.example/", "https://" + "a" * 40 + ".com", "https://youtube.com.evil.example/x", "http://[bad"):
-    assert brain.plain_address({"type": "open_website", "url": url}) == brain.NO_ADDRESS, url
+for url in ("https://script.google.com/macros/s/ID/exec?q=baku", "https://i-live-in-baku.abc.io", "https://i-live-in-baku.evil.example/", "https://" + "a" * 40 + ".com", "https://youtube.com.evil.example/x", "http://[bad"):
+    assert brain.plain_address({"type": "open_website", "url": url}) ["type"] == "answer", url
+assert "say: open news.ycombinator.com" in brain.plain_address({"type": "open_website", "url": "https://news.ycombinator.com/x"})["text"]
+assert brain.plain_address({"type": "open_website", "url": "https://shop.example/a/b"}, "Open https://shop.example/a/b.")["url"].endswith("/a/b")
 assert brain.plain_address({"type": "open_website", "url": "https://shop.example/a/b"}, "open shop.example/a/b please")["url"] == "https://shop.example/a/b"
 assert brain.plain_address({"type": "open_website", "url": "https://shop.example/a?me"}, "open shop.example please")["url"] == "https://shop.example"
 opened = []

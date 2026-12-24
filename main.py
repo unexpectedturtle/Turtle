@@ -82,6 +82,10 @@ def after_the_name(text: str) -> str:
 
 
 # ======================================================================= the assistant
+# An answer may read out your notes, tasks or facts, so only the ones that explain a problem are written into the log.
+NO_SUCCESS = re.compile(r"(?:Sorry|I can't|I couldn't|I don't|That didn't|Something)\b")
+
+
 def for_the_log(heard: str) -> str:
     """What you let Turtle type may be a password: only its length goes into the log."""
     import telegram_bot
@@ -149,7 +153,7 @@ class Assistant(threading.Thread):
         self.reminders = tools.Reminders()
         self.brain = brain.Brain(self.reminders)
         import pc
-        self.brain.stranger = lambda: not self.knows_voice() and (pc.locked() or self.guarded())
+        self.brain.stranger = lambda: not self.knows_voice() and ("locked" if pc.locked() else "guarded" if self.guarded() else "")
         self.brain.resume()
         self.mic = Microphone()
         try:
@@ -509,7 +513,7 @@ class Assistant(threading.Thread):
             started = time.time()
             reply, sleep = self.ask_brain(text)
             log.info("Reply from %s (%.1fs): %s", self.brain.last_source, time.time() - started,
-                     f"({len(reply)} private letters)" if self.brain.private else repr(reply))
+                     repr(reply) if NO_SUCCESS.match(reply) and not self.brain.private else f"({len(reply)} letters)")
             cut_in = False
             if hasattr(self.bridge, "source"):
                 self.bridge.source.emit(self.brain.last_source)
@@ -839,7 +843,7 @@ def run_gui():
 
     import guard
     watchman = guard.Guard(lambda: bot[0] if bot else None, knows_voice=assistant.knows_voice)
-    assistant.guarded = lambda: watchman.armed or watchman.busy
+    assistant.guarded = watchman.asked_for
     tools.UI_HOOKS["guard"] = watchman.run                  # "guard my laptop"
     tools.UI_HOOKS["here"] = watchman.here
     watchman.start()

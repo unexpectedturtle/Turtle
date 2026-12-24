@@ -102,6 +102,11 @@ class Guard:
         """Is it on (or the laptop locked), and could anybody be speaking? Then nothing about it changes by voice."""
         return (self.armed or self.busy or pc.locked()) and not self.knows_voice()
 
+    def asked_for(self) -> bool:
+        """Did you say "guard my laptop", and is it waiting for a touch now? After half an hour without a touch it also waits, but
+        then you may still be here, talking to Turtle."""
+        return self.busy or self.armed and self.watching()
+
     def here(self):
         """Your own voice: you are at the laptop. "Guard my laptop" goes on until you say so."""
         with self.lock:

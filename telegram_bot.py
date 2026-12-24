@@ -60,7 +60,8 @@ NOT_RECORDED = {"none": "I couldn't find a camera on your laptop.",
                 "no microphone": "I couldn't use the microphone. It may be unplugged, or switched off in Windows' settings.",
                 "no pyav": "I can't record: a part I need for that is missing, or Windows blocks it.",
                 "taken": "I stopped filming, because the camera was needed for a photo.",
-                "busy": "I'm using the camera right now."}
+                "busy": "I'm using the camera right now.",
+                "locked": "The laptop was locked, so I stopped. I kept and sent nothing."}
 # Forgetting and renaming happen while a sentence is being read, so they are stopped before that.
 MEMORY = re.compile(r"^(?:please )?(?:(?:can|could) you )?(?:forget|call me|my name is|my name's|i am called|i'm called|"
                     r"remember(?! to\b)|delete (?:my|your) memory)\b", re.I)
@@ -497,11 +498,15 @@ class Bot:
                 import camera
                 if camera.busy():                    # a video: only the guard's photo may end it
                     return "I'm using the camera right now."
+                words = "Your phone asked for a photo: the camera is on."
                 try:
-                    self.shown("Telegram bot", "Your phone asked for a photo: the camera is on.", 3)
+                    self.shown("Telegram bot", words, 3)
                 except Exception as error:
                     log.warning("Telegram pop-up: %s", scrub(error)[:200])
-                picture = camera.photo()
+                try:
+                    picture = camera.photo()
+                finally:
+                    self._over(words)
                 if not picture:
                     return "I couldn't take a photo. The camera may be in use, covered, or switched off in Windows' settings."
                 self.send_file(token, chat, "photo.jpg", picture, "Photo")
@@ -514,6 +519,13 @@ class Bot:
         except Exception as error:
             log.warning("Telegram file: %s", scrub(error)[:200])
             return "Sorry, I couldn't send that."
+
+    def _over(self, words):
+        """The red window at the laptop goes away."""
+        try:
+            getattr(self.shown, "over", lambda words: None)(words)
+        except Exception as error:
+            log.warning("Telegram pop-up: %s", scrub(error)[:200])
 
     @staticmethod
     def _not_allowed(do) -> str:
@@ -540,15 +552,16 @@ class Bot:
                 return "I'm using the camera right now."
             seconds = min(max(asked, 1), MOST_SECONDS)
             length = f"{seconds} second{'' if seconds == 1 else 's'}"
+            words = (f"Your phone asked for a video: the camera and the microphone are on for {length}." if do == "video"
+                     else f"Your phone asked for the sound here: the microphone is on for {length}.")
             try:                             # whoever sits at the laptop is told before anything is recorded
-                told = self.shown("Telegram bot", f"Your phone asked for a video: the camera and the microphone are on for {length}." if do == "video"
-                                  else f"Your phone asked for the sound here: the microphone is on for {length}.", seconds)
+                told = self.shown("Telegram bot", words, seconds)
             except Exception as error:
                 log.warning("Telegram pop-up: %s", scrub(error)[:200])
                 told = False
             if told is not True:
                 return "I couldn't show a message on the laptop, so I recorded nothing."
-            threading.Thread(target=self._record_and_send, args=(token, chat, do, seconds, goes_on), daemon=True, name="recording").start()
+            threading.Thread(target=self._record_and_send, args=(token, chat, do, seconds, goes_on, words), daemon=True, name="recording").start()
             started = True
         finally:
             if not started:
@@ -558,10 +571,22 @@ class Bot:
             return f"{MOST_SECONDS} seconds is the most I can do, so I {doing} for {length}."
         return f"{'Filming' if do == 'video' else 'Recording sound'} for {length}. I'll send it when it's ready."
 
-    def _record_and_send(self, token, chat, do, seconds, goes_on):
+    def _record_and_send(self, token, chat, do, seconds, goes_on, words=""):
         import camera
+        locked = []
+
+        def in_sight() -> bool:              # locked in the meantime: nobody sees the red window any more
+            if pc.locked():
+                locked.append(True)
+            return not locked and goes_on()
+
         try:
-            content, sound, why = camera.record(do, seconds, goes_on)
+            try:
+                content, sound, why = camera.record(do, seconds, in_sight)
+            finally:
+                self._over(words)
+            if locked:
+                why = "locked"
 
             def post():
                 if not goes_on():            # looked at before every try

@@ -81,14 +81,15 @@ SECRETS_OPEN = "A window that may show passwords is open, so I don't take a pict
 
 
 def secrets_on_screen() -> bool:
-    """Is there a window that may show passwords, in front, beside it or on a second screen? A minimized one doesn't count."""
+    """Is there a window that may show passwords, in front, beside it or on a second screen? A minimized one, or one on another
+    desktop, doesn't count."""
     import screen
     try:
         titles = [screen.window_in_front()[1]]
     except OSError:
         titles = []
     try:
-        titles += [title for handle, _, title in pc.windows() if not ctypes.windll.user32.IsIconic(wintypes.HWND(handle))]
+        titles += [title for handle, _, title in pc.windows() if not ctypes.windll.user32.IsIconic(wintypes.HWND(handle)) and not screen._hidden_by_windows(handle)]
     except OSError:
         pass
     return any(screen.keeps_secrets(title) for title in titles)

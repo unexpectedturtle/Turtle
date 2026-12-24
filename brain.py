@@ -192,7 +192,10 @@ def with_control(action, files=False) -> bool:
 
 # What a voice Turtle doesn't know may still do while the laptop is locked: nothing that tells something about you, or that speaks for you.
 WHILE_LOCKED = ("answer", "set_reminder", "weather", "fun", "sleep", "news")
-LOCKED = "The laptop is locked or guarded, and I can't tell who you are. Sign in first, or teach me your voice."
+LOCKED = "The laptop is locked, and I can't tell who you are. Sign in first, or teach me your voice."
+GUARDED = "I'm guarding the laptop, and I can't tell who you are. Switch the guard off from your phone, or sign in again."
+# "type hunter2", "open Notepad and type ...": what you let Turtle type may be a password, so it is not remembered either.
+LET_TYPE = re.compile(r"(?:^|\b(?:and|then|please|turtle|you|you to)[, ]+|[,;.] ?)(?:type|dictate)\b", re.I)
 
 
 def while_locked(action) -> bool:
@@ -218,7 +221,12 @@ def allowed(action) -> bool:
         or kind == "reminders" and do == "cancel" and _all_of_them(action))
 
 
-NO_ADDRESS = {"type": "answer", "text": "I don't open that address on my own idea. Tell me the name of the website."}
+SHORT_ENDS = ("co", "com", "org", "net", "ac", "gov", "edu")                # "bbc.co.uk"
+
+
+def _not_opened(host="") -> dict:
+    return {"type": "answer", "text": f'I don\'t open {host} on my own idea. If you want it, say: open {host}.' if 0 < len(host) <= 60
+            else "I don't open that address on my own idea."}
 
 
 def plain_address(action, said=""):
@@ -226,7 +234,7 @@ def plain_address(action, said=""):
     the AI open "evil.example/?what-you-told-me", and the address alone would give your words away."""
     if action.get("type") != "open_website" or not isinstance(action.get("url"), str):
         return action
-    if action["url"].lower().split("://")[-1].strip("/") in said.lower().split():          # you wrote the whole address yourself
+    if action["url"].lower().split("://")[-1].strip("/") in [word.split("://")[-1].strip("/.,!?") for word in said.lower().split()]:       # your own words
         return action
     import urllib.parse
     import media
@@ -234,13 +242,13 @@ def plain_address(action, said=""):
     try:
         host = (urllib.parse.urlsplit(url).hostname or "").lower()
     except ValueError:
-        return NO_ADDRESS
-    known = {(urllib.parse.urlsplit(site).hostname or "").removeprefix("www.") for site in media.SITES.values()} - {""}
-    if any(host == site or host.endswith(f".{site}") for site in known):
+        return _not_opened()
+    known = {urllib.parse.urlsplit(site).hostname or "" for site in media.SITES.values()} - {""}      # exactly these: anybody can make a script.google.com page
+    if host in known or f"www.{host}" in known or host.endswith(".wikipedia.org"):
         return action
     labels = host.removeprefix("www.").split(".")
-    short = len(labels) == 2 or len(labels) == 3 and len(labels[-1]) == 2 and len(labels[-2]) <= 3          # "bbc.co.uk"
-    return {**action, "url": f"https://{host}"} if short and all(len(label) <= 30 for label in labels) else NO_ADDRESS
+    short = len(labels) == 2 or len(labels) == 3 and len(labels[-1]) == 2 and labels[-2] in SHORT_ENDS
+    return {**action, "url": f"https://{host}"} if short and all(len(label) <= 30 for label in labels) else _not_opened(host)
 
 
 # "send that to my phone": the last answer, the screenshot, or the file that was just found
@@ -320,12 +328,13 @@ class Brain:
         text = tools.fix_misheard(text)
         if self.recheck:
             self.recheck()
-        if self.stranger and self.stranger():
+        who = self.stranger and self.stranger()
+        if who:
             self.last_source, self.private = "instant", False
             quick = tools.quick_reply(text, remote=True)               # remote: nothing about you is read or forgotten
             rings = tools._alarm_just_rang() or any(r.get("snoozed") for r in list(self.reminders.items))
             if quick is None or not all(while_locked(a) and (a["type"] != "reminders" or rings) for a in quick[1]):       # not tomorrow's alarm
-                return LOCKED, False
+                return GUARDED if who == "guarded" else LOCKED, False
             notes, sleep, replace = tools.run_actions(quick[1], self.reminders)
             return " ".join(part for part in ([] if replace else [quick[0]]) + notes if part).strip() or "Done.", sleep
         if self.pending:
@@ -436,11 +445,7 @@ class Brain:
             if any(a.get("type") == "dashboard" and a.get("show", True) for a in actions):
                 actions = [a for a in actions if a.get("type") != "dashboard"] + [{"type": "answer", "text": laptop_status()}]
             refused = [a for a in actions if not self._may(a, quick is not None)]
-            actions = [{**a, "phone": True} if a.get("type") in ("guard", "alerts", "night_report", "file", "click") else a for a in actions if a not in refused]
-            if any(a.get("type") == "laptop" and a.get("do") == "screenshot" for a in actions):
-                import phone_files
-                if phone_files.secrets_on_screen():          # it could be sent afterwards as "the last screenshot"
-                    actions = [{"type": "answer", "text": phone_files.SECRETS_OPEN} if a.get("type") == "laptop" and a.get("do") == "screenshot" else a for a in actions]
+            actions = [{**a, "phone": True} if a.get("type") in ("guard", "alerts", "night_report", "file", "click", "laptop") else a for a in actions if a not in refused]
             if refused:
                 say = NOT_FROM_PHONE                  # whatever the AI claimed, it isn't happening
                 if not self.control and any(with_control(a) for a in refused):
@@ -529,15 +534,17 @@ class Brain:
             self.wiped, self.history, self.last_said, self.to_send = memory.wiped, [], "", ("", False)
 
     def _remember(self, text, final, short=None, keep=True, about_sending=False):
+        typed = bool(LET_TYPE.search(text))
         if keep and not self.remote:                   # what you do on your phone is not in the laptop's diary
             import diary
             answer = "" if self.last_source == "none" else final        # "I can't think right now" is no answer
-            diary.keep(text, diary.NOT_KEPT if self.private else answer, self.last_source)
+            if not typed:
+                diary.keep(text, diary.NOT_KEPT if self.private else short or answer, self.last_source)
         self.last_said, self.last_private, self.last_report = final, self.private, False
         self.about_sending = about_sending
         if not about_sending:
             self.to_send = final, self.private
-        self.history.append((text, short or final))
+        self.history.append(("(I asked you to type something.)", "(I answered. I don't know any more what it was.)") if typed else (text, short or final))
         self.history = self.history[-config.HISTORY_TURNS:]
 
     @property

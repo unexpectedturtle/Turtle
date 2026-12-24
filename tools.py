@@ -2691,7 +2691,12 @@ def run_actions(actions, reminders: Reminders):
                 elif do == "show_desktop":
                     notes.append(pc.show_desktop())
                 elif do == "screenshot":
-                    notes.append(pc.screenshot())
+                    import phone_files
+                    if action.get("phone") and phone_files.secrets_on_screen():        # it could be sent afterwards as "the last screenshot"
+                        notes.append(phone_files.SECRETS_OPEN)
+                        replace = True
+                    else:
+                        notes.append(pc.screenshot())
                 elif do == "mode":
                     notes.append(laptop.set_performance_mode(str(value)))
                 elif do == "settings":
