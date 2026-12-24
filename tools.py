@@ -2201,6 +2201,9 @@ def _which_day(t: str):
     m = said(rf"(?:every|each) (?:week on )?({names})|(?:on )?({names})s|every week(?: on ({names}))?")
     if m:
         return "weekly", m[1] or m[2] or m[3], rest(m)
+    day, m = agenda.day_in_a_period(t)              # "on friday next week", "the 28th of next month"
+    if day and not belongs_to_the_text(m):
+        return None, day.isoformat(), rest(m)
     day, m = agenda.date_in(t)                      # before the names of the days: "on monday the 28th", "friday, december 25"
     if day and not belongs_to_the_text(m):
         return None, day.isoformat(), rest(m)

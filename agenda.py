@@ -290,6 +290,23 @@ def when_in(text: str):
     return day, hour, re.sub(r"\s+(?:on|at|for|the)$", "", rest)
 
 
+_ONE_MONTH = "|".join(MONTHS)
+_NUMBERED = rf"(?:\d{{1,2}}(?:st|nd|rd|th)?(?: of)? (?:{_ONE_MONTH})|(?:{_ONE_MONTH}) (?:the )?\d{{1,2}}(?:st|nd|rd|th)?)"
+_ONE_DAY = "|".join(DAYS)
+_IN_A_PERIOD = re.compile("|".join(rf"\b(?:on )?{words}\b(?!['\u2019-])" for words in (
+    rf"(?:{_ONE_DAY}),? (?:of |in )?(?:next|this) week", rf"(?:next|this) week,? (?:on )?(?:{_ONE_DAY})",
+    r"the \d{1,2}(?:st|nd|rd|th),? (?:of |in )?(?:next|this) month", r"(?:next|this) month,? on the \d{1,2}(?:st|nd|rd|th)",
+    rf"(?:the )?{_NUMBERED},? (?:of |in )?(?:next|this) year", rf"(?:next|this) year,? on (?:the )?{_NUMBERED}",
+    rf"{_WEEKS} (?:from|after) (?:{_ONE_DAY}|today|tomorrow)", rf"in {_WEEKS},? on (?:{_ONE_DAY})", rf"(?:{_ONE_DAY}) in {_WEEKS}(?: time)?")))
+
+
+def day_in_a_period(low: str):
+    """"on Friday next week", "the 28th of next month", "a week from Friday": the date and where it stands, or (None, None)."""
+    m = _IN_A_PERIOD.search(low)
+    day, hour, rest = when_in(m[0]) if m else (None, "", "")
+    return (day, m) if day and not hour and not rest else (None, None)
+
+
 # ------------------------------------------------------------------ questions about a day: a small AI often counts wrong
 _HOW_LONG = re.compile(r"how (?:long|many (?:more )?(?P<unit>days|weeks|hours|minutes))(?: (?:is it|are there|are left|do (?:i|we) have))?(?: left)? (?:until|till|to|before) (?P<what>.+)")
 _SINCE = re.compile(r"how (?:long|many (?P<unit>days|weeks))(?:(?: is it| has it been| have passed)? since| ago (?:was|is)) (?P<what>.+)")

@@ -77,6 +77,31 @@ found = tools.quick_reply("what do I have on friday next week")
 assert found == ("", [{"type": "calendar", "do": "read", "date": "2027-01-01"}]), found
 assert tools.quick_reply("what do I have next week")[1][0]["span"] == "next_week"
 
+# ---- reminders and alarms understand the same days
+for words, day, what in (
+        ("remind me on friday next week at 9 to call mom", "2027-01-01", "call mom"), ("remind me next week on friday at 9 to call mom", "2027-01-01", "call mom"), ("remind me to call mom on friday next week at 9", "2027-01-01", "call mom"),
+        ("remind me to call mom next week on friday at 9", "2027-01-01", "call mom"), ("remind me at 9 on friday next week to call mom", "2027-01-01", "call mom"), ("next week on friday at 9 remind me to call mom", "2027-01-01", "call mom"),
+        ("on friday next week remind me at 9 to call mom", "2027-01-01", "call mom"), ("remind me on friday this week at 9 to call mom", "2026-12-25", "call mom"),
+        ("remind me on the 28th of next month at 9 to pay rent", "2027-01-28", "pay rent"), ("remind me to pay rent on the 28th next month at 9", "2027-01-28", "pay rent"), ("remind me next month on the 28th at 9 to pay rent", "2027-01-28", "pay rent"),
+        ("remind me on 5 may next year at 9 to call mom", "2027-05-05", "call mom"), ("remind me next year on 28 december at 9 to call mom", "2027-12-28", "call mom"),
+        ("remind me a week from friday at 9 to call mom", "2027-01-01", "call mom"), ("remind me on friday in a week at 9 to call mom", "2027-01-01", "call mom"), ("remind me two weeks from tomorrow at 9 to call mom", "2027-01-08", "call mom"),
+        ("remind me on monday in two weeks at 9 to call mom", "2027-01-11", "call mom"), ("remind me in two weeks on monday at 9 to call mom", "2027-01-04", "call mom")):
+    found = tools.quick_reply(words)
+    assert found, words
+    one = found[1][0]
+    assert (one["type"], one.get("day"), one["text"]) == ("set_reminder", day, what) and tools._parse_clock_time(one["at"]).hour == 9, (words, one)
+for words in ("set an alarm for friday next week at 7", "set an alarm for 7 on friday next week", "wake me up on friday next week at 7", "wake me up at 7 next week on friday"):
+    one = tools.quick_reply(words)[1][0]
+    assert (one["day"], one["text"]) == ("2027-01-01", "Wake up! It's your alarm") and tools._parse_clock_time(one["at"]).hour == 7, (words, one)
+# the day belongs to what you want to hear, not to the reminder
+for words, what in (("remind me at 5 pm to ask anna about friday next week", "ask anna about friday next week"), ("remind me at 5 pm to prepare for the 28th of next month", "prepare for the 28th of next month"),
+                    ("remind me at 5 pm to plan next week", "plan next week")):
+    one = tools.quick_reply(words)[1][0]
+    assert one["text"] == what and "day" not in one, (words, one)
+for words in ("remind me next month on friday at 9 to call mom", "remind me next week at 9 to call mom", "remind me next month on the 45th at 9 to call mom"):          # which day? never simply today
+    found = tools.quick_reply(words)
+    assert not found or found[1][0]["type"] != "set_reminder", (words, found)
+
 # ---- the AI's idea of the day is replaced by the one you said, so that has to be right
 thinker = brain.Brain(tools.Reminders())
 thinker.ask = lambda *_, **__: {"say": "Okay.", "actions": [{"type": "calendar", "do": "add", "text": "Interview", "date": "2027-01-01", "at": "09:00"}]}
