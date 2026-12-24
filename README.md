@@ -424,7 +424,7 @@ Turtle is now at **0.5.0**. [CHANGELOG.md](CHANGELOG.md) lists what changed in e
 
 | Version | Date | What's new |
 |---|---|---|
-| 0.5.0 | 24 Dec 2026 | control the laptop from your phone, the guard, camera photo, "what is this?", reading new messages aloud, to-do list, calendar, file finder, screen helper, translator, quiz, natural voices, better hearing, long-term memory, real alarms, files and voice messages over Telegram, self-check |
+| 0.5.0 | 24 Dec 2026 | control the laptop from your phone, the guard, alerts for wrong PINs and USB devices, morning report, camera photo, "what is this?", reading new messages aloud, to-do list, calendar, file finder, screen helper, translator, quiz, natural voices, better hearing, long-term memory, real alarms, files and voice messages over Telegram, self-check |
 | 0.4.0 | 18 Dec 2026 | mascot, routines, morning briefing, interrupting by voice |
 | 0.3.0 | 17 Dec 2026 | settings window, memory, laptop modes, penetration test |
 | 0.2.0 | 17 Dec 2026 | new design, dashboard, widgets, voice ID, music |

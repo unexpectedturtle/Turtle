@@ -12,6 +12,7 @@ next number and the date.
 **In short**
 - **Your phone controls your laptop:** open apps, play music, click, type, and get screenshots, files and a camera photo through your own Telegram bot
 - **The guard:** when someone touches your laptop while you are away, your phone gets a message, the screen and a photo, and the laptop locks
+- **Alerts and a morning report:** your phone hears about wrong PINs and unknown USB devices, and about what happened overnight
 - **It sees:** "What is this?" names what your mouse points at, and "What's on my screen?" describes the window
 - **It reads your new messages aloud** (WhatsApp and other apps), after you allow it
 - **Your day:** a to-do list, a calendar, notes, a Pomodoro timer, habits, the news and a briefing
@@ -27,9 +28,11 @@ next number and the date.
   could switch the guard off
 - Windows once blocked one of Turtle's files right after a restart, and Turtle stayed deaf for hours. Now it tries again by itself
 - A test once muted the real laptop and another wrote into real data. Now no test can touch the real laptop or your data
-- There are 71 test scripts now. GitHub runs all but the two slowest at every change
+- There are 72 test scripts now. GitHub runs all but the two slowest at every change
 
 **Added**
+- Turtle now messages your phone after three wrong PINs or passwords and when an unknown USB device is plugged in, and sends a morning report of
+  what happened overnight. Each can be switched off ("turn off the USB alerts"). An unknown voice can't hear the report while the guard is on
 - "Let my phone control my laptop", said once at the laptop, lets you open and close apps, play music, click, type and do several things in
   one message from Telegram ("open Spotify, take a screenshot and send it to me"). It is off until you say so. No files, notes, tasks or events can be deleted from the
   phone, and the AI never clicks or types on its own idea
