@@ -1,15 +1,18 @@
 """
 camera.py - the laptop's own camera and microphone, for your own phone: "take a photo with my camera and send it to me",
-and a photo for the guard (see guard.py). What is taken is only kept in memory and is never shown to an AI.
+/video and /sound (see telegram_bot.py), and a photo for the guard (see guard.py). What is taken is only kept in memory
+and is never shown to an AI.
 
-PyAV (already installed for the speech recogniser) reads the camera: nothing new, nothing online. The camera's light goes on.
+PyAV (already installed for the speech recogniser) reads the camera and packs the video: nothing new, nothing online.
+The camera's light goes on.
 
 A camera can stop answering in the middle of a picture, and a program can't stop a thread that waits for it. So the
-camera is read by a second process: this same file, started on its own. It writes one line of JSON and then the picture,
-and ends. When it takes too long, Turtle ends it, and the camera is free for the next time.
+camera and the microphone are read by a second process: this same file, started on its own. It writes one line of JSON
+and then what it took, and ends. When it takes too long, Turtle ends it, and the camera is free for the next time.
 """
 
 import ctypes
+import io
 import json
 import logging
 import os
@@ -18,10 +21,14 @@ import sys
 import threading
 import time
 from ctypes import wintypes
+from fractions import Fraction
 
 log = logging.getLogger("turtle.camera")
 
 WARM_UP = 1.0                    # seconds: the first pictures of a camera are dark
+RATE = 16000                     # samples of sound in a second, as audio.py records them
+WIDEST = 1280                    # pixels: a wider video is made smaller
+MILLISECOND = Fraction(1, 1000)  # the clock of the pictures in a video
 WHY = ("none", "in use", "no microphone", "refused", "no pyav", "broken")          # all that the other process may say went wrong
 _lock = threading.Lock()         # only for looking at _using and changing it, never held while a picture is taken
 _using = None                    # the process that has the camera right now
@@ -75,6 +82,148 @@ def _take(seconds: float) -> bytes:
     raise CameraProblem("in use" if found or problem else "none")
 
 
+def _microphone():
+    _blocked()
+    try:
+        import audio
+        microphone = audio.Microphone()          # the one picked in Settings, else Windows' default
+        microphone.start()
+    except Exception as error:
+        raise CameraProblem("no microphone") from error
+    return microphone
+
+
+def _let_go(microphone):
+    try:
+        if microphone:
+            microphone.stop()
+    except Exception:
+        pass                                     # the process ends right after this anyway
+
+
+def _hear(microphone, wanted: int, pieces: list):
+    """The sound so far in `pieces`, filled up to `wanted` samples, or less when the microphone stops giving."""
+    import numpy as np
+    got = sum(len(piece) for piece in pieces)
+    while microphone and got < wanted:
+        piece = microphone.read(2.0)
+        if piece is None:
+            break
+        pieces.append(piece)
+        got += len(piece)
+    return np.concatenate(pieces)[:wanted] if pieces else np.zeros(0, np.int16)
+
+
+def _sound_packets(film, samples) -> list:
+    import voice_note
+    av = _av()
+    stream = film.add_stream("aac", rate=voice_note.RATE)
+    stream.codec_context.layout = "mono"
+    resampler = av.AudioResampler(format="fltp", layout="mono", rate=voice_note.RATE)
+    frame = av.AudioFrame.from_ndarray(samples.reshape(1, -1), format="s16", layout="mono")
+    frame.sample_rate, frame.pts, frame.time_base = RATE, 0, Fraction(1, RATE)       # without a time of its own the sound gets none
+    packets = []
+    for piece in resampler.resample(frame) + resampler.resample(None):
+        packets += stream.encode(piece)
+    return packets + stream.encode(None)
+
+
+def _record(source, microphone, seconds: float):
+    """(.mp4, has sound) from an open camera, or None when it gives no picture."""
+    pictures = source.decode(video=0)
+    try:
+        begun = time.monotonic()
+        for frame in pictures:
+            if time.monotonic() - begun >= WARM_UP:
+                break
+        else:
+            return None
+    except Exception:
+        return None
+    if microphone:
+        microphone.clear()                       # from this moment both count from nothing
+    begun = time.perf_counter()
+    out, packets, heard = io.BytesIO(), [], []
+    with _av().open(out, "w", format="mp4") as film:
+        stream, last, whole = None, -1, False
+        while True:
+            try:
+                frame = next(pictures)
+            except Exception:                    # pulled out, or StopIteration: keep what there is
+                break
+            at = time.perf_counter() - begun     # a camera's pace is not steady: each picture gets the time it came
+            if at >= seconds:
+                whole = True
+                break
+            if stream is None:
+                width = min(frame.width, WIDEST)
+                height = frame.height * width // frame.width
+                stream = film.add_stream("libx264", rate=30, options={"preset": "veryfast"})
+                size = stream.codec_context
+                size.width, size.height = width - width % 2, height - height % 2              # H.264 wants even sizes
+                size.pix_fmt, size.bit_rate = "yuv420p", 1_500_000                            # about 11 MB for a minute
+                size.time_base = MILLISECOND
+            picture = frame.reformat(size.width, size.height, "yuv420p")
+            last = max(last + 1, int(at * 1000))
+            picture.pts, picture.time_base, picture.pict_type = last, MILLISECOND, 0
+            packets += stream.encode(picture)    # at once: a minute of raw pictures is gigabytes
+            while microphone and not microphone.frames.empty():
+                piece = microphone.read(0.1)
+                if piece is not None:
+                    heard.append(piece)
+        if stream is None:
+            return None
+        packets += stream.encode(None)
+        samples = _hear(microphone, int((seconds if whole else last / 1000) * RATE), heard)
+        if len(samples):
+            packets += _sound_packets(film, samples)
+        for packet in sorted(packets, key=lambda packet: packet.dts * packet.time_base):      # picture and sound in turns
+            film.mux(packet)
+    return out.getvalue(), bool(len(samples))
+
+
+def _film(seconds: float) -> tuple:
+    """(.mp4, has sound). Without a microphone the video is silent."""
+    _av()
+    try:
+        microphone = _microphone()
+    except CameraProblem as problem:
+        if str(problem) != "no microphone":
+            raise
+        microphone = None
+    try:
+        found = names()
+        for name in found:
+            try:
+                source = _open(name)
+            except CameraProblem:
+                raise
+            except Exception:
+                continue
+            with source:
+                video = _record(source, microphone, seconds)
+            if video:
+                return video
+        raise CameraProblem("in use" if found else "none")
+    finally:
+        _let_go(microphone)
+
+
+def _listen(seconds: float) -> bytes:
+    """Only the sound, as a voice message (.ogg)."""
+    import voice_note
+    _av()
+    microphone = _microphone()
+    try:
+        microphone.clear()
+        samples = _hear(microphone, int(seconds * RATE), [])
+    finally:
+        _let_go(microphone)
+    if not len(samples):
+        raise CameraProblem("no microphone")
+    return voice_note.to_ogg(samples, RATE)
+
+
 def as_jpeg(frame) -> bytes:
     from PySide6.QtCore import QBuffer, QIODevice
     from PySide6.QtGui import QImage
@@ -117,7 +266,10 @@ def _child(arguments: list):
     try:
         if job == "photo":
             _answer(_take(seconds))
-        _answer(why="broken")
+        elif job == "video":
+            _answer(*_film(seconds))
+        else:
+            _answer(_listen(seconds), True)
     except CameraProblem as problem:
         _answer(why=str(problem))
     except ImportError:                          # PyAV is missing, or Windows' Smart App Control blocks it
