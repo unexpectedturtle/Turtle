@@ -1965,7 +1965,7 @@ def parse_daily(t: str):
     if re.fullmatch(r"how (?:long|much|many minutes) (?:did|have) i (?:focus|focused|study|studied|work|worked)"
                     r"(?: for)?(?: this week| today| lately)?|(?:my )?focus time(?: this week)?", t):
         return {"type": "focus_week"}
-    if config.WEATHER_CITY and re.fullmatch(r"(what's|what is|how's|how is|tell me)( the)? weather( like)?( today| now)?", t):
+    if config.WEATHER_CITY and re.fullmatch(r"((what's|what is|how's|how is|tell me) )?(the )?weather( like)?( today| now)?", t):
         return {"type": "weather"}
     return None
 
@@ -1975,9 +1975,11 @@ def parse_pc(t: str):
     t = re.sub(r"\b(please|for me|right now)\b", "", t)
     t = re.sub(r"^(?:(?:hey|okay|ok|so|now) )?(?:(?:can|could) you )?", "", re.sub(r"\s+", " ", t).strip()).strip()
     if re.fullmatch(r"(how much battery( do i have)?( (is )?left)?|(what's|what is|how's|how is|check)( my| the)?( laptop's)? battery( level| percentage| doing)?|"
-                    r"(my )?battery( level| percentage| status)?)", t):
+                    r"((my|the) )?((laptop|computer|pc)('s)? )?battery( level| percentage| status)?|is (it|(my|the) (laptop|computer|pc|battery)) (charging|plugged in))", t):
         return {"type": "laptop", "do": "battery"}
-    if re.fullmatch(r"(turn off|shut ?down|switch off|power off|restart|reboot|hibernate)( my| the)? (laptop|computer|pc)|put( my| the)? (laptop|computer|pc) (to sleep|in(to)? (sleep|hibernat\w+)( mode)?)", t):
+    if re.fullmatch(r"is (my|the) (laptop|computer|pc) locked", t):
+        return {"type": "answer", "text": "Yes, the laptop is locked." if pc.locked() else "No, the laptop is not locked."}
+    if re.fullmatch(r"(turn off|shut ?down|switch off|power off|restart|reboot|hibernate|sleep)( my| the)? (laptop|computer|pc)|shut ?down|reboot|put( my| the)? (laptop|computer|pc) (to sleep|in(to)? (sleep|hibernat\w+)( mode)?)", t):
         return {"type": "answer", "text": "I don't turn the laptop off, so you can't lose work by accident. I can lock it."}
     if re.fullmatch(r"lock( down)?( my| the)? (laptop|computer|pc|screen)|lock it", t):
         return {"type": "laptop", "do": "lock"}
@@ -2091,7 +2093,7 @@ def parse_alarm_off(t: str):
 def parse_reminder_control(t: str):
     """"What are my reminders", "do I have an alarm for 7", "cancel my alarm", "move my alarm to 8", "cancel the stretch reminder"."""
     if re.fullmatch(r"(what are|what's|list|read|show( me)?|tell me)( all)?( of)?( my| the)? (reminders|alarms|timers)|"
-                    r"(do i have|have i got) (any )?(reminders|alarms|timers)( set)?", t):
+                    r"(do i have|have i got) (any )?(reminders|alarms|timers)( set)?|(my )?(reminders|alarms|timers)", t):
         return {"type": "reminders", "do": "list"}
     if _MOVES.match(t):                           # "from five to seven" is no 6:55
         t = re.sub(rf"\bfrom ({'|'.join(HOURS)}) to ({'|'.join(HOURS)})\b(?! to\b)", lambda m: f"from {HOURS[m[1]]} to {HOURS[m[2]]}", t)

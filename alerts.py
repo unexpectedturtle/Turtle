@@ -581,6 +581,9 @@ class Alerts:
     # ------------------------------------------------------------ what you asked for
     def run(self, action) -> str:
         do, what = action.get("do"), action.get("what")
+        if what == "both":                                       # "turn off the alerts"
+            said = [self.run({**action, "what": one}) for one in (NAMES if do == "status" else ("password", "usb"))]
+            return " ".join(said) if do == "status" else said[0] if said[0] == said[1] else f"Okay, the password alerts and the USB alerts are {do}."
         name, are = NAMES[what]
         if do == "status":
             found = saved()
@@ -610,7 +613,7 @@ class Alerts:
 
 # ---------------------------------------------------------------- understanding what you said
 NAMES = {"password": ("the password alerts", "are"), "usb": ("the USB alerts", "are"), "report": ("the morning report", "is")}
-_WHAT = {"password": r"(?:(?:wrong )?(?:password|pin)(?: and (?:password|pin))? alerts?)", "usb": r"usb(?: (?:device|stick))? alerts?", "report": r"morning report"}
+_WHAT = {"password": r"(?:(?:wrong )?(?:password|pin)(?: and (?:password|pin))? alerts?)", "usb": r"usb(?: (?:device|stick))? alerts?", "report": r"morning report", "both": r"alerts"}
 
 
 def _clock(minutes: int) -> str:
@@ -640,11 +643,14 @@ def parse(text: str):
     t = re.sub(r"^(?:(?:okay|ok|please|now|(?:can|could|will|would) you) )+", "", t)
     t = re.sub(r"(?: (?:please|now|for me))+$", "", t)
     for what, words in _WHAT.items():
-        name = rf"(?:the |my )?{words}"
-        m = re.fullmatch(rf"(?:turn|switch) (on|off) {name}", t) or re.fullmatch(rf"(?:turn|switch) {name} (on|off)", t)
+        name = rf"(?:all )?(?:the |my )?{words}"
+        m = re.fullmatch(rf"(?:turn|switch) (on|off) {name}", t) or re.fullmatch(rf"(?:(?:turn|switch) )?{name} (on|off)", t)
         if m:
             return {"type": "alerts", "do": m[1], "what": what}
-        if re.fullmatch(rf"(?:are|is) {name} (?:on|off)", t):
+        m = re.fullmatch(rf"(?:(enable|activate)|disable|deactivate) {name}", t)
+        if m:
+            return {"type": "alerts", "do": "on" if m[1] else "off", "what": what}
+        if re.fullmatch(rf"(?:are|is) {name} (?:on|off)|{name} status", t):
             return {"type": "alerts", "do": "status", "what": what}
     m = re.fullmatch(r"(?:set|change|put|move|make) (?:the |my )?morning report(?: time)? (?:to|for|at) (.+)", t)
     if m and _minutes(m[1]) is not None:

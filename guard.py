@@ -273,7 +273,7 @@ class Guard:
 
 
 # ---------------------------------------------------------------- understanding what you said
-_LAPTOP = r"(?:(?:my|the|this) (?:laptop|computer|pc))"
+_LAPTOP = r"(?:(?:(?:my|the|this) )?(?:laptop|computer|pc))"
 _AWAY = (r"(?:(?:i'm|i am|im) (?:going away|going out|going|leaving|heading out|away|off)(?: (?:now|for a (?:while|bit|moment)|from (?:my|the) laptop))?(?: (?:so|and|then|please))* )?")
 _BACK = r"(?:while (?:i'm|i am|im) (?:away|gone|out|not here)|(?:until|till) (?:i'm|i am|im|i come|i get) back)"
 
@@ -290,21 +290,22 @@ def parse(text: str):
     def minutes(m):
         return 30 if m["half"] else (90 if m["more"] else 60) if m["hour"] else tools._minutes(m["span"]) if m["span"] else 0
     guard = r"(?:guard|look after|keep an eye on|watch(?: over)?|protect|take care of)"
-    m = re.fullmatch(rf"{_AWAY}(?:{guard} {_LAPTOP}|(?:start|begin) guarding(?: {_LAPTOP})?)(?: {_BACK})?(?: for (?:the next )?{span})?(?: {_BACK})?(?: please)?", t)
+    m = re.fullmatch(rf"{_AWAY}(?:{guard} {_LAPTOP}|(?:start|begin) (?:guarding(?: {_LAPTOP})?|(?:the )?guard))(?: {_BACK})?(?: (?:for )?(?:the next )?{span})?(?: {_BACK})?(?: please)?", t) \
+        or re.fullmatch(rf"guard (?:for )?(?:the next )?{span}(?: {_BACK})?", t)
     if m:
         return {"type": "guard", "do": "watch", **({"minutes": minutes(m)} if minutes(m) else {})}
     m = re.fullmatch(rf"(?:set|change|put|make) (?:the |my )?(?:laptop )?(?:guard|security (?:watch|system))(?: (?:time|timer))? (?:to|for|after) {span}", t) or \
-        re.fullmatch(rf"(?:always )?(?:guard {_LAPTOP}|start (?:the guard|guarding(?: {_LAPTOP})?)) after {span}(?: without (?:use|a touch))?", t)
+        re.fullmatch(rf"(?:always )?(?:guard {_LAPTOP}|start (?:(?:the )?guard|guarding(?: {_LAPTOP})?)) after {span}(?: without (?:use|a touch))?", t)
     if m:
         return {"type": "guard", "do": "minutes", "minutes": minutes(m)}
     system = r"(?:the |my )?(?:laptop )?(?:guard|security (?:watch|system))"
-    if re.fullmatch(rf"(?:turn|switch) on {system}|(?:turn|switch) {system} on|always guard {_LAPTOP}|guard {_LAPTOP} (?:always|every time)", t):
+    if re.fullmatch(rf"(?:turn|switch) on {system}|(?:turn|switch) {system} on|(?:enable|activate) {system}|{system} on|always guard {_LAPTOP}|guard {_LAPTOP} (?:always|every time)", t):
         return {"type": "guard", "do": "on"}
-    if re.fullmatch(rf"(?:turn|switch) off {system}|(?:turn|switch) {system} off|(?:never|don't|do not) guard {_LAPTOP}(?: any ?more)?", t):
+    if re.fullmatch(rf"(?:turn|switch) off {system}|(?:turn|switch) {system} off|(?:disable|deactivate) {system}|{system} off|(?:never|don't|do not) guard {_LAPTOP}(?: any ?more)?", t):
         return {"type": "guard", "do": "off"}
-    if re.fullmatch(rf"stop guarding(?: {_LAPTOP})?|stop (?:watching|protecting|looking after) {_LAPTOP}|stop {system}", t) \
+    if re.fullmatch(rf"stop guarding(?: {_LAPTOP})?|stop (?:watching|protecting|looking after) {_LAPTOP}|stop {system}|{system} stop", t) \
             or re.fullmatch(r"(?:hey |hi |hello )?(?:i'm|i am|im) back(?: (?:home|here|again))?", t) and current and current.watching():
         return {"type": "guard", "do": "stop"}
-    if re.fullmatch(rf"(?:is {system} (?:on|off|working|running)|are you (?:still )?(?:guarding|watching|looking after) {_LAPTOP}|{system} status)", t):
+    if re.fullmatch(rf"(?:is {system} (?:on|off|working|running)|are you (?:still )?(?:guarding|watching|looking after) {_LAPTOP}|is {_LAPTOP} (?:being )?guarded|{system} status)", t):
         return {"type": "guard", "do": "status"}
     return None

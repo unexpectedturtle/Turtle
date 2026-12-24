@@ -784,9 +784,11 @@ class Bot:
         contact = self.contacts().get(name)
         if not isinstance(contact, dict) or type(contact.get("id")) is not int or contact["id"] <= 0:
             return f"I don't have {name.title()} as a Telegram contact. Say \"add a Telegram contact called {name}\"."
-        words = words.strip()[:500]
+        words = words.strip()
         if not words:
             return "What should I say?"
+        if len(words) > 500:                                 # half a message can mean something else: all of it or nothing
+            return "That message is too long, so I didn't send it. Please keep it under 500 letters."
         now = time.time()
         self.sent_times = [t for t in self.sent_times if now - t < 3600]
         if len(self.sent_times) >= 20:

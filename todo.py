@@ -249,13 +249,13 @@ def parse(raw: str):
             what = "Buy " + what
         return {"type": "todo", "do": "add", "text": what}
     m = re.fullmatch(r"(?:(?:add|make|create) )?(?:a )?(?:new )?(?:task|to[- ]?do)(?:\s*[:,]\s*| to | called )(.+)", raw, re.IGNORECASE) \
-        or re.fullmatch(r"(?:add|make|create) an? (?:new )?(?:task|to[- ]?do) (?!(?:for|on|in|at|about|and|list|called)\b|to\b)(.+)", raw, re.IGNORECASE)
+        or re.fullmatch(r"(?:add|(?:add|make|create) an?) (?:new )?(?:task|to[- ]?do) (?!(?:for|on|in|at|about|and|list|called|bar|manager)\b|to\b)(.+)", raw, re.IGNORECASE)
     if m:
         return {"type": "todo", "do": "add", "text": m.group(1)}
     if re.fullmatch(rf"(?:what(?:'s| is)(?: left)? on|read(?: me)?|tell me|check) {LIST}|what(?:'s| is) {LIST}|"
                     r"what(?:'s| is) left(?: to do)?|what (?:do i have|have i got|else do i have) (?:left )?to do(?: today)?|"
                     rf"how many (?:tasks|things|items|to[- ]?dos) (?:are there|are|do i (?:still )?have|have i got)(?: left| still)?(?: (?:on|in) {LIST}| to do| left)?(?: today)?|"
-                    r"what(?:'s| are) my (?:tasks|to[- ]?dos)|what should i do (?:today|next)", low):
+                    r"(?:what(?:'s| are) )?my (?:tasks|to[- ]?dos)|tasks|to[- ]?dos?|what should i do (?:today|next)", low):
         return {"type": "todo", "do": "read"}
     if re.fullmatch(rf"(?:show|open)(?: me)? {LIST}", low):
         return {"type": "todo", "do": "show"}

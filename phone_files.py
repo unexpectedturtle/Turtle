@@ -56,10 +56,13 @@ def sendable(path: Path) -> bool:
         return False
 
 
+_LAST_DOWNLOAD = re.compile(r"(?:my |the )?(?:last|latest|newest) (?:download(?:ed file)?|file(?: (?:that )?i(?:'ve| have)? downloaded)?)", re.I)
+
+
 def find(query: str):
     """(path, None) or (None, why not)."""
     query = query.strip()
-    if re.fullmatch(r"(?:my |the )?(?:last|latest|newest) download(?:ed file)?", query, re.I):
+    if _LAST_DOWNLOAD.fullmatch(query):
         found = [files.newest_download()]
     elif re.fullmatch(r"(?:my |the )?(?:last|latest|newest) screen ?shot", query, re.I):
         found = pc.screenshots()[-1:]
@@ -152,6 +155,7 @@ _THING = (r"(?:files?|documents?|docs?|pdfs?|photos?|pictures?|images?|videos?|s
 _ENDING = rf"\S.*\.(?:{'|'.join(sorted(ending[1:] for ending in files.SAFE))})"                      # "taxes.pdf"
 # "my homework", "the invoice from March"; not "the ticket prices"
 _ONE_FILE = re.compile(rf"(?:my|the) (?:\S+ ){{0,5}}?{_THING}(?: (?:from|about|for|of|on|with|in|called|named) .+)?|{_ENDING}", re.I)
+_PAPER = re.compile(r"cv|resume|homework|essay|invoice|receipt|contract|ticket|thesis|passport|diploma|timetable|certificate|presentation|spreadsheet|slides", re.I)
 _NO_FILE = re.compile(r"\b(?:message|text(?! files?\b| documents?\b)|note|voice|reminders?|timers?|alarms?|saying|that says|(?:weather|news|traffic|battery|status|security|morning|night|overnight) report)\b", re.I)
 
 
@@ -222,6 +226,8 @@ def parse(t: str, remote=False):
     t = re.sub(r"^(?:hey )?turtle[\s,.!]+(?:(?:please |(?:can|could) you )+)?", "", t, flags=re.I)
     t = re.sub(r"^(?:no|okay|ok|yes),? (?=send\b)", "", t, flags=re.I)
     t = re.sub(r",? please$", "", t, flags=re.I)
+    if remote:
+        t = re.sub(r"(?<=\S )send$", "send it", t, flags=re.I)              # "take a screenshot and send"
     to = r"(?: (?:(?:to|on|over|via|by|through) (?:my |the )?(?:phone|telegram(?: bot)?|mobile)|to me))"
     if re.fullmatch(r"(?:let|allow) my phone (?:to )?(?:get|fetch|ask for|have) (?:my )?(?:files|files and screenshots)", t, re.I):
         return "files_on", ""
@@ -247,7 +253,7 @@ def parse(t: str, remote=False):
     screen = r"(?:screen ?shot(?: of (?:my |the )?(?:screen|laptop|computer|pc))?|(?:picture|photo|image) of (?:my |the )?(?:(?:laptop|computer|pc)(?:'s)? )?screen)"
     verbs = r"(?:send|take and send|get|give|show)" if remote else r"(?:send|take and send)"
     if re.fullmatch(rf"{verbs}(?: me)? (?:an? |the )?{screen}(?:{to})?|{screen}{to}|take (?:an? |the )?{screen}(?: (?:from|of|on) (?:my |the )?(?:laptop|computer|pc))?,?(?: and| then)* send (?:it|me it|it to me|to me|me)(?:{to})?", t, re.I) \
-            or remote and re.fullmatch(r"show me (?:my|the) (?:(?:laptop|computer|pc)(?:'s)? )?screen", t, re.I):
+            or remote and re.fullmatch(r"(?:show|send)(?: me)? (?:my|the) (?:(?:laptop|computer|pc)(?:'s)? )?screen", t, re.I):
         return "screenshot", ""
     shot = r"(?:the |my |this |that )?(?:(?:last|latest|newest) )?screen ?shot"          # "the screenshot, the last screenshot,"
     if re.fullmatch(rf"send(?: me)? {shot}(?:,? {shot})*(?:,?{to})?", t, re.I) and re.search(r"\b(?:this|that|last|latest|newest)\b", t, re.I):
@@ -260,5 +266,10 @@ def parse(t: str, remote=False):
         return "send_file", found[1]
     found = re.fullmatch(r"(?:send me|(?:get|give|bring|show) me|can i (?:have|get|see)) (.+)" if remote else r"send me (.+)", t, re.I)
     if found and _ONE_FILE.fullmatch(found[1]) and not _NO_FILE.search(found[1]):
+        return "send_file", found[1]
+    found = remote and re.fullmatch(r"send(?: me)? (.+)", t, re.I)          # "send my CV", written on the phone: to whom else?
+    if found and _LAST_DOWNLOAD.fullmatch(found[1]):
+        return "send_file", "the last download"
+    if found and (_ONE_FILE.fullmatch(found[1]) and not _NO_FILE.search(found[1]) or _PAPER.fullmatch(found[1])):
         return "send_file", found[1]
     return None
