@@ -341,7 +341,7 @@ for words, do in (("/guard on", "on"), ("/guard 30", "watch"), ("/guard for 2 ho
     seen = []
     tools.UI_HOOKS["guard"] = lambda action: seen.append(action) or "ok"
     said = real_bot.answer(words)
-    assert [a["do"] for a in seen] == ([do] if do else []) and (do or said.startswith("Write it like this")), (words, seen, said)
+    assert [a["do"] for a in seen] == ([do] if do else []) and (do or "you can write a time" in said), (words, seen, said)
 tools.UI_HOOKS["guard"] = watch.run
 brain.Brain.ask = lambda self, prompt, system=None: {"say": "Okay.", "actions": [{"type": "guard", "do": "off"}]}
 assert real_bot.answer("something only the AI understands").startswith(brain.NOT_FROM_PHONE) and guard.saved()["on"]

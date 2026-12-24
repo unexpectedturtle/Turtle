@@ -171,9 +171,9 @@ All of these are on, and each can be switched off.
 - *"Turn off the USB alerts"*, *"turn off the password alerts"*, *"turn off the morning report"*, *"set the morning report to 7:30"*, *"are the USB alerts on?"*. While the guard is armed or the laptop is locked, a voice Turtle doesn't know can't switch any off, move the report or hear it.
 - Without a linked phone you only get the pop-ups. What happened is kept for 14 days in `data/happened.json`.
 
-The buttons under the chat do the common things: to-do list, reminders, calendar, briefing, laptop status, battery,
-"Add a task" and "Remind me". Type `/` for commands: /today, /todo, /add, /done, /focus, /disk, /news, /remind, /reminders, /calendar, /note,
-/notes, /status, /battery, /open, /play, /photo, /guard, /report, /help, /off. A reminder set from the phone is also sent to the phone when it comes due; say *"send my reminders to Telegram too"* at the laptop to get every reminder and timer there.
+The buttons under the chat are for every day: to-do list, "Add a task", reminders, "Remind me", calendar, briefing, screenshot, photo, lock, guard, status
+and battery. Type `/` to see all commands. Each one works on its own: send only `/remind` or `/volume` and Turtle asks what it needs. You can also write it in one go,
+like `/volume 30`. A reminder set from the phone is also sent to the phone when it comes due; say *"send my reminders to Telegram too"* at the laptop to get every reminder and timer there.
 Say *"call my phone"* at the laptop and Turtle sends its own voice to your phone as a voice message (Telegram bots cannot make real calls); *"call my phone and say dinner is ready"* makes it say that.
 *"Add a Telegram contact called Anna"* gives a six-digit code; she sends it to your bot (once, within ten minutes). After that, *"send Anna a message saying I'm late"* or *"send Anna a voice message saying dinner is ready"* reaches her as "Message from Turtle". Contacts can only receive: what they write is never carried out, and they can send /stop to stop it. *"Forget Telegram contact Anna"* removes her.
 Every message is written in `data/telegram_log.txt`. *"Stop the Telegram bot"* switches it off (also from the phone);

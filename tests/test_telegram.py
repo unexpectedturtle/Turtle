@@ -91,14 +91,17 @@ try:
     assert message("how is my laptop doing") == "Processor at 3 percent."
 
     # ------------------------------------------------------------ the buttons
-    for label, sentence in telegram_bot.MENU.items():
+    for label, command in {**telegram_bot.MENU, **telegram_bot.OLD_MENU}.items():
+        assert command[1:] in dict(telegram_bot.COMMANDS), label
+        assert message(label) not in (None, brain.NOT_FROM_PHONE, "Opening Notion.", telegram_bot.HELP), (label, sent[-1])
+        bot.asking = None
+    for name, sentence in telegram_bot.SAY.items():
         action = tools.quick_reply(sentence, remote=True)
-        assert action and all(brain.from_phone(a) or a["type"] == "dashboard" for a in action[1]), (label, action)
-        assert message(label) not in (None, brain.NOT_FROM_PHONE, "Opening Notion."), (label, sent[-1])
+        assert action and all(brain.from_phone(a) or a["type"] in ("dashboard", "night_report") for a in action[1]), (name, action)
     assert "Pick a button" in message("/menu")
     assert "What should I add" in message("Add a task")
     assert "call the bank" in message("call the bank").lower() and "call the bank" in " ".join(todo.open_tasks()).lower()
-    assert "When" in message("Remind me").title() and "remind you" in message("drink water in 30 minutes")
+    assert "when" in message("Remind me") and "remind you" in message("drink water in 30 minutes")
     message("Add a task")
     message("My reminders")                                                  # changed your mind: nothing is added
     assert bot.asking is None and len(todo.open_tasks()) == 2
@@ -108,12 +111,13 @@ try:
     for name, _ in telegram_bot.COMMANDS:
         if name != "off":
             assert message("/" + name) not in (None, brain.NOT_FROM_PHONE, "Opening Notion."), (name, sent[-1])
-    bot.asking = None
+            assert name == "help" or sent[-1] != telegram_bot.HELP, name          # /check was on the list, and only showed the list
+        bot.asking = None
     assert "pay rent" in message("/add pay rent").lower() and any("pay rent" in t.lower() for t in todo.open_tasks())
     assert "Noted" in message("/note remember the cable") and "cable" in message("/notes").lower()
     assert "remind you" in message("/remind call mom in 15 minutes")
     assert "pay rent" in message("/todo@some_bot").lower()
-    assert "Write it like this" in message("/done")
+    assert message("/done") == "Which task is done?"
     assert "pay rent" in message("/done pay rent").lower() and not any("pay rent" in t.lower() for t in todo.open_tasks())
     message("/add pay rent")
     opened.clear()                                                           # finishing the last task makes the turtle cheer
@@ -323,8 +327,8 @@ for command, expect in (("/volume 30", "volume"), ("/brightness 60", "brightness
     assert bot.answer(command) == "ok", command
     got = tools.quick_reply(sent_to_brain[0], remote=True)
     assert got and got[1][0]["type"] in ("laptop", "media") and brain.from_phone(got[1][0]), (command, sent_to_brain, got)
-assert "/volume 30" in bot.answer("/volume") and "/volume 30" in bot.answer("/volume loud; rm -rf")
-assert "/mode turbo" in bot.answer("/mode")
+assert "0 to 100" in bot.answer("/volume") and "0 to 100" in bot.answer("/volume loud; rm -rf") and "turbo" in bot.answer("/mode")
+bot.asking = None
 assert "/volume" in telegram_bot.HELP and "/lock" in telegram_bot.HELP
 assert len(telegram_bot.COMMANDS) <= 100 and all(len(d) <= 256 and n.islower() for n, d in telegram_bot.COMMANDS)
 print("laptop controls from the phone: ok")
@@ -332,7 +336,7 @@ print("laptop controls from the phone: ok")
 # ---- a button that waits for your words doesn't wait for ever
 bot.asking, heard = None, []
 bot.turtle.handle = lambda words: heard.append(words) or ("ok", [])
-assert bot.answer("Add a task") == telegram_bot.ASK["Add a task"][0]
+assert bot.answer("Add a task") == telegram_bot.ASK["add"][0]
 bot.answer("buy milk")
 assert heard == ["add buy milk to my to-do list"]
 bot.answer("Add a task")

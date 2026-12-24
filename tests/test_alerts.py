@@ -595,7 +595,7 @@ for control in (False, True):
     telegram_bot.change(phone_control=control)
     for words in ("/report", "what happened overnight"):
         assert "SECRETSTICK" in phone.answer(words) and phone.turtle.private, (words, control)
-assert ("report", "Morning report: what happened overnight") in telegram_bot.COMMANDS
+assert ("report", "What happened overnight") in telegram_bot.COMMANDS
 brain.Brain.ask = lambda self, prompt, system=None: {"say": "Okay.", "actions": [{"type": "night_report"}, {"type": "alerts", "do": "time", "what": "report", "minutes": 0}]}
 for control in (False, True):
     telegram_bot.change(phone_control=control)

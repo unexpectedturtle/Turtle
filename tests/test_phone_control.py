@@ -83,7 +83,8 @@ for words, job, value in (("open spotify", "open_app", "spotify"), ("Open WhatsA
     said = write(words)
     assert [a["type"] for a in ran] == [job] and value in [v.lower() if isinstance(v, str) else v for v in ran[0].values()], (words, said, ran)
     assert "Telegram" not in said, (words, said)
-assert "Write it like this" in write("/open") and "Write it like this" in write("/play") and not ran
+assert write("/open") == "Which app or website?" and write("/play") == "Which song or artist?" and not ran
+bot.asking = None
 
 # ---- several wishes in one message; the picture comes last, and really comes
 said = write("open spotify, take a screenshot and send it to me")

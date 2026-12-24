@@ -54,41 +54,44 @@ MEMORY = re.compile(r"^(?:please )?(?:(?:can|could) you )?(?:forget|call me|my n
                     r"remember(?! to\b)|delete (?:my|your) memory)\b", re.I)
 
 
-# The buttons under the chat: what is shown, and the sentence it says for you.
-MENU = {"My to-do list": "what's on my to-do list", "My reminders": "what are my reminders",
-        "My calendar": "what's on my calendar today", "Morning briefing": "give me my briefing",
-        "Laptop status": "how is my laptop doing", "Battery": "battery", "Focus time": "how long did i focus this week",
-        "Disk space": "what is filling my disk", "Security news": "cybersecurity news"}
-# Buttons that need one more message from you: (what to ask, how your words become the request).
-ASK = {"Add a task": ("What should I add to your to-do list?", lambda words: f"add {words} to my to-do list"),
-       "Remind me": ("What, and when? For example: call mom at 5 pm",
-                     lambda words: "remind me " + (words if re.match(r"(to|at|in|on|tomorrow|every)\b", words, re.I)
-                                                   else f"to {words}"))}
-# The "/" commands: a button's name, or what the words after the command turn into.
-SHORT = {"today": "Morning briefing", "todo": "My to-do list", "reminders": "My reminders", "calendar": "My calendar",
-         "status": "Laptop status", "battery": "Battery", "focus": "Focus time", "disk": "Disk space", "news": "Security news", "add": "Add a task", "remind": "Remind me"}
-# Laptop controls: "/volume 30" says "set the volume to 30" for you. (command: sentence, what to write when the number is missing)
-LAPTOP = {"volume": ("set the volume to {}", "Write it like this: /volume 30"),
-          "brightness": ("set the screen brightness to {}", "Write it like this: /brightness 60"),
-          "mode": ("{} mode", "Write it like this: /mode turbo (or silent, balanced, performance)"),
-          "keys": ("keyboard light {}", "Write it like this: /keys off, /keys 50, /keys red or /keys rainbow"),
-          "report": ("morning report", None),
-          "louder": ("volume up", None), "quieter": ("volume down", None), "previous": ("previous song", None),
-          "mute": ("mute", None), "lock": ("lock the laptop", None), "screenshot": ("take a screenshot", None),
-          "open": ("open {}", "Write it like this: /open spotify"), "play": ("play {}", "Write it like this: /play Bohemian Rhapsody"),
-          "pause": ("pause the music", None), "next": ("next song", None)}
-COMMANDS = [("today", "Morning briefing"), ("report", "Morning report: what happened overnight"), ("todo", "My to-do list"), ("add", "Add a task: /add buy milk"),
-            ("done", "Finish a task: /done buy milk"),
-            ("remind", "Remind me: /remind call mom at 5 pm"), ("reminders", "My reminders"), ("calendar", "Today's calendar"),
-            ("note", "Save a note: /note buy a cable"), ("notes", "Read my notes"), ("status", "How is my laptop"),
-            ("battery", "Battery level"), ("focus", "Focus time this week"), ("disk", "What fills the disk"), ("news", "Three security headlines"),
-            ("volume", "Sound: /volume 30"), ("louder", "Sound a bit louder"), ("quieter", "Sound a bit quieter"), ("brightness", "Screen: /brightness 60"), ("mode", "Laptop mode: /mode turbo"),
-            ("keys", "Keyboard light: /keys 50"), ("mute", "Mute (to undo it, write: unmute)"), ("lock", "Lock the laptop"), ("guard", "Guard the laptop: /guard, /guard 2 hours, /guard off"),
-            ("open", "Open an app: /open spotify"), ("play", "Play a song: /play Bohemian Rhapsody"),
-            ("screenshot", "A picture of the screen"), ("photo", "A photo with the laptop's camera"), ("file", "Send me a file: /file my CV"), ("check", "Check Turtle is working"), ("pause", "Pause the music"), ("next", "Next song"), ("previous", "Previous song"), ("help", "What I can do"), ("off", "Switch the bot off")]
+# The "/" commands that need nothing more from you, and the sentence each one says for you.
+SAY = {"today": "give me my briefing", "report": "morning report", "todo": "what's on my to-do list", "reminders": "what are my reminders",
+       "calendar": "what's on my calendar today", "notes": "read my notes", "status": "how is my laptop doing", "battery": "battery",
+       "focus": "how long did i focus this week", "disk": "what is filling my disk", "news": "cybersecurity news", "check": "check yourself",
+       "louder": "volume up", "quieter": "volume down", "mute": "mute", "lock": "lock the laptop", "screenshot": "take a screenshot",
+       "pause": "pause the music", "next": "next song", "previous": "previous song"}
+# The ones that need a few words: (what Turtle asks when you send only the command, how your words become the request).
+ASK = {"add": ("What should I add to your to-do list?", lambda words: f"add {words} to my to-do list"),
+       "done": ("Which task is done?", lambda words: f"mark {words} as done"),
+       "remind": ("What should I remind you of, and when?",
+                  lambda words: "remind me " + (words if re.match(r"(to|at|in|on|tomorrow|every)\b", words, re.I) else f"to {words}")),
+       "note": ("What should I write down?", lambda words: f"take a note {words}"),
+       "open": ("Which app or website?", lambda words: f"open {words}"),
+       "play": ("Which song or artist?", lambda words: f"play {words}"),
+       "file": ("Which file should I send you?", lambda words: f"send me the file called {words}"),
+       "volume": ("How loud, from 0 to 100?", lambda words: f"set the volume to {words}"),
+       "brightness": ("How bright, from 0 to 100?", lambda words: f"set the screen brightness to {words}"),
+       "mode": ("Which mode: silent, balanced, performance or turbo?", lambda words: f"{words} mode"),
+       "keys": ("Which light for the keyboard: off, on, a number from 0 to 100, or a color?", lambda words: f"keyboard light {words}")}
+EXACT = ("volume", "brightness", "mode", "keys")          # a number or a name: anything else is no answer to the question
+# The buttons under the chat: what you need on an ordinary day. The rest is in the "/" menu.
+MENU = {"To-do list": "/todo", "Add a task": "/add", "Reminders": "/reminders", "Remind me": "/remind", "Calendar": "/calendar", "Briefing": "/today",
+        "Screenshot": "/screenshot", "Photo": "/photo", "Lock": "/lock", "Guard": "/guard", "Status": "/status", "Battery": "/battery"}
+# The buttons before those: a phone shows the old ones until Turtle's next message.
+OLD_MENU = {"My to-do list": "/todo", "My reminders": "/reminders", "My calendar": "/calendar", "Morning briefing": "/today", "Laptop status": "/status",
+            "Focus time": "/focus", "Disk space": "/disk", "Security news": "/news"}
+COMMANDS = [("today", "Morning briefing"), ("report", "What happened overnight"), ("todo", "Show my to-do list"), ("add", "Add a task"), ("done", "Finish a task"),
+            ("remind", "Set a reminder"), ("reminders", "Show my reminders"), ("calendar", "Show today's calendar"), ("note", "Save a note"), ("notes", "Read my notes"),
+            ("screenshot", "Send a picture of the screen"), ("photo", "Send a photo from the camera"), ("file", "Send me a file"),
+            ("lock", "Lock the laptop"), ("guard", "Guard the laptop"), ("status", "How the laptop is doing"), ("battery", "Battery level"),
+            ("open", "Open an app or website"), ("play", "Play a song"), ("pause", "Pause the music"), ("next", "Next song"), ("previous", "Previous song"),
+            ("volume", "Set the volume"), ("louder", "A bit louder"), ("quieter", "A bit quieter"), ("mute", "Mute the sound"),
+            ("brightness", "Set the screen brightness"), ("mode", "Change the laptop mode"), ("keys", "Change the keyboard light"),
+            ("focus", "Focus time this week"), ("disk", "What fills the disk"), ("news", "Security news"), ("check", "Check that Turtle works"),
+            ("help", "Show all commands"), ("off", "Switch the bot off")]
 HELP = "\n".join(f"/{name} - {what}" for name, what in COMMANDS) + "\n\nOr just write to me."
-LABELS = [*MENU, *ASK]
-KEYBOARD = {"keyboard": [[{"text": label} for label in LABELS[i:i + 2]] for i in range(0, len(LABELS), 2)],
+LABELS = list(MENU)
+KEYBOARD = {"keyboard": [[{"text": label} for label in LABELS[i:i + 3]] for i in range(0, len(LABELS), 3)],
             "resize_keyboard": True, "is_persistent": True}
 
 
@@ -183,7 +186,7 @@ class Bot:
         self.turtle.recheck = self._rights
         self.turtle.remote = True            # its own brain: nothing is shared with what you say at the laptop
         self._stop = None
-        self.asking, self.asked_at = None, 0.0     # the button that is waiting for your words, and since when
+        self.asking, self.asked_at = None, 0.0     # the command that is waiting for your words, and since when
         self.strangers, self.told_offline = set(), 0.0
         self.code = None                     # (the code, when it was made, tries left)
         self.contact_code = None             # (code, made, tries left, name): someone you are adding as a contact
@@ -378,11 +381,9 @@ class Bot:
             return self.send(token, chat["id"], "I can only read written and voice messages.")
         write_log(f"you: {'(something to type)' if TYPING.search(text) else text}")
         self.turtle.private = False
-        # while a button waits for your words ("Add a task"), they are not a request for a file
-        if time.time() - self.asked_at > ASK_LIFE:           # you did something else in between
-            self.asking = None
-        sent = None if self.asking and not text.startswith("/") else self.wants_file(token, chat["id"], text)
-        answer = sent if sent is not None else self.answer(text)
+        whole = self.whole(text)
+        sent = self.wants_file(token, chat["id"], whole)
+        answer = sent if sent is not None else self.answer(whole)
         reply = heard + answer
         write_log(f"turtle: {'(private)' if self.turtle.private else answer if TYPING.search(text) else reply}")       # what is on your screen or in your messages
         self.send(token, chat["id"], reply)
@@ -427,7 +428,7 @@ class Bot:
                 found = ("photo", "")
             elif name == "file":
                 if not rest:
-                    return "Write it like this: /file my CV"
+                    return None                                  # answer() asks which one
                 found = ("send_file", rest)
             else:
                 return None
@@ -618,57 +619,54 @@ class Bot:
         threading.Thread(target=go, daemon=True).start()
         return f"Okay. Sending {name.title()} a {'voice message' if voice else 'message'}: {words}"
 
+    @staticmethod
+    def _fits(name, words) -> bool:
+        """Can these words follow this command? "/volume loud; calc" can not."""
+        if name not in EXACT:
+            return len(words) <= (100 if name in ("open", "play") else LONGEST) and (name not in ("open", "play") or "\n" not in words)
+        found = tools.quick_reply(ASK[name][1](words), remote=True) if re.fullmatch(r"[A-Za-z0-9 %.]{1,25}", words) else None
+        return bool(found and found[1]) and all(action.get("type") == "laptop" for action in found[1])
+
+    def whole(self, text: str) -> str:
+        """A button is the command behind it, and your answer to "Which song?" belongs to the command that asked."""
+        asked, self.asking = self.asking if time.time() - self.asked_at <= ASK_LIFE else None, None
+        if text in MENU or text in OLD_MENU:
+            return MENU.get(text) or OLD_MENU[text]
+        if not asked or text.startswith("/") or not self._fits(asked, text):
+            return text
+        if re.fullmatch(r"(?:no,? )?(?:never ?mind|cancel|cancel (?:it|that)|forget it|nothing|stop)[.!]?", text, re.I):
+            return "never mind"
+        return f"/{asked} {text}"
+
     def answer(self, text: str) -> str:
         if re.fullmatch(r"(?:please )?(?:stop|turn off|switch off)(?: the)? telegram(?: bot)?[.!]?", text, re.I):
             self.stop(for_good=True)
             return "The Telegram bot is off. Turn it on again at the laptop."
-        asked, self.asking = self.asking if time.time() - self.asked_at <= ASK_LIFE else None, None
-        own = bool(asked)                        # your own words for a button: not a command about memory
-        if text.startswith("/"):
+        text = self.whole(text)
+        own = text.startswith("/")               # a command's own words are no order about memory
+        if own:
             name, _, rest = text[1:].partition(" ")
             name, rest = name.split("@")[0].lower(), rest.strip()   # "/todo@my_bot" works too
             if name in ("start", "menu"):
                 return "Hello! Pick a button, type / for the commands, or just write to me."
             if name == "off":
                 return self.answer("stop the telegram bot")
-            if name == "notes":
-                text, asked = "read my notes", None
-            elif name == "done":
-                if not rest:
-                    return "Write it like this: /done call the bank"
-                text, own, asked = f"mark {rest} as done", True, None
-            elif name == "note":
-                if not rest:
-                    return "Write it like this: /note buy a cable"
-                text, own, asked = f"take a note {rest}", True, None
-            elif name == "guard":
+            if name == "guard":
                 import guard
                 words = rest.lower().strip(" .!")
                 text = {"": "guard my laptop", "off": "stop guarding my laptop", "stop": "stop guarding my laptop", "on": "turn on the guard", "status": "is the guard on"}.get(
                     words, f"guard my laptop for {re.sub(r'^for ', '', words)}{' minutes' if words.isdigit() else ''}")
-                own, asked = True, None
                 if not guard.parse(text):
-                    return "Write it like this: /guard, /guard 2 hours, /guard on or /guard off"
-            elif name in LAPTOP:
-                sentence, usage = LAPTOP[name]
-                if usage and not re.fullmatch(r"[^\n]{1,100}" if name in ("open", "play") else r"[A-Za-z0-9 %.]{1,25}", rest or ""):
-                    return usage
-                text, own, asked = sentence.format(rest), True, None
-            elif name in SHORT:
-                label = SHORT[name]
-                if label in ASK and rest:
-                    text, own, asked = ASK[label][1](rest), True, None
-                else:
-                    text, asked = label, None
+                    return "After /guard you can write a time, on, off or status."
+            elif name in SAY:
+                text = SAY[name]
+            elif name in ASK:
+                if not rest or not self._fits(name, rest):
+                    self.asking, self.asked_at = name, time.time()
+                    return ASK[name][0]
+                text = ASK[name][1](rest)
             else:
                 return HELP
-        if text in ASK:
-            self.asking, self.asked_at = text, time.time()
-            return ASK[text][0]
-        if text in MENU:
-            text = MENU[text]
-        elif asked:
-            text = ASK[asked][1](text)
         if not own and MEMORY.search(text):
             return "Changing what I remember only works at the laptop."
         try:
