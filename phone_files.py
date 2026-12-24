@@ -177,6 +177,10 @@ def seconds(words: str):
     return round(min(tools._minutes(t) * 60, 10 ** 6))
 
 
+# the laptop itself, not its camera or its microphone
+_ON_THE_LAPTOP = re.compile(r"\b(?:with|from|using|on) (?:(?:my|the) )?(?:laptop|computer|pc)\b(?!'s| (?:web ?cam|camera|microphone|mic))", re.I)
+
+
 def _recording(t: str, cam: str, device: str, send: str):
     """("video" or "sound", the seconds that were asked for) for a sentence that clearly asks for one, else None."""
     import tools
@@ -199,6 +203,8 @@ def _recording(t: str, cam: str, device: str, send: str):
              rf"(?:record {one}|send(?: me)? {new}){long}(?: of)?(?: the)? {heard}{mic}{send}|"
              rf"(?:(?:record|make|take) {one}|send(?: me)? {new}){long} {heard} recording{mic}{send}|"
              rf"(?:record|make|take) {one}{heard} recording{mic}{send}")
+    if _ON_THE_LAPTOP.search(t) and re.match(r"(?:send|(?:take|make)(?: and send)?(?: me)? the)\b", t, re.I):
+        return None                                             # "take the video from my laptop and send it to me": it is there already
     for do, pattern, usual in (("video", video, 5), ("sound", sound, 10)):
         if re.fullmatch(pattern, t, re.I):
             asked = re.search(long, t, re.I)
@@ -234,7 +240,8 @@ def parse(t: str, remote=False):
     if recording:
         return recording
     if re.fullmatch(rf"(?:send|take and send)(?: me)? {shot}(?:{to})?|{shot}{to}|take {shot},?(?: and| then)* send (?:it|me it|it to me|to me|me)(?:{to})?", t, re.I) \
-            or remote and re.fullmatch(rf"(?:take|get|give|show)(?: me)? (?:{shot}|{cam})|"
+            or remote and not (_ON_THE_LAPTOP.search(t) and re.match(r"send\b", t, re.I)) and re.fullmatch(
+                                       rf"(?:take|get|give|show)(?: me)? (?:{shot}|{cam})|"
                                        rf"(?:(?:take|send(?: me)?)(?: an?| another)?(?: quick| new)? (?:photo|picture|selfie)|make(?: an?)? (?:photo|selfie))(?: (?:with|from|using) {device})?{send}", t, re.I):
         return "photo", ""
     screen = r"(?:screen ?shot(?: of (?:my |the )?(?:screen|laptop|computer|pc))?|(?:picture|photo|image) of (?:my |the )?(?:(?:laptop|computer|pc)(?:'s)? )?screen)"

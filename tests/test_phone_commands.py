@@ -132,3 +132,25 @@ clock._save()
 again = tools.Reminders(config.DATA_DIR / "two.json")
 assert len(again.items) == 3 and len(again.pop_due()) == 2 and len(tools.Reminders(config.DATA_DIR / "two.json").items) == 1
 print("two alarms and restart: ok")
+
+# no Wi-Fi yet when the laptop starts: the bot's name and its "/" menu follow as soon as there is a connection
+for broken_for, told in ((0, 1), (3, 1), (10 ** 6, 0)):
+    asked, done, stop = [], [], threading.Event()
+    menu_bot = telegram_bot.Bot(tools.Reminders())
+
+    def call(token, method, **values):
+        asked.append(method)
+        if len(asked) > 60:
+            stop.set()
+        if method == "getUpdates":
+            return []
+        if asked.count("getMe") <= broken_for:
+            raise ConnectionError("no Wi-Fi yet")
+        done.append(method)
+        return {"username": "turtle_bot"} if method == "getMe" else True
+    menu_bot.call = call
+    telegram_bot.change(username="")
+    menu_bot._loop(TOKEN, stop)
+    assert done.count("setMyCommands") == told and (telegram_bot.settings()["username"] == "turtle_bot") == bool(told), (broken_for, done)
+    assert asked.count("getMe") <= 12, "it must give up after a while"
+print("the menu after a start without Wi-Fi: ok")

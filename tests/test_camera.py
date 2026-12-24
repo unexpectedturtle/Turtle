@@ -239,7 +239,7 @@ for words in ("open the camera", "send me the photo from my trip", "take a photo
               "remind me to take a photo with my camera"):
     got = tools.quick_reply(words)
     assert not got or not any(a.get("do") == "photo" for a in got[1]), (words, got)
-for words in ("make a picture", "make me a picture of a cat", "take a photo from my trip", "send me the photo", "take a photo of my passport", "send the photo", "take a photo and send it to Anna", "don't take a photo", "how do I take photo",
+for words in ("send me a photo from my laptop", "send photo from my computer", "take the photo from my laptop and send it to me", "make a picture", "make me a picture of a cat", "take a photo from my trip", "send me the photo", "take a photo of my passport", "send the photo", "take a photo and send it to Anna", "don't take a photo", "how do I take photo",
               "remind me to take photo"):
     got = tools.quick_reply(words, remote=True)
     assert not got or not any(a.get("do") == "photo" for a in got[1]), (words, got)

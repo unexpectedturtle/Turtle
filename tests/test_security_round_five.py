@@ -45,6 +45,9 @@ assert now.KEEP_TALKS is False and len(told) == 1 and "conversations" in told[0]
 settings.save({"VOICE_MATCH": 0.6})                                  # the Settings window showed it as off, and saves only what you changed
 assert start().KEEP_TALKS is False
 settings.FILE.write_text('{"KEEP_TALKS": fal', "utf-8")
+settings.reset()                                                     # back to the standard settings: this stays off, as if the file could be read
+assert start().KEEP_TALKS is False
+settings.FILE.write_text('{"KEEP_TALKS": fal', "utf-8")
 settings.save({"KEEP_TALKS": True})                                  # you ticked it
 assert start().KEEP_TALKS is True
 

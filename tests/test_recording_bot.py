@@ -165,13 +165,27 @@ reset()
 assert "video" in write("video").lower() and not asked and not events, (sent, events)
 
 # ---- "stop" ends it at once, and nothing is sent
-for words in ("stop", "Stop recording", "stop the video", "cancel the video", "please stop filming", "stop it now", "/stop", "cancel", "turn off the camera", "stop the microphone", "enough"):
+for words in ("stop", "Stop recording", "stop the video", "cancel the video", "please stop filming", "stop it now", "/stop", "cancel", "turn off the camera", "stop the microphone", "enough", "stop filming me", "stop recording me",
+              "Stop, please.", "stop filming the room", "please stop it, now"):
     reset()
     hold.clear()
     write("/video 60")
     said = write(words)
     done()
     assert "stopped" in said and "nothing" in said and events[-1] == "ended" and not posted and len(sent) == 2, (words, said, events, sent)
+reset()
+hold.clear()
+write("/video 60")
+assert "to-do" in write("Add a task")
+assert "never" not in write("never mind") and bot.recording.locked()        # that was about the question
+write("Add a task")
+assert "stopped" in write("stop recording") and bot.asking is None           # no task
+done()
+assert events[-1] == "ended" and not posted
+import todo  # noqa: E402
+assert not [task for task in todo.open_tasks() if "stop" in task.lower()]
+reset()
+hold.clear()
 write("/video")                                               # and the next one is a new one
 hold.set()
 done()

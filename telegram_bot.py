@@ -53,7 +53,8 @@ AN_HOUR = PATIENT + (300,) * 11           # what the guard saw
 TYPING = re.compile(r"\b(?:type|dictate)\b|^(?:please )?write\b", re.I)          # what you let Turtle type may be a password: not in the log
 NOT_FROM_HERE = "I can't do that from Telegram."
 RECORD = {"video": 5, "sound": 10}        # seconds, when you don't say how long
-STOP_RECORDING = re.compile(r"/?(?:please )?(?:stop|cancel|end|enough|turn off|switch off|never ?mind)(?: (?:it|that|this|the|my|now|please|recording|filming|video|clip|sound|camera|microphone|mic))*[ .!]*", re.I)
+STOP_RECORDING = re.compile(r"/?(?:please )?(?:stop|cancel|end|enough|turn off|switch off|never ?mind|(?:do not|don.?t) (?:send|record|film))"
+                            r"(?:,? (?:it|that|this|the|my|me|now|right|please|room|recording|filming|video|clip|sound|audio|camera|microphone|mic|everything))*[ .!]*", re.I)
 ONE_WORD = ("Photo", "Video", "Sound", "Lock", "Guard", "Status")         # buttons whose word alone means nothing else to Turtle
 MOST_SECONDS = 60
 # Why there is no video or sound, in words for you (see camera.py for the reasons).
@@ -348,21 +349,26 @@ class Bot:
         threading.Thread(target=go, daemon=True).start()
         return "Okay, I'm sending a voice message to your phone."
 
-    def _loop(self, token, stop):
-        offset, wait = 0, 2
+    def _introduce(self, token) -> bool:
+        """The bot's own name, and the "/" menu next to the writing box."""
         try:
             me = self.call(token, "getMe")
             change(username=me.get("username", "") if isinstance(me, dict) else "")
-        except Exception as error:
-            log.warning("Telegram name: %s", scrub(error)[:200])
-        try:                                                 # the "/" menu next to the writing box
             self.call(token, "setMyCommands", commands=[{"command": n, "description": d} for n, d in COMMANDS])
+            return True
         except Exception as error:
-            log.warning("Telegram menu: %s", scrub(error)[:200])
+            log.warning("Telegram name and menu: %s", scrub(error)[:200])
+            return False
+
+    def _loop(self, token, stop):
+        offset, wait = 0, 2
+        tries = 0 if self._introduce(token) else 10          # no Wi-Fi yet when the laptop starts: again once there is a connection
         while not stop.is_set():
             try:
                 updates = self.call(token, "getUpdates", offset=offset, timeout=25, allowed_updates=["message"])
                 wait = 2
+                if tries:
+                    tries = 0 if self._introduce(token) else tries - 1
                 for update in updates:
                     if stop.is_set():                        # leave it for the next start
                         break
@@ -423,8 +429,9 @@ class Bot:
             return self.send(token, chat["id"], "I can only read written and voice messages.")
         write_log(f"you: {'(something to type)' if TYPING.search(text) else text}")
         self.turtle.private = False
-        whole = self.whole(text)
-        sent = self.wants_file(token, chat["id"], whole)
+        sent = self.ends_recording(text)                     # before anything else: "stop recording" is no answer to "What should I add?"
+        whole = self.whole(text) if sent is None else text
+        sent = self.wants_file(token, chat["id"], whole) if sent is None else sent
         answer = sent if sent is not None else self.answer(whole)
         reply = heard + answer
         write_log(f"turtle: {'(private)' if self.turtle.private else '(about something to type)' if TYPING.search(text) else reply}")       # what is on your screen or in your messages
@@ -459,13 +466,20 @@ class Bot:
         return (words, "") if words else ("", "I didn't hear any words in that.")
 
     # -------------------------------------------------------- files and screenshots to your phone
+    def ends_recording(self, text):
+        """The reply if this message ends the video or the sound recording that is running, else None."""
+        if not (self.recording.locked() and STOP_RECORDING.fullmatch(text)):
+            return None
+        if self.asking and time.time() - self.asked_at <= ASK_LIFE and re.match(r"(?:cancel|never ?mind)[ .!]*$", text, re.I):
+            return None                                      # that is about the question I just asked
+        self.asking = None
+        if self.on_its_way:
+            return "The recording is over, and it's on its way to you."
+        self.enough += 1
+        return "Okay, I stopped. I sent nothing."
+
     def wants_file(self, token, chat, text):
         """The reply if this message asks for a file or a picture of the screen, else None."""
-        if self.recording.locked() and STOP_RECORDING.fullmatch(text):
-            if self.on_its_way:
-                return "The recording is over, and it's on its way to you."
-            self.enough += 1
-            return "Okay, I stopped. I sent nothing."
         if text.startswith("/"):
             name, _, rest = text[1:].partition(" ")
             name, rest = name.split("@")[0].lower(), rest.strip()
@@ -657,6 +671,10 @@ class Bot:
         token, saved = load_token(), settings()
         if not (self._stop and token and saved.get("owner")):
             return "The Telegram bot is not on, so I can't reach your phone."
+        if from_phone and do == "photo" and saved.get("phone_control") is not True:
+            return self._not_allowed(do)
+        if from_phone and do not in ("photo", *RECORD) and not saved.get("phone_files"):
+            return brain.ASK_FOR_FILES
         if do in RECORD:                     # it starts its own thread, and a refusal must reach whoever asked
             return self._send_wanted(token, saved["owner"], do, query)
 

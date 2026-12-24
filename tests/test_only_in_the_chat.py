@@ -180,6 +180,18 @@ still()
 assert told and not sent, (told, sent)                                             # asked at the laptop: answered at the laptop
 phone_files.whole_screen = real_screen
 
+# ---- the AI alone can't pretend that the phone asked, and without the permission nothing goes out on any way
+telegram_bot.change(phone_files=False, phone_control=False)
+ai.update(say="Okay.", actions=[{"type": "laptop", "do": "screenshot", "phone": True}])
+saved.clear(), posted.clear(), sent.clear()
+at_laptop.handle("I would love to look at my laptop right now")
+still()
+assert saved == ["screenshot"] and not posted and not sent, (saved, posted, sent)
+for do in ("screenshot", "send_file", "photo"):
+    assert "at the laptop first" in bot.phone_file(do, "cv", True), do
+still()
+assert not posted
+
 # ---- nothing of it is written on the laptop, not even for a moment
 spoken = voice_note.to_ogg((np.sin(np.arange(16000) * 0.3) * 9000).astype(np.int16), 16000)
 telegram_bot.requests.get = lambda url, **more: type("Voice", (Answer,), {"content": spoken, "headers": {}})()

@@ -145,7 +145,8 @@ def tidy(reply) -> dict:
         words = [v for v in reply.values() if isinstance(v, str) and v.strip()]
         say = words[0] if len(words) == 1 else LOST
     return {"say": say if isinstance(say, str) else ("" if say is None else str(say)),
-            "actions": [a for a in actions if isinstance(a, dict)] if isinstance(actions, list) else []}
+            "actions": [{k: v for k, v in a.items() if k != "phone"}          # that you asked on the phone is never the AI's to say
+                        for a in actions if isinstance(a, dict)] if isinstance(actions, list) else []}
 
 
 # Laptop settings you may change from your phone: sound, screen, keyboard light, mode, lock. Never typing, opening apps or files.

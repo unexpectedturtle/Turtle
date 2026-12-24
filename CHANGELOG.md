@@ -35,6 +35,7 @@ Fixed
 - "Forget everything about me" also deletes the half-saved copies that a crash or a full disk can leave behind.
 - A link that somebody sends you can no longer use the page of the practice lab to reach other programs on your laptop while the lab is open.
 - Ollama models that answer on the internet (their names end in "cloud") can't be chosen as the offline model.
+- When the laptop starts before the Wi-Fi is ready, the bot's "/" menu is updated as soon as there is a connection. Before, it stayed the old one until the next start.
 - "Click" no longer opens files in Explorer or on the desktop, because Windows hides that "invoice" is really "invoice.exe". Say "open" and the name: that only opens documents, pictures, music and videos.
 - The guard's pictures stop at once when you take the permission back or link another phone. When someone lets your phone control the laptop and Turtle doesn't know your voice, your phone gets a message.
 - When headphones or speakers disappear, Turtle looks for the new ones instead of staying silent. If Windows' sound isn't ready after sleep, Turtle keeps trying.

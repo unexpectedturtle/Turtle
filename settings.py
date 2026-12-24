@@ -176,6 +176,8 @@ def reset():
         kept = {key: value for key, value in load().items() if key in KEPT}
         if store.locked(FILE):           # what you blocked can't be read now: nothing is deleted
             raise PermissionError(FILE.name)
+        if not kept and _damaged():      # perhaps you had switched it off, as in save()
+            kept = {"KEEP_TALKS": False}
         if kept:                         # written over it in one step: on a full disk the old file stays
             store.write_json(FILE, kept)
         else:
