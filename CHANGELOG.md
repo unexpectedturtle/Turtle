@@ -5,7 +5,29 @@ What changed in each version of Turtle, newest first. The numbers mean *big.new 
 When you change Turtle, write it under **Unreleased**. When you publish it, replace that word with the
 next number and the date.
 
-## Unreleased (will be 0.5.0)
+## Unreleased
+
+## 0.5.0 - 2026-12-24
+
+**In short**
+- **Your phone controls your laptop:** open apps, play music, click, type, and get screenshots, files and a camera photo through your own Telegram bot
+- **The guard:** when someone touches your laptop while you are away, your phone gets a message, the screen and a photo, and the laptop locks
+- **It sees:** "What is this?" names what your mouse points at, and "What's on my screen?" describes the window
+- **It reads your new messages aloud** (WhatsApp and other apps), after you allow it
+- **Your day:** a to-do list, a calendar, notes, a Pomodoro timer, habits, the news and a briefing
+- **Real alarms** that ring until you answer. The ones you missed go to your phone
+- **Long-term memory** of your conversations, with "forget that" and "forget everything"
+- **Voice messages** to and from your phone, natural voices, and better hearing
+- **For studying:** a quiz, a translator, and a practice lab for cybersecurity on your own laptop
+- **Safety:** no files, notes, tasks or events can be deleted from the phone, the AI never clicks, types or takes photos on its own idea, and Turtle was tested against
+  strangers, trick sentences and damaged files
+
+**What happened on the way**
+- Checks before this version found real holes, and they are closed: one trick sentence from the phone could erase Turtle's memory, and a stranger's voice
+  could switch the guard off
+- Windows once blocked one of Turtle's files right after a restart, and Turtle stayed deaf for hours. Now it tries again by itself
+- A test once muted the real laptop and another wrote into real data. Now no test can touch the real laptop or your data
+- There are 71 test scripts now. GitHub runs all but the two slowest at every change
 
 **Added**
 - "Let my phone control my laptop", said once at the laptop, lets you open and close apps, play music, click, type and do several things in

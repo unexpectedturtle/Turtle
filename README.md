@@ -146,7 +146,7 @@ the sign-in screen, there is no picture of the screen, and Turtle can't unlock i
 Once your phone is linked, Turtle looks after the laptop while you are away.
 
 - **By itself:** when nobody has touched the laptop for 30 minutes, the next touch of the mouse or the keys counts as someone else's.
-- **At once:** *"guard my laptop"*, *"guard my laptop for 2 hours"* or *"I'm going away, look after my laptop"*, at the laptop or on the phone (`/guard`, `/guard 2 hours`). It starts after 10 seconds without a touch, or after one minute at the latest, so you can walk away.
+- **At once:** *"guard my laptop"*, *"guard my laptop for 2 hours"* or *"I'm going away, look after my laptop"*, at the laptop or on the phone (`/guard`, `/guard 2 hours`).
   It starts when nobody has touched the laptop for ten seconds, and after a minute at the latest.
 
 When someone touches it, you get a message, a picture of the screen and a photo from the camera on your phone, and then the laptop is locked. The photo needs
@@ -409,11 +409,11 @@ Want to know how it all fits together? Read [HOW_TURTLE_WORKS.md](HOW_TURTLE_WOR
 
 ## Versions
 
-Turtle is now at **0.5.0 (not released yet)**. [CHANGELOG.md](CHANGELOG.md) lists what changed in every version.
+Turtle is now at **0.5.0**. [CHANGELOG.md](CHANGELOG.md) lists what changed in every version.
 
 | Version | Date | What's new |
 |---|---|---|
-| 0.5.0 | not released yet | to-do list, calendar, file finder, screen helper, translator, quiz, natural voices, better hearing, long-term memory, real alarms, files and voice messages over Telegram, self-check |
+| 0.5.0 | 24 Dec 2026 | control the laptop from your phone, the guard, camera photo, "what is this?", reading new messages aloud, to-do list, calendar, file finder, screen helper, translator, quiz, natural voices, better hearing, long-term memory, real alarms, files and voice messages over Telegram, self-check |
 | 0.4.0 | 18 Dec 2026 | mascot, routines, morning briefing, interrupting by voice |
 | 0.3.0 | 17 Dec 2026 | settings window, memory, laptop modes, penetration test |
 | 0.2.0 | 17 Dec 2026 | new design, dashboard, widgets, voice ID, music |
