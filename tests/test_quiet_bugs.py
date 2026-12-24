@@ -43,6 +43,8 @@ assert agenda.when_in("meeting about the night shift tomorrow at 12")[:2] == (dt
 said, there = saved("I have a dentist appointment on Friday June 31 at 3 pm")
 assert not there and "exist" in said, (said, there)
 
+assert agenda.when_in("party on december 31 night at 12")[1] == "00:00" and agenda.when_in("call tomorrow at 12 in the night")[1] == "00:00"
+
 # two on the same day: not "which day"
 agenda._save([{"text": "Meeting with Anna", "date": tomorrow, "time": "10:00", "warn": 0}, {"text": "Meeting with Tom", "date": tomorrow, "time": "15:00", "warn": 0}])
 assert "which one" in thinker.handle("cancel my meeting tomorrow")[0]

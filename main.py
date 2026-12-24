@@ -128,6 +128,7 @@ class Assistant(threading.Thread):
         self.bridge.status.emit("Waiting for Windows to allow a file...")
 
         def keep_looking():
+            time.sleep(6)                        # the Telegram bot starts meanwhile
             while self.waiting and self.running:
                 self.show_due()
                 time.sleep(1)
@@ -139,6 +140,9 @@ class Assistant(threading.Thread):
         import tools
         try:
             for reminder in self.reminders.pop_due():
+                if reminder.get("routine"):
+                    self.bridge.notify.emit(config.NAME, tools.run_due_routine(reminder, self.reminders))
+                    continue
                 self.bridge.notify.emit("Reminder", reminder["text"])
                 if "phone" in tools.UI_HOOKS:
                     tools.UI_HOOKS["phone"](f"Reminder: {reminder['text']}", not reminder.get("phone"))
@@ -284,7 +288,7 @@ class Assistant(threading.Thread):
                 last_report, loudest = time.time(), 0.0
             try:
                 self.ring_all(self.reminders.pop_due())
-                if silent_reads >= 10:                  # about 5 s: unplugged headset, or the laptop slept
+                if silent_reads >= 10 and not self.voice_test:                  # about 5 s: unplugged headset, or the laptop slept
                     silent_reads = -50                  # if this fails, try again in half a minute
                     try:
                         self.mic.restart()

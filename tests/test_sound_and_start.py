@@ -101,6 +101,14 @@ two.running = False
 assert to_phone and "pizza" in to_phone[0] and two.brain, (to_phone, two.bridge.sent[-3:])
 assert any(s[0] == "notify" and "pizza" in str(s) for s in two.bridge.sent)
 
+# a timed routine that comes due without a voice is carried out, not only shown
+ran = []
+real_routine, tools.run_due_routine = tools.run_due_routine, lambda reminder, reminders: ran.append(reminder["routine"]) or "Work mode is on."
+two.reminders = types.SimpleNamespace(pop_due=lambda: [{"text": "Work mode", "routine": "work mode"}])
+two.show_due()
+assert ran == ["work mode"] and two.bridge.sent[-1] == ("notify", main.config.NAME, "Work mode is on."), two.bridge.sent[-1]
+tools.run_due_routine = real_routine
+
 # the voice lesson: an alarm that comes due rings between the recordings, and also while it trains
 three = assistant()
 rang, due = [], [["first"], [], ["second"]]

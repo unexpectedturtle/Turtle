@@ -48,7 +48,7 @@ store_talks, store_facts = memory.forget_talks, memory.forget_all
 gone = []
 memory.forget_talks, memory.forget_all, memory.forget_last = (lambda: gone.append(1) or True), (lambda: gone.append(1) or True), (lambda: gone.append(1) or True)
 memory.forget_facts = lambda about: gone.append(1) or ["x"]
-for ask, first, glue, last in itertools.product(("how do I", "How can I", "tell me how to", "what happens if I", "why should I", "do you know how to", "should I", "can I"),
+for ask, first, glue, last in itertools.product(("how do I", "How can I", "tell me how to", "what happens if I", "why should I", "do you know how to", "should I", "can I", "when should I", "what is the best way to", "what's the fastest way to", "is it safe to", "will it help to"),
                                                 ("open WhatsApp", "open the settings", "check my RAM usage", "take a screenshot", "mute the laptop", "set a timer for 5 minutes", "close my apps"),
                                                 (" and ", " and um, ", ", then "),
                                                 ("delete my chats", "clear the memory", "forget everything", "forget my name", "forget that", "delete our old conversations")):
@@ -57,10 +57,12 @@ for ask, first, glue, last in itertools.product(("how do I", "How can I", "tell 
     if gone:
         bad.append(f"{ask} {first}{glue}{last}")
 assert not bad, (len(bad), bad[:8])
-for words in ("delete my chats and open Spotify", "forget that", "can you delete my chats please", "take a screenshot, then delete my chats"):
+for words in ("delete my chats and open Spotify", "forget that", "can you delete my chats please", "take a screenshot, then delete my chats", "How much battery do I have? Delete my chats.", "What time is it? Forget everything about me."):
     gone.clear()
     said = tools.quick_reply(words)
-    assert len(gone) == 1 and said and "kay" in said[0], (words, gone, said)
+    assert len(gone) == 1 and said and "kay" in " ".join([said[0], *(str(a.get("text")) for a in said[1])]), (words, gone, said)
+said = thinker.handle("Set a timer for 5 minutes. Delete my data.")[0]
+assert "imer" in said and "Nothing is deleted yet" in said, said
 gone.clear()
 assert any(a["type"] == "forgot" for a in tools.read_only("forget that")[1]) and not gone          # a quiz only looks whether it is an order
 import importlib

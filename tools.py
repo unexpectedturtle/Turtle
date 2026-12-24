@@ -1148,8 +1148,8 @@ def _halves(wish: str, remote: bool) -> list:
 
 
 # "How do I open Chrome", "tell me how to", "what happens if I": what comes after it is part of the question
-_ASKS_HOW = re.compile(r"\bhow (?:to|do|does|did|can|could|would|should|will)\b|^(?:(?:and|so|but|okay|ok|hey|please) )*(?:how|why|where|who|which|should|do|does|did|is|are|am|"
-                       r"can i|could i|may i|will|would (?!you)|what (?:happens|if|would|will|should|do|does|did|else))\b")
+_ASKS_HOW = re.compile(r"\bhow (?:to|do|does|did|can|could|would|should|will)\b|^(?:(?:and|so|but|okay|ok|hey|please) )*(?:how|why|where|who|which|what|when|should|do|does|did|is|are|am|"
+                       r"can i|could i|may i|(?:will|would) (?!you)\w+)\b")
 
 
 def read_only(text: str, remote=False):
@@ -1171,11 +1171,12 @@ def _together(text: str, remote: bool):
     if before or not isinstance(found, tuple):
         return found
     said, actions = found
-    for i, action in enumerate(actions):
+    for i, action in enumerate(list(actions)):
         if action["type"] == "forgot":
             words, done = forget_reply(action["words"], remote)
-            said, actions[i] = f"{said} {words}".strip(), done[0] if done else None
-    return said, [a for a in actions if a]
+            actions[i] = {"type": "answer", "text": words}           # an answer is also heard when another wish speaks for itself
+            actions += done
+    return said, actions
 
 
 def _several(text: str, remote: bool):
@@ -1245,9 +1246,11 @@ def _several(text: str, remote: bool):
     found = [quick_reply(p, remote, _split=False) if f is True else f for p, f in zip(parts, found)]
     if not all(found):
         return None
-    forgets = next((i for i, (_, wanted) in enumerate(found) if any(a["type"] == "forgot" for a in wanted or [])), 0)
-    if any(_ASKS_HOW.search(_tidy(p)) for p in parts[:forgets]):
-        return None                                      # "how do I open WhatsApp and delete my chats?" is one question
+    for part, (_, wanted) in zip(parts, found):
+        if any(a["type"] == "forgot" for a in wanted or []):
+            own = next((s for s in sentences if part.strip(" .!?,").lower() in s.lower()), text)
+            if _ASKS_HOW.search(_tidy(own)):             # "how do I open WhatsApp and delete my chats?" is one question
+                return None                              # "How much battery do I have? Delete my chats." are two sentences
     actions = []
     for say, wanted in found:
         for action in wanted or [{"type": "answer", "text": say}]:

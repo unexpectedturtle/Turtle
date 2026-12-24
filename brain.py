@@ -93,7 +93,8 @@ CLAIMS = re.compile(r"(?:(?:okay|ok|sure|alright)[,.!]? )?(?:i(?:'m| am) )?(?:no
 # The same for your own things: "I've cancelled your alarm" with nothing behind it.
 _THINGS = r"(?:alarm|reminder|timer|event|meeting|appointment|note|task|calendar|to-?do list)s?"
 _DID = r"(?:cancel+ed|deleted|removed|moved|changed|set|added|cleared|saved|rescheduled|updated|stopped|turned off)"
-CLAIMS_YOURS = re.compile(rf"\bi(?:'ve| have)?(?: just| now)? {_DID}\b[^.!?]*\b{_THINGS}\b|\b(?:your|the|that)\b[^.!?]*\b{_THINGS} (?:is|are|has been|have been)(?: now)? {_DID}\b|^\W*(?:(?:okay|ok|sure|done|alright)\W+)?{_THINGS} {_DID}\b", re.I)
+CLAIMS_YOURS = re.compile(r"\bi(?:'ve| have)?(?: just| now)? (?:deleted|erased|cleared|wiped|removed|forgotten)\b[^.!?]*\b(?:chats?|talks|conversations?|chat history|memory|memories)\b|"          # only you can do that
+                          rf"\bi(?:'ve| have)?(?: just| now)? {_DID}\b[^.!?]*\b{_THINGS}\b|\b(?:your|the|that)\b[^.!?]*\b{_THINGS} (?:is|are|has been|have been)(?: now)? {_DID}\b|^\W*(?:(?:okay|ok|sure|done|alright)\W+)?{_THINGS} {_DID}\b", re.I)
 _NOT_ALL = re.compile(r"\b(?:but|except|keep|leave|apart from|other than|without|not (?:my|the)|(?:don'?t|do not|never)(?! (?:need|want)\b))\b", re.I)          # "all my reminders, don't touch my alarms"
 CHANGES = {"set_reminder", "clear_reminders", "note", "todo", "calendar", "focus", "pomodoro", "remember"}
 _ASKS = re.compile(r"\W*(?:(?:hey|so|and|but|okay|ok|well) )*(?:(?:did|do|does|have|has|had|is|are|am|was|were|should|check|really|what|when|where|who|why|how|which|tell me|right)\b|"

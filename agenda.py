@@ -186,7 +186,7 @@ def when_in(text: str):
         low, low_text = (s[:m.start()] + f"at {m.group(1)} {half}" + s[m.end():] for s in (low, low_text))
     evening = re.search(r"\b(tonight|evening|night|afternoon)\b", low)
     morning = re.search(r"\bmorning\b", low)
-    night = re.search(rf"\b(?:tonight|at night|(?:tomorrow|this|{'|'.join(DAYS)}) night)\b", low)                # not "the night shift"
+    night = re.search(r"\b(?:tonight|night)\b(?! (?:shift|shifts|bus|train|flight|school|class|market|work|duty|club|out)\b)", low)                # not "the night shift"
     tonight = night or re.search(r"\btoday\b", low)
     if day is None and not impossible:
         m = re.search(rf"\b{_DAY}\b", low)
