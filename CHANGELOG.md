@@ -26,6 +26,10 @@ Fixed
 - A camera that stopped answering in the middle of a photo stayed busy until Turtle was restarted. The camera now runs in a small process of its own, which Turtle ends when it hangs.
 - The to-do widget could miss a change when two were made in the same moment.
 - The System widget no longer starts two Windows programs every few seconds for numbers it doesn't show, and Turtle reserves about 740 MB less memory.
+- A date that doesn't exist, such as 30 February, went into the calendar as today. "A party tonight at 12" was saved at noon, and "tonight at midnight" was refused as already over.
+- The quiz took "C" for C++ and "5" for -5. "C plus plus" and "C sharp" are understood now.
+- Reading "5 * 3" aloud lost the "times", and a link swallowed the full stop after it.
+- A calendar or focus file that was changed by hand could keep the dashboard from drawing.
 - "Take milk off my list" took the whole task "Buy milk and eggs". Now the eggs stay.
 - "Set a timer for a minute and a half" set the right time but said "2 minutes". A reminder in another year now says the year, and "remind me yesterday" no longer makes one for today.
 

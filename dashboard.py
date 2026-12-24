@@ -46,6 +46,11 @@ def dotted(name: str) -> str:
     return ".".join(name.upper()) + "."
 
 
+def _number(value) -> int:
+    """Minutes of focus from the file; a value that somebody damaged is 0."""
+    return int(value) if isinstance(value, (int, float)) and 0 <= value < 10 ** 6 else 0
+
+
 class Day:
     """Your day (to-do, calendar, weather, focus time, talks), read in the background so nothing freezes."""
 
@@ -74,7 +79,7 @@ class Day:
                 line.append((f"{when:%H:%M}", item["text"]))
         talks, last = diary.today()
         self.data = {"todo": todo.open_tasks(), "weather": self._weather[1], "line": sorted(line),
-                     "week": [(day.strftime("%a"), int(log.get(day.isoformat(), 0) or 0)) for day in week],
+                     "week": [(day.strftime("%a"), _number(log.get(day.isoformat()))) for day in week],
                      "talks": talks, "last": last, "online": brain.internet_available()}
 
     def start(self):

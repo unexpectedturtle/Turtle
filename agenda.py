@@ -5,6 +5,7 @@ Saved in data/calendar.json, only on this laptop (it isn't connected to Google o
 Turtle tells you 15 minutes before something starts.
 """
 
+import calendar
 import datetime as dt
 import logging
 import re
@@ -35,8 +36,8 @@ def events() -> list:
     for e in store.read_json(_file(), list):
         try:
             dt.date.fromisoformat(e["date"])
-            if e.get("time"):
-                dt.time.fromisoformat(e["time"])
+            if e.get("time") and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", e["time"]):       # changed by hand: "15", "15:00+04:00"
+                continue
             good.append({"text": str(e["text"])[:120], "date": e["date"], "time": e.get("time") or "", "warn": float(e.get("warn") or 0)})
         except (KeyError, TypeError, ValueError):
             continue
@@ -126,6 +127,8 @@ def date_in(low: str):
             day = dt.date(*(int(m.group(n)) for n in (11, 12, 13)))
     except ValueError:
         day = None
+        if month and MONTHS.index(month) == 1 and int(number) == 29 and not (m.group(3) or m.group(6)):          # the next year that has one
+            day = next((d for y in range(today.year, today.year + 9) if calendar.isleap(y) and (d := dt.date(y, 2, 29)) >= today), None)
     return day, m
 
 
@@ -182,6 +185,7 @@ def when_in(text: str):
         low, low_text = (s[:m.start()] + f"at {m.group(1)} {half}" + s[m.end():] for s in (low, low_text))
     evening = re.search(r"\b(tonight|evening|night|afternoon)\b", low)
     morning = re.search(r"\bmorning\b", low)
+    night, tonight = re.search(r"\b(?:tonight|night)\b", low), re.search(r"\b(?:tonight|today|night)\b", low)
     if day is None:
         m = re.search(rf"\b{_DAY}\b", low)
         if m:
@@ -198,20 +202,24 @@ def when_in(text: str):
             cut(m)
     m = None if hour else re.search(_TIME, low)
     if m:
+        after_midnight = False
         if m.group(5):
             hour = "12:00" if m.group(5) == "noon" else "00:00"
+            after_midnight = m.group(5) == "midnight" and tonight
         else:
             h, _, minute = (m.group(1) or m.group(3)).partition(":")
             h, half = int(h), (m.group(2) or m.group(4) or "")[:1]
             if half == "p" and h < 12:
                 h += 12
-            elif h == 12 and (half == "a" or half != "p" and morning):
-                h = 0
+            elif h == 12 and (half == "a" or half != "p" and (morning or night)):
+                h, after_midnight = 0, bool(night) and not morning
             elif half not in ("a", "p") and not morning and (1 <= h <= 7 or evening and h <= 11):
                 h += 12                             # "a meeting at 3" is in the afternoon
             hour = f"{h:02d}:{minute or '00'}" if h <= 23 else ""
         if hour:
             cut(m)
+        if hour and after_midnight and day:                 # "tonight at 12" is already tomorrow's date
+            day += dt.timedelta(days=1)
     # next to the day or the time (cut out above, so there is a gap), but not the evening in "parents evening"
     rest = re.sub(r"\b(?:in the |this )(?:morning|afternoon|evening)\b|(?:(?<=\s\s)|(?<=^\s))(?:morning|afternoon|evening)\b|\bat night\b", " ", low_text, flags=re.IGNORECASE)
     rest = re.sub(r"\s+", " ", rest).strip(" ,.!?")
@@ -301,7 +309,7 @@ def remove(words: str, only=None) -> str:
             return f"I can't find {rest or 'that'} in your calendar."
         if len(matches) > 1:
             choices[:] = matches
-            return f"There are {len(matches)}: " + ". ".join(_describe(e, True) for e in matches[:4]) + ". Tell me which day."
+            return f"There are {len(matches)}: " + ". ".join(_describe(e, True) for e in matches[:4]) + (". Tell me which day." if len({e["date"] for e in matches}) == len(matches) else ". Tell me which one.")
         _save([e for e in events() if e != matches[0]])
     return f"I took {_describe(matches[0], True)} out of your calendar."
 
@@ -474,6 +482,8 @@ def run(action, reminders=None) -> str:
         if day is None:
             if not hour:
                 return f"Which day is {text}? Say it again with the day."
+            if date_in(text.lower())[1]:                    # "30 February"
+                return "That date doesn't exist. Say it again with the right day."
             day = dt.date.today()                   # only a time: the next time the clock shows it
             if dt.datetime.combine(day, dt.time.fromisoformat(hour)) < dt.datetime.now():
                 day += dt.timedelta(days=1)

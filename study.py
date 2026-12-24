@@ -41,7 +41,10 @@ _LANGUAGE = rf"({'|'.join(LANGUAGES)})"
 
 def _plain(text) -> str:
     text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", str(text).lower())                               # "1,000"
-    text = extras.digits(re.sub(r"[^\w\s.]", " ", text))                                    # "three" and "3" are the same
+    text = re.sub(r"\b([a-z]) ?(?:plus plus|\+ ?\+)", r"\1++", re.sub(r"\b([a-z]) sharp\b", r"\1#", text))                # "C sharp", "C plus plus"
+    text = re.sub(r"\b(?:minus|negative) (?=\w)", "-", text)
+    text = extras.digits(re.sub(r"(?<=\w)-|-(?!\w)|(?<![a-z+])\+|(?<![a-z])#|[^\w\s.+#-]", " ", text))                 # "three" and "3" are the same
+    text = re.sub(r"-(?!\d)", " ", text)
     text = re.sub(r"\b(?:the|a|an|it s|its|it is|is|i think|maybe|um|uh|that s)\b|\.(?!\d)", " ", text)
     return re.sub(r"\b([a-z]) (?=[a-z]\b)", r"\1", " ".join(text.split()))                  # "x s s" -> "xss"
 
@@ -61,7 +64,7 @@ def same(said, answer) -> bool:
         return False
     said = re.sub(r"(?<!\d)\d(?: \d)+(?!\d)", lambda m: m.group().replace(" ", ""), said)                    # "four four three" is 443
     if re.search(r"\d", answer) or re.search(r"\d", said):          # 80 is not 8080
-        return bool(re.search(rf"(?<![\d.]){re.escape(answer)}(?![\d.])", said))
+        return bool(re.search(rf"(?<![\d.-]){re.escape(answer)}(?![\d.])", said))
     if re.search(r"\b(?:not|never|no|non)\b", said) and not re.search(r"\b(?:not|never|no|non)\b", answer):
         return False
     if re.search(r"\bor\b", said) and not re.search(r"\bor\b", answer):

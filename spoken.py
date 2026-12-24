@@ -121,7 +121,7 @@ def lists(text: str) -> str:
 
 _TABLE = [(re.compile(written), said) for written, said in (
     # links and markdown
-    (r"\[([^\[\]]{1,300})\]\([^()\s]*\)", r"\1"), (r"https?://\S+", ""), (r"</?[A-Za-z][^<>]{0,80}>", ""), (r"(?m)^[ \t]*#+[ \t]+", ""),
+    (r"\[([^\[\]]{1,300})\]\([^()\s]*\)", r"\1"), (r"(?i)</?(?:a|b|i|u|s|p|br|hr|em|strong|code|pre|div|span|ul|ol|li|h[1-6]|table|t[rdh]|img|sup|sub|small|mark|script|style|speak|think)(?:\s+[\w-]+=[^<>]{0,80})?\s*/?>", ""), (r"[ \t]*https?://\S+?(?=[.,!?;:)]*(?:\s|$))", ""), (r"(?m)^[ \t]*#+[ \t]+", ""),
     (r"\\+", " "), (r"\b([4-8])['’](\d|1[01])(?:[\"”]|'')?(?![\w'’])", r"\1 foot \2"), (r"(?<=\w)_(?=\w)", " "), (r"[ \t]*\|[ \t]*", ", "), (r"(?<=\d)[\u00a0\u202f\u2009](?=\d{3}(?!\d))", ","), (r"[^\S\n]+", " "),
     # a line is a sentence
     (r"([^\s.,!?;:])\s*\n\s*", r"\1. "), (r"\s*\n\s*", " "), (r"(?<=[.:;!?] )(\d{1,2})\. (?=[A-Z])", r"\1, "),

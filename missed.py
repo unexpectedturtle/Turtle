@@ -44,7 +44,7 @@ def clear():
 
 
 def describe() -> str:
-    items = [i for i in load() if time.time() - i["at"] < 86400]
+    items = [i for i in load() if -60 < time.time() - i["at"] < 86400]          # not from the future: the clock was set back
     if not items:
         return "No alarms or reminders went off in the last day."
     said = [f"{dt.datetime.fromtimestamp(i['at']).strftime('%I:%M %p').lstrip('0')}, {i['text'].rstrip('.!')}"

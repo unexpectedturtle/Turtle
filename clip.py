@@ -53,7 +53,8 @@ def copied_text():
 def for_reading(text: str) -> str:
     """Make copied text pleasant to listen to, and not endless."""
     text = re.sub(r"\[([^\[\]]{1,300})\]\([^()\s]*\)", r"\1", text)      # [words](link)
-    text = lists(re.sub(r"(?:https?://|www\.)\S+", "a link", text))
+    text = lists(re.sub(r"(?:https?://|www\.)\S+?(?=[.,!?;:)]*(?:\s|$))", "a link", text))
+    text = re.sub(r"(?<=[\w)]) \* (?=[\w(])", " times ", text)
     text = re.sub(r"[*`|{}\[\]\\]+|[_=~^<>#-]{2,}|</?[a-z]+>", " ", text)
     text = re.sub("[\U00010000-\U0010ffff\u2190-\u21ff\u2500-\u27bf\ufe0f]+", " ", text)         # emojis, arrows, lines
     text = re.sub(r"(?<![.!?:;,])\s*\n\s*\n\s*", ". ", text)            # a heading has no full stop
