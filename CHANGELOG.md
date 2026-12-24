@@ -17,6 +17,8 @@ Changed
 - "Cancel my reminders" and "cancel all my reminders" leave your alarms and timers alone. "Cancel all my alarms and reminders" still takes both, and "cancel everything except my alarms" asks back instead of guessing.
 - A reminder that only mentions an alarm, a timer or waking up, such as "test the smoke alarm" or "wake up Anna", is a reminder. Before, "cancel all my alarms" could delete it.
 - "Take a screenshot", written on your phone, sends the picture to the chat and saves nothing on the laptop, as photos, videos and sound already did. Before, it was saved in your Pictures folder and never arrived. It needs "let my phone get my files", said at the laptop. When a picture, a file or a recording from a longer message can't be sent, the chat says why; before, only the laptop did.
+- "Stop", written while your phone films or records, ends it at once and sends nothing. Before, only switching the whole bot off did.
+- The bot understands more ways to ask for a photo, a video or the sound: "take photo from my laptop and send me", "film my room", "take a video of 20 seconds", or one word such as "video". Asking for a video that you have, such as "the video from my trip", still never films.
 - The Telegram commands are simpler. The menu says only what each one does. Send a command alone, such as `/remind` or `/volume`, and Turtle asks what it needs; your next message is the answer. You can still write it in one go. No command is gone.
 - The buttons under the chat are the everyday ones: to-do list, add a task, reminders, remind me, calendar, briefing, screenshot, photo, video, sound, lock, guard, status and battery. Focus time, disk space and security news are commands.
 

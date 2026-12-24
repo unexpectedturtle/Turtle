@@ -177,24 +177,25 @@ def seconds(words: str):
     return round(min(tools._minutes(t) * 60, 10 ** 6))
 
 
-def _recording(t: str, cam: str, to: str):
+def _recording(t: str, cam: str, device: str, send: str):
     """("video" or "sound", the seconds that were asked for) for a sentence that clearly asks for one, else None."""
     import tools
     number = rf"(?:{tools._NUMBER}|an?)"
     long = (rf"(?:half a minute|{number} minutes? and a half|\d+ ?s\b|"
             rf"{number}[- ]?(?:seconds?|secs?|minutes?|mins?)(?: (?:and )?{number} (?:seconds?|secs?))?)")
-    send = rf"(?:,?(?: and| then)* send (?:it|me it|it to me|to me|me)(?:{to})?|{to})?"
-    extra = rf"(?:(?: (?:with|from|using|on) {cam})|(?: with (?:the )?(?:sound|audio))|(?: for {long}))*"
-    one, new = r"(?:(?:a|an|the) )?", r"(?:an? )?"              # "send me the 30 second video" is a file you have
+    room = r"(?:me|(?:the|my) room)"
+    extra = rf"(?:(?: (?:with|from|using|on) {device})|(?: with (?:the )?(?:sound|audio))|(?: (?:for|of) {long})|(?: of {room}))*"
+    one = r"(?:(?:a|an|the|another) )?(?:(?:short|quick|new) )?"
+    new = r"(?:an? )?"                                          # "send me the 30 second video" is a file you have
     video = (rf"(?:film|record|take|shoot)(?: and send)?(?: me)? {one}(?:{long}(?: long)? )?(?:video|clip){extra}{send}|"
              rf"make(?: and send)?(?: me)? {one}{long}(?: long)? (?:video|clip){extra}{send}|make(?: me)? {one}(?:video|clip) (?:with|using) {cam}{extra}{send}|"
              rf"send(?: me)? {new}{long}(?: long)? (?:video|clip){extra}{send}|"
              rf"send(?: me)? {new}(?:video|clip) (?:with|from) {cam}{extra}{send}|"
-             rf"film(?: me| the room)?(?: with {cam})?(?: for {long}){send}|"
-             rf"film (?:me|the room){extra}{send}")
+             rf"film(?: {room})?(?: with {device})?(?: for {long}){send}|"
+             rf"film {room}{extra}{send}")
     heard = r"(?:sound|audio)"
-    mic = rf"(?:(?: (?:with|from|using|on) (?:(?:my|the) )?(?:(?:laptop|computer|pc)(?:'s)? )?(?:microphone|mic))|(?: for {long}))*"
-    sound = (rf"record (?:(?:only|just) )?(?:the )?{heard}(?: only)?{mic}{send}|"
+    mic = rf"(?:(?: (?:with|from|using|on) (?:(?:(?:my|the) )?(?:(?:laptop|computer|pc)(?:'s)? )?(?:microphone|mic)|{device}))|(?: (?:for|of) {long}))*"
+    sound = (rf"(?:record|take) (?:(?:only|just) )?(?:the )?{heard}(?: only)?{mic}{send}|"
              rf"(?:record {one}|send(?: me)? {new}){long}(?: of)?(?: the)? {heard}{mic}{send}|"
              rf"(?:(?:record|make|take) {one}|send(?: me)? {new}){long} {heard} recording{mic}{send}|"
              rf"(?:record|make|take) {one}{heard} recording{mic}{send}")
@@ -227,11 +228,14 @@ def parse(t: str, remote=False):
         return "control_off", ""
     cam = r"(?:(?:my |the )?(?:(?:laptop|computer|pc)(?:'s)? )?(?:web ?cam(?:era)?|camera))"
     shot = rf"(?:an? |the )?(?:(?:photo|picture|pic|image|selfie|shot) (?:with|from|through|using|on|of) {cam}|(?:web ?cam|camera) (?:photo|picture|pic|image|shot))"
-    recording = remote and _recording(t, cam, to)          # only written on the phone
+    device = rf"(?:{cam}|(?:my |the )?(?:laptop|computer|pc))"
+    send = rf"(?:,?(?: and| then)* send (?:it|me it|it to me|to me|me)(?:{to})?|{to})?"
+    recording = remote and _recording(t, cam, device, send)          # only written on the phone
     if recording:
         return recording
     if re.fullmatch(rf"(?:send|take and send)(?: me)? {shot}(?:{to})?|{shot}{to}|take {shot},?(?: and| then)* send (?:it|me it|it to me|to me|me)(?:{to})?", t, re.I) \
-            or remote and re.fullmatch(rf"(?:take|get|give|show)(?: me)? (?:{shot}|{cam})|(?:take|send me) an? (?:photo|picture|selfie)(?: and send it(?: to me)?)?", t, re.I):
+            or remote and re.fullmatch(rf"(?:take|get|give|show)(?: me)? (?:{shot}|{cam})|"
+                                       rf"(?:(?:take|send(?: me)?)(?: an?| another)?(?: quick| new)? (?:photo|picture|selfie)|make(?: an?)? (?:photo|selfie))(?: (?:with|from|using) {device})?{send}", t, re.I):
         return "photo", ""
     screen = r"(?:screen ?shot(?: of (?:my |the )?(?:screen|laptop|computer|pc))?|(?:picture|photo|image) of (?:my |the )?(?:(?:laptop|computer|pc)(?:'s)? )?screen)"
     verbs = r"(?:send|take and send|get|give|show)" if remote else r"(?:send|take and send)"

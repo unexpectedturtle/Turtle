@@ -17,6 +17,7 @@ import requests
 import brain
 import camera
 import config
+import phone_files
 import telegram_bot
 import tools
 
@@ -228,11 +229,19 @@ for words in ("take a photo with my camera", "Take a picture with the camera and
               "Can you take a photo with my camera please?"):
     if words != "/photo":
         assert tools.quick_reply(words, remote=True)[1] == [{"type": "telegram", "do": "photo", "query": ""}], (words, tools.quick_reply(words, remote=True))
+for words in ("take photo", "Take photo from my laptop and send me", "take a photo from my laptop", "make a photo", "take another photo", "take a quick photo", "send photo", "send me photo",
+              "take a photo from the computer and send it to my phone", "take photo and send me"):
+    assert phone_files.parse(words, remote=True) == ("photo", ""), words             # the bot reads the whole message first
+    assert not phone_files.parse(words), words                                       # not by voice at the laptop
 for words in ("take a photo with my camera and send it to my phone", "Take a picture with the camera and send it to me", "send me a photo from my laptop camera"):
     assert tools.quick_reply(words)[1] == [{"type": "telegram", "do": "photo", "query": ""}], words
 for words in ("open the camera", "send me the photo from my trip", "take a photo", "send me a photo of my passport", "how do I take a photo with my camera", "take a screenshot",
               "remind me to take a photo with my camera"):
     got = tools.quick_reply(words)
+    assert not got or not any(a.get("do") == "photo" for a in got[1]), (words, got)
+for words in ("make a picture", "make me a picture of a cat", "take a photo from my trip", "send me the photo", "take a photo of my passport", "send the photo", "take a photo and send it to Anna", "don't take a photo", "how do I take photo",
+              "remind me to take photo"):
+    got = tools.quick_reply(words, remote=True)
     assert not got or not any(a.get("do") == "photo" for a in got[1]), (words, got)
 got = tools.quick_reply("send me the photo of my passport", remote=True)
 assert got[1][0]["do"] == "send_file", got

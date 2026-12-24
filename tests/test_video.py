@@ -185,10 +185,12 @@ VIDEO = {"film a 5 second video with my camera and send me": 5, "film the 5-seco
          "send me a 10s video": 10, "film for 10 seconds": 10, "film me": 5, "film the room for half a minute": 30, "record a video": 5,
          "record a video with sound": 5, "take a video": 5, "send me a video from my camera": 5, "can you film a video for a minute and a half": 90,
          "Turtle, record a 2 minute video and send it to my phone": 120,
+         "take video from my laptop and send me": 5, "record a video from my laptop": 5, "take a short video": 5, "take another video": 5, "take a video of 20 seconds": 20,
+         "film my room": 5, "take a video of my room for 10 seconds": 10, "Take video for 10 seconds from my laptop and send it to me": 10, "record a 10 second video of the room": 10,
          "film a forty-five second video": 45, "film a 10seconds video": 10, "take a 2min video": 120, "take a second video": 5}
 SOUND = {"record 10 seconds of sound and send it to me": 10, "record the sound for half a minute": 30, "record only the sound": 10,
          "send me 10 seconds of audio": 10, "make a 10 second sound recording": 10, "record a minute of audio with my microphone": 60,
-         "record the sound": 10}
+         "record the sound": 10, "take sound for 10 seconds and send me": 10, "record audio from my laptop": 10, "record sound of 20 seconds from the laptop": 20, "record sound with my laptop": 10}
 for words, length in list(VIDEO.items()) + list(SOUND.items()):
     wanted = "video" if words in VIDEO else "sound"
     assert phone_files.parse(words, remote=True) == (wanted, str(length)), (words, phone_files.parse(words, remote=True))
@@ -201,6 +203,7 @@ for words in ("record a note", "record a voice message saying hi", "film music",
               "record a video without sound", "send me the video from my trip", "send me the 30 second video", "send me the video from my camera", "send me the 5 minute video to my phone",
               "send me the 10 second audio recording", "send me the 10 second sound", "make me a video", "make a clip", "send me a video", "record for 10 seconds", "how do I film a video",
               "remind me to film a 5 second video", "don't film", "note buy milk and film a 5 second video", "film a 5 second video and send it to Anna",
+              "take a video from my trip", "take a video of my screen", "take the sound down", "send me a short video", "film my trip", "take a video of my sister", "record a video from youtube",
               "do not record the sound", "send me a sound recording", "film a 5 second video and send it to me and set the volume to 20"):
     got = tools.quick_reply(words, remote=True)
     assert phone_files.parse(words, remote=True) is None or phone_files.parse(words, remote=True)[0] == "send_file", words

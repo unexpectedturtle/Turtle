@@ -53,6 +53,8 @@ AN_HOUR = PATIENT + (300,) * 11           # what the guard saw
 TYPING = re.compile(r"\b(?:type|dictate)\b|^(?:please )?write\b", re.I)          # what you let Turtle type may be a password: not in the log
 NOT_FROM_HERE = "I can't do that from Telegram."
 RECORD = {"video": 5, "sound": 10}        # seconds, when you don't say how long
+STOP_RECORDING = re.compile(r"/?(?:please )?(?:stop|cancel|end|enough|turn off|switch off|never ?mind)(?: (?:it|that|this|the|my|now|please|recording|filming|video|clip|sound|camera|microphone|mic))*[ .!]*", re.I)
+ONE_WORD = ("Photo", "Video", "Sound", "Lock", "Guard", "Status")         # buttons whose word alone means nothing else to Turtle
 MOST_SECONDS = 60
 # Why there is no video or sound, in words for you (see camera.py for the reasons).
 NOT_RECORDED = {"none": "I couldn't find a camera on your laptop.",
@@ -221,6 +223,8 @@ class Bot:
         self.contact_code = None             # (code, made, tries left, name): someone you are adding as a contact
         self.sent_times = []                 # when messages to contacts went out
         self.recording = threading.Lock()    # one video or sound at a time
+        self.enough = 0                      # how often you wrote "stop" during one
+        self.on_its_way = False              # it is over and being sent
 
     # -------------------------------------------------------- on and off
     def start(self) -> bool:
@@ -457,6 +461,11 @@ class Bot:
     # -------------------------------------------------------- files and screenshots to your phone
     def wants_file(self, token, chat, text):
         """The reply if this message asks for a file or a picture of the screen, else None."""
+        if self.recording.locked() and STOP_RECORDING.fullmatch(text):
+            if self.on_its_way:
+                return "The recording is over, and it's on its way to you."
+            self.enough += 1
+            return "Okay, I stopped. I sent nothing."
         if text.startswith("/"):
             name, _, rest = text[1:].partition(" ")
             name, rest = name.split("@")[0].lower(), rest.strip()
@@ -539,11 +548,11 @@ class Bot:
     def _record(self, token, chat, do, asked: int) -> str:
         """Start a video or a sound recording in the background, so the bot goes on answering. Returns what to tell you now."""
         import camera
-        stop, off = self._stop, _control_off[0]          # the bot and the permission that were there when you asked: not switched off and on again
+        stop, off, enough = self._stop, _control_off[0], self.enough          # the bot and the permission that were there when you asked: not switched off and on again
 
         def goes_on() -> bool:
             saved = settings()
-            return stop is not None and self._stop is stop and _control_off[0] == off and saved.get("phone_control") is True and saved.get("owner") == chat
+            return stop is not None and self._stop is stop and _control_off[0] == off and self.enough == enough and saved.get("phone_control") is True and saved.get("owner") == chat
 
         if settings().get("phone_control") is not True:
             return self._not_allowed(do)
@@ -592,6 +601,7 @@ class Bot:
                 self._over(words)
             if locked:
                 why = "locked"
+            self.on_its_way = bool(content) and goes_on()
 
             def post():
                 if not goes_on():            # looked at before every try
@@ -621,6 +631,7 @@ class Bot:
             except Exception as second:
                 log.warning("Telegram %s: %s", do, scrub(second)[:200])
         finally:
+            self.on_its_way = False
             self.recording.release()
 
     def send_file(self, token, chat, name: str, content: bytes, kind="Document"):
@@ -795,6 +806,9 @@ class Bot:
         asked, self.asking = self.asking if time.time() - self.asked_at <= ASK_LIFE else None, None
         if text in MENU or text in OLD_MENU:
             return MENU.get(text) or OLD_MENU[text]
+        typed = text.strip(" .!?").capitalize()
+        if not asked and typed in ONE_WORD:                   # typed or said, not pressed
+            return MENU[typed]
         if not asked or text.startswith("/") or BOT_OFF.fullmatch(text):
             return text
         if NEVER_MIND.fullmatch(text):                       # before anything else: "cancel" alone would take back your last reminder

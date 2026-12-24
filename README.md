@@ -140,7 +140,7 @@ and so do `/open spotify`, `/play` and a song, and **`/photo`** or *"take a phot
 sound, as a voice message. Both take from 1 to 60 seconds (5 and 10 when you don't say). While your phone films or records, and for a photo you ask for, a small red window
 stays on top of the laptop's screen, also in "do not disturb". If Turtle can't show it, no video or sound is recorded. None is recorded while the laptop is
 locked, and locking it ends a recording, which is then not sent, because nobody could see the window. One recording runs
-at a time, and `/off` or switching the permission off ends it without sending anything. Nothing is saved on the laptop.
+at a time, and *"stop"* ends it without sending anything (so do `/off` and switching the permission off). Nothing is saved on the laptop.
 This permission includes the camera **and the microphone**: if you gave it before, it now covers sound too.
 It also switches files and screenshots on, and lets your phone ask for your new messages (if you allowed reading them in Settings). *"Stop letting my phone control my laptop"* ends it, and a newly linked phone starts without it.
 What the phone can never do: delete files, notes, tasks, events or what Turtle remembers (one reminder, alarm or timer can be cancelled, not all at once), open system

@@ -153,6 +153,33 @@ for words, job, length in (("/video", "video", 5), ("/sound", "sound", 10), ("/v
     assert posted == [("sendVideo", "video.mp4", b"film") if job == "video" else ("sendVoice", "turtle.ogg", b"film")], (words, posted)
 assert "1 second." in write("/sound 1")
 done()
+for words, job in (("video", "video"), ("Video.", "video"), ("sound", "sound"), ("SOUND!", "sound")):          # typed or said instead of pressed
+    reset()
+    write(words)
+    done()
+    assert [one for one, _ in asked] == [job], (words, asked)
+reset()
+assert write("photo") == "Here's the photo." and posted == [("sendPhoto", "photo.jpg", b"jpeg")]
+bot.asking, bot.asked_at = "add", time.time()                 # "What should I add to your to-do list?"
+reset()
+assert "video" in write("video").lower() and not asked and not events, (sent, events)
+
+# ---- "stop" ends it at once, and nothing is sent
+for words in ("stop", "Stop recording", "stop the video", "cancel the video", "please stop filming", "stop it now", "/stop", "cancel", "turn off the camera", "stop the microphone", "enough"):
+    reset()
+    hold.clear()
+    write("/video 60")
+    said = write(words)
+    done()
+    assert "stopped" in said and "nothing" in said and events[-1] == "ended" and not posted and len(sent) == 2, (words, said, events, sent)
+write("/video")                                               # and the next one is a new one
+hold.set()
+done()
+assert [name for name, *_ in posted] == ["sendVideo"]
+for words in ("stop", "stop the video", "stop recording"):     # nothing is being recorded: as always
+    reset()
+    said = write(words)
+    assert said and "I stopped. I sent nothing" not in said, (words, said)
 for words, job in (("/video 90", "film"), ("/sound 2 minutes", "record")):
     reset()
     assert write(words) == f"60 seconds is the most I can do, so I {job} for 60 seconds."
@@ -219,6 +246,16 @@ write("/video")
 done()
 telegram_bot.requests.post = real_post
 assert events.count("try") == 1 and not posted, (events, posted)
+# "stop" while it is already being sent: no promise that nothing arrives
+reset()
+late = []
+telegram_bot.requests.post = lambda url, **more: ("data" in more and late.append(write("stop")), real_post(url, **more))[1]
+hold.clear()
+write("/video")
+hold.set()
+done()
+telegram_bot.requests.post = real_post
+assert late == ["The recording is over, and it's on its way to you."] and len(posted) == 1, (late, posted)
 
 # ---- what went wrong is said plainly
 for why, part in (("none", "find a camera"), ("in use", "in use"), ("no microphone", "microphone"), ("no pyav", "Windows"),
