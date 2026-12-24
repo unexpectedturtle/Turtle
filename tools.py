@@ -496,6 +496,8 @@ class Reminders:
             matches = _at_a_time(matches, at)
         if words:
             matches = [r for r in matches if all(_has_word(r["text"], w) for w in words)] or _at_a_time(matches, words)
+        if soonest and not days and kind.startswith("reminder") and not words:                                   # "my next reminder" is not the alarm before it
+            matches = [r for r in matches if not _RINGS.search(r["text"].lower())] or matches
         if soonest and matches and not days:
             matches = [min(matches, key=lambda r: r["due"])]
             remark = f" That was the one {_say_when(dt.datetime.fromtimestamp(matches[0]['due']))}."
@@ -514,10 +516,12 @@ class Reminders:
             if picked and none:
                 remark += f" I found none for {' and '.join(none)}."
             matches, everything = picked, everything or len(days) > 1 and most == 1        # one for each day
-        if matches and kind.startswith("reminder") and (days or at or not everything):         # "my reminder for tomorrow" is not the alarm
+        if matches and kind.startswith("reminder"):                                      # "my reminder for tomorrow" is not the alarm, and "all my reminders" are not the alarms
             real = [r for r in matches if not _RINGS.search(r["text"].lower())]
             if (days or at) and not words and not real:
                 return f"I found no reminder then, only an alarm or timer: {_what_and_when(matches[0]).rstrip(',')}. Say alarm or timer if you mean that one."
+            if not words and not real:
+                return "You have no reminders, only alarms or timers, and I left them alone."
             matches = real or matches
         if not matches:
             return "I couldn't find that one."
@@ -1743,6 +1747,9 @@ def parse_extras(text: str):
         return {"type": "mascot", "do": "walk_on"}
     if re.fullmatch(r"(stop walking|stay still|stay (right )?there|don't move|sit still)", low):
         return {"type": "mascot", "do": "walk_off"}
+    import units
+    if units.answer(low):
+        return {"type": "answer", "text": units.answer(low)}
     sum_text = re.sub(r"^(what(?:'s| is)|how much is|calculate|work out)\s+", "", low)
     answer = extras.calculate(sum_text)
     if answer is not None:
@@ -2053,9 +2060,7 @@ def parse_reminder_control(t: str):
         what = " ".join(part for part in (m.group(1), m.group(3)) if part)
         both = r"(?:(?:all|every|my|the|of|and|reminders?|alarms?|timers?) ?)*"
         if re.search(r"\band\b", what) and re.fullmatch(both, what):            # "cancel all my alarms and reminders"
-            kinds = re.findall(r"\b(?:reminder|alarm|timer)s?\b", t)
-            if "reminders" in kinds or re.search(r"\b(?:all|every)\b", what) and "reminder" in kinds:
-                return {"type": "reminders", "do": "cancel", "kind": "reminders", "what": "all"}
+            kinds = list(dict.fromkeys(re.findall(r"\b(?:reminder|alarm|timer)s?\b", t)))
             return {"type": "reminders", "do": "cancel", "kind": " and ".join(kinds), "what": "all" if re.search(r"\b(?:all|every)\b", what) else "my"}
         if re.search(r"\b(?:notes?|lists?|tasks?) and\b|\band (?:all )?(?:my |the )?(?:notes?|lists?|tasks?)\b", what):
             return None

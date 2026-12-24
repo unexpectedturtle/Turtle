@@ -2,6 +2,7 @@
 import isolate  # noqa: F401  (keeps your real data safe; must come first)
 
 import tools
+import units
 
 TALK = """I was late because my alarm didn't ring
 my brother wakes up at seven every day
@@ -127,7 +128,7 @@ REFUSED += [no.format(order) for order in ORDERS for no in NO]
 wrong = []
 for sentence in TALK + REFUSED + [s.replace("'", "\u2019") for s in REFUSED] + [s.capitalize() + "." for s in REFUSED]:
     reply = tools.quick_reply(sentence)
-    if reply and reply[1] and reply[1] != [{"type": "sleep"}]:       # "stop, don't ..." may end the talk
+    if reply and reply[1] and reply[1] != [{"type": "sleep"}] and units.answer(sentence) is None:       # "stop, don't ..." may end the talk; "how many minutes are in a day" is answered
         wrong.append((sentence, reply[1]))
 assert not wrong, "\n".join(map(str, wrong))
 

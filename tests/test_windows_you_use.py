@@ -116,6 +116,14 @@ assert not todo.tasks()
 for number in range(10):
     tasks.input.setText(f"task {number} & more"), tasks.add()
 assert tasks.rows.count() == tasks.SHOWN + 1 and tasks.rows.itemAt(8).widget().text() == "and 2 more"
+# two changes within the same tick of the clock: the file's time is the same, the list is not
+import os  # noqa: E402
+same_time = lambda: os.utime(todo._file(), ns=(10 ** 18, 10 ** 18))
+same_time(), tasks.refresh()
+todo.add("one more"), same_time(), tasks.refresh()
+assert tasks.rows.itemAt(8).widget().text() == "and 3 more", tasks.rows.itemAt(8).widget().text()
+todo.remove("one more") if hasattr(todo, "remove") else todo.set_done("one more", True)
+tasks.refresh()
 tasks.rows.itemAt(0).widget().click()
 assert tricks == ["celebrate"] and sum(t["done"] for t in todo.tasks()) == 1
 todo.add("said out loud"), tasks.refresh()                          # your voice changes the list too

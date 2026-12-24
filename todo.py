@@ -200,9 +200,10 @@ def clear_shopping() -> str:
 
 
 def changed():
-    """A number that changes whenever the list is saved (so the widget knows when to redraw)."""
+    """Something that changes whenever the list is saved (so the widget knows when to redraw)."""
     try:
-        return _file().stat().st_mtime_ns
+        now = _file().stat()
+        return now.st_mtime_ns, now.st_size, now.st_ino              # two changes in one moment have the same time, but each save is a new file
     except OSError:
         return 0
 

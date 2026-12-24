@@ -273,7 +273,7 @@ assert both > len(ONES) ** 2 / 2, both                         # and most of the
 # cancelling alarms and timers leaves the other reminders alone
 ALL = [("call mom", NOW + dt.timedelta(hours=1), {}), (ALARM, NOW + dt.timedelta(hours=9), {}), ("Your timer is done", NOW + dt.timedelta(minutes=9), {})]
 for sentence, left in (("cancel my alarms and my timers", ["call mom"]), ("Delete all timers and alarms", ["call mom"]), ("cancel my alarm and my timer", ["call mom"]),
-                       ("cancel my timers", ["call mom", ALARM]), ("cancel all my alarms and reminders", [])):
+                       ("cancel my timers", ["call mom", ALARM]), ("cancel all my alarms and reminders", ["Your timer is done"]), ("cancel all my reminders", [ALARM, "Your timer is done"])):
     assert [i["text"] for i in kept(sentence, *ALL)[0].items] == left, (sentence, kept(sentence, *ALL)[0].items)
 
 # a fact is remembered once, also next to another wish

@@ -44,7 +44,7 @@ Claude Code.
 - **Search the web**: *"Hey Turtle, who won the game last night?"*
 - Tell the **time and date**
 - **Open apps and websites**: browser, Notion, VS Code, Sticky Notes, Spotify, and anything you add in `config.py`
-- **Reminders, alarms and timers**: *"remind me to stretch in 20 minutes"*, *"set an alarm for 9 am"*, *"wake me up at 7 on weekdays"*, *"remind me on December 25 at 5 to call mom"*, *"put a timer for 5 minutes"*, *"move my alarm to 8"*. Turtle speaks them and shows a notification (while Turtle is running).
+- **Reminders, alarms and timers**: *"remind me to stretch in 20 minutes"*, *"set an alarm for 9 am"*, *"wake me up at 7 on weekdays"*, *"remind me on December 25 at 5 to call mom"*, *"put a timer for 5 minutes"*, *"move my alarm to 8"*. *"Cancel my reminders"* leaves your alarms and timers alone. Turtle speaks them and shows a notification (while Turtle is running).
 - **Music**: *"play music"* (carries on in Spotify), *"play Believer by Imagine Dragons"* (Spotify), *"play lofi on YouTube"*, *"next song"*, *"pause the music"*, *"louder"*. Songs are found with a free web search, with no Spotify key.
 - **Laptop**: *"show me my laptop usage"* (live dashboard), *"volume 40"*, *"brightness 70"*, *"turbo mode"* (ASUS ROG).
 - **Desktop widgets**: *"make me a Claude widget"* (mini chat), *"Notion widget"* (page shortcuts), *"clock widget"*, *"system widget"*, *"music widget"*. *"Close all widgets"* removes them.
@@ -61,7 +61,7 @@ Claude Code.
 - **Translator**: *"how do you say good morning in Spanish"*. The offline AI is good at the big European languages and weak at others (it tells you when it isn't sure).
 - **Study quiz**: *"quiz me on computer networking"*: 5 questions, say *"skip"* or *"stop the quiz"*. It works best after you've taught Turtle your voice, so it doesn't take someone else's talk as your answer.
 - **Notes**: *"take a note: buy a USB stick"*, *"read my notes"*, *"delete my last note"*.
-- **Sums**: *"what is 15 percent of 80"*, *"12 times 7"*.
+- **Sums and units**: *"what is 15 percent of 80"*, *"12 times 7"*, *"10 miles to kilometers"*, *"70 fahrenheit in celsius"*.
 - **Pomodoro**: *"start pomodoro"* (25 minutes of focus, 5 minute breaks, a 15 minute break after round 4), *"how long is left"*, *"stop the pomodoro"*.
 - **Focus timer**: *"start a focus session"* (25 minutes), *"start a 50 minute focus session"*, *"how long is left"*, *"stop the focus session"*.
 - **Also**: *"say that again"*, *"flip a coin"*, *"roll a dice"*, *"tell me a joke"*, *"what can you do"*, and a warning when the battery gets low.

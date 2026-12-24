@@ -132,7 +132,12 @@ assert after([("be at 5 Main Street", later), ("call Mom", tomorrow)], "Cancel t
 # only the daily ones; a reminder is not an alarm; next Friday is not today; one alarm for each day
 once = (alarm, {"at": "9 am", "day": "tomorrow"})
 assert after([daily, once, ("call Mom", later)], "Turn off my daily alarms")[1] == ["call Mom", alarm] or after([daily, once, ("call Mom", later)], "Turn off my daily alarms")[1] == [alarm, "call Mom"]
-assert after([daily, once], "Cancel all my reminders now")[1] == []
+for words in ("Cancel my reminders", "Cancel all my reminders", "Cancel all my reminders now", "Delete my reminders", "Clear all reminders"):      # alarms and timers stay
+    assert len(after([daily, once, ("your 10 minute timer is done", later), ("call Mom", tomorrow), ("buy milk", later)], words)[1]) == 3, words
+    said, left = after([daily, once], words)
+    assert len(left) == 2 and "left them alone" in said, (said, left)
+assert after([daily, once, ("call Mom", tomorrow)], "Cancel all my alarms and reminders")[1] == []
+assert after([(alarm, later), ("call Mom", {"at": "9 pm", "day": "tomorrow"})], "Cancel my next reminder")[1] == [alarm]
 said, left = after([once, ("call Mom", later)], "Cancel my reminder for tomorrow")
 assert len(left) == 2 and "alarm" in said, (said, left)
 assert after([once, ("call Mom", later)], "Cancel my reminder")[1] == [alarm]
@@ -150,11 +155,11 @@ night = (alarm, {"at": "12 am", "day": later["day"]})
 assert after([night], "Cancel my alarm at noon")[1] == [alarm] and after([night], "Cancel my alarm at midnight")[1] == []
 for words in ("Put the timer on for 10 minutes", "Put the alarm on for 7"):
     assert (does(words) or {}).get("type") == "set_reminder", (words, does(words))
-# "turn off my alarm at 9" is clear; and "all my reminders" says that alarms went too
+# "turn off my alarm at 9" is clear; and "all my reminders" leaves the alarms alone
 assert after([once, ("call Mom", later)], "Turn off my alarm at 9 am")[1] == ["call Mom"] and after([once], "Turn off my alarm for tomorrow")[1] == []
 assert "Which alarm" in does("Turn off the alarm that my brother set")["text"]
 said, left = after([once, ("call Mom", later)], "Delete all my reminders")
-assert left == [] and "1 of them" in said and "alarm" in said, said
+assert left == [alarm] and said == "Cancelled: call Mom.", (said, left)
 said, left = after([("gym", tomorrow), ("call Mom", later)], "Delete all my reminders")
 assert left == [] and said == "Cancelled 2.", said
 
@@ -333,7 +338,7 @@ def left_after(words, *also):
     return sorted(dt.datetime.fromtimestamp(r["due"]).hour for r in several.items), notes[0]
 for words, hours in (("Cancel all alarms except the 7 am one", [7, 13, 14]), ("Cancel all my alarms but not the 8 am one", [8, 13, 14]), ("Turn off all alarms except 7 am", [7, 13, 14]), ("Delete all alarms apart from my 9 pm alarm", [13, 14, 21]),
                      ("Cancel all alarms except for the 8 am alarm", [8, 13, 14]), ("Cancel my 7 am alarm but keep the 8 am one", [8, 13, 14, 21]), ("Cancel all alarms except the 5 am one", [7, 8, 13, 14, 21]),
-                     ("Delete all reminders except call Bob", [13]), ("Cancel everything except my 7 am alarm", [7, 8, 13, 14, 21]), ("Cancel my reminder about nothing but trouble", [7, 8, 13, 21])):
+                     ("Delete all reminders except call Bob", [7, 8, 13, 21]), ("Cancel everything except my 7 am alarm", [7, 8, 13, 14, 21]), ("Cancel my reminder about nothing but trouble", [7, 8, 13, 21])):
     got, note = left_after(words)
     assert got == hours, (words, got, note)
 assert "kept" in left_after("Cancel all alarms except the 7 am one")[1].lower() and "nothing" in left_after("Cancel all alarms except the 5 am one")[1]
