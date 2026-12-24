@@ -277,7 +277,7 @@ def _picked(said: str, it: Asked, reminders, calendar: bool):
         fits = [e for e in it.choices if e and (day or hour or rest) and (day is None or e["date"] == day.isoformat()) and (not hour or e["time"] == hour) and rest <= set(re.findall(r"\w+", e["text"].lower()))]
     else:
         with reminders.lock:
-            found = reminders._meant(str(it.action.get("kind") or "reminder").rstrip("s"), tools._plain_times(said))
+            found = reminders._meant(str(it.action.get("kind") or "any").rstrip("s"), tools._plain_times(said))        # a list of all kinds: "the next one" may be an alarm
         fits = [r for r in it.choices if not isinstance(found, str) and r in found[0]] or [r for r in it.choices if all(tools._has_word(r["text"], w) for w in said.split())]
     return fits[0] if len(fits) == 1 else None
 

@@ -56,15 +56,16 @@ assert len(new) == 2 and not asked and "both" in answer, answer
 for then in ("Cancel both.", "Cancel them.", "Undo that, both of them."):
     answer, b, new = talk("Set a timer for 5 minutes and remind me at 6 pm tomorrow to call Bob.", then, ai=CLEAR)
     assert not new and not asked, (then, answer, new)
-# the AI may clear everything only when you spoke of everything
-for said, gone in (("Get rid of this thing", False), ("Kill that one from before", False), ("I would like every single reminder wiped", True), ("wipe all of my alarms", True)):
+# the AI may clear only what you spoke of: one is not all, and alarms are not reminders
+OWL, ALARM = "feed the owl", "Wake up! It's your alarm"
+for said, left in (("Get rid of this thing", {OWL, ALARM}), ("Kill that one from before", {OWL, ALARM}), ("I would like every single reminder wiped", {ALARM}), ("wipe all of my alarms", {OWL}), ("wipe everything", set())):
     reminders = tools.Reminders()
     reminders.items = []
-    reminders.add("feed the owl", at="9 pm", day="tomorrow")
+    reminders.add(OWL, at="9 pm", day="tomorrow"), reminders.add(ALARM, at="7 am", day="tomorrow")
     b = brain.Brain(reminders)
     b.ask = lambda *a, **k: {"say": "Okay, cancelled.", "actions": json.loads(CLEAR)}
     answer = b.handle(said)[0]
-    assert (not reminders.items) == gone and ("Which one" in answer) != gone, (said, answer)
+    assert {r["text"] for r in reminders.items} == left and ("Which one" in answer) == (len(left) == 2), (said, answer, reminders.items)
 
 
 # changing: the same one at another time

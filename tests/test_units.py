@@ -19,6 +19,8 @@ for asked, wanted in (
         ("2 gallons in liters", "2 US gallons is about 7.57 liters."), ("8 ounces in milliliters", "8 fluid ounces is about 236.59 milliliters."),
         ("100 km/h in mph", "100 kilometers per hour is about 62.14 miles per hour."), ("a hundred miles in kilometers", "100 miles is about 160.93 kilometers."),
         ("one kilometer in miles", "1 kilometer is about 0.621 miles."), ("1000 kilometers to meters", "1,000 kilometers is 1,000,000 meters."),
+        ("1000 kilometers in feet", "1,000 kilometers is about 3,280,839.9 feet."), ("100 hectares in square feet", "100 hectares is about 10,763,910.42 square feet."),
+        ("1.609 km in miles", "1.609 kilometers is about 1 mile."), ("37.45 celsius to fahrenheit", "37.45 degrees Celsius is 99.4 degrees Fahrenheit."),
         ("-300 celsius in fahrenheit", "Nothing can be that cold.")):
     assert units.answer(asked) == wanted, (asked, units.answer(asked))
     quick = tools.quick_reply(asked)
@@ -44,7 +46,8 @@ for name, kind, size, words in units._TABLE:
             assert units.answer(f"5 {name.lower()} in {other.lower()}"), (name, other)
 
 # "clear my reminders" understood by the AI: the alarms and timers stay there too; "everything" still means everything
-for said, left in (("could you get rid of those reminders please", 2), ("please wipe every alarm, timer and reminder I have", 0)):
+for said, left in (("could you get rid of those reminders please", 2), ("please wipe every alarm, timer and reminder I have", 0),
+                   ("could you get rid of all those alarms and reminders", 1), ("could you get rid of all my reminders but keep my alarms", 3)):
     mine = tools.Reminders()
     mine.items = []
     mine.add("call Mom", minutes=60)

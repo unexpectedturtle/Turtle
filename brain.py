@@ -368,8 +368,11 @@ class Brain:
             actions = [a for a in actions if isinstance(a, dict) and (self.remote or allowed(a))]
             if any(a.get("type") == "clear_reminders" for a in actions) and not self.remote and not followup.EVERYTHING.search(text):
                 actions, say = [a for a in actions if a.get("type") != "clear_reminders"], followup.WHICH         # "cancel it" is not "cancel all of them"
-            if re.search(r"\breminders?\b", text, re.I) and not re.search(r"\b(?:alarms?|timers?|everything|both)\b", text, re.I):      # the AI only knows "all three kinds"
-                actions = [{"type": "reminders", "do": "cancel", "kind": "reminders", "what": "all"} if a.get("type") == "clear_reminders" else a for a in actions]
+            kinds = sorted(set(re.findall(r"\b(?:alarm|timer|reminder)(?=s?\b)", text.lower())), key=lambda k: k == "reminder")
+            if 0 < len(kinds) < 3 and "everything" not in text.lower() and any(a.get("type") == "clear_reminders" for a in actions):     # the AI knows only "all three kinds"
+                actions = [{"type": "reminders", "do": "cancel", "kind": " and ".join(f"{k}s" for k in kinds), "what": "all"} if a.get("type") == "clear_reminders" else a for a in actions]
+                if not self.remote and re.search(r"\b(?:but|except|keep|leave|apart from|not)\b", text, re.I):                          # which ones, it can't say
+                    actions, say = [a for a in actions if a.get("type") != "reminders"], followup.WHICH
             if CLAIMS_YOURS.search(say) and not _ASKS.match(text) and not any(a.get("type") in CHANGES for a in actions):
                 say = "I haven't changed anything yet. Say it plainly, for example: cancel my alarm at seven, or move my meeting to Friday."
             for a in actions:                     # small AIs are bad at dates: use the day and time you really said

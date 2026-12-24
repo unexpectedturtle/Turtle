@@ -42,14 +42,16 @@ def _find(words: str):
 
 
 def _say(number: float) -> str:
-    number = round(number, 2) if abs(number) >= 1 else float(f"{number:.3g}")
-    return f"{number:,.10f}".rstrip("0").rstrip(".") if number else "0"
+    text = f"{number:,.2f}" if abs(number) >= 1 else f"{float(f'{number:.3g}'):.10f}"
+    return text.rstrip("0").rstrip(".") if number else "0"
 
 
-def _count(number: float, name: str) -> str:
+def _count(number: float, name: str, yours=False) -> str:
+    """yours: the number you gave, said back as it was."""
+    said = f"{number:,.12g}" if yours and .001 <= abs(number) < 1e12 else _say(number)
     if name in ("Celsius", "Fahrenheit"):
-        return f"{_say(number)} degree{'' if number == 1 else 's'} {name}"
-    return f"{_say(number)} {name if number == 1 else _MANY.get(name, name + 's')}"
+        return f"{said} degree{'' if number == 1 else 's'} {name}"
+    return f"{said} {name if number == 1 else _MANY.get(name, name + 's')}"
 
 
 def answer(text: str):
@@ -80,10 +82,10 @@ def answer(text: str):
         if (number if name == "Celsius" else result) < -273.15:
             return "Nothing can be that cold."
         result = round(result, 1)
-        return f"{_count(number, name)} is {_count(result, goal)}."
+        return f"{_count(number, name, True)} is {_count(result, goal)}."
     if number < 0:
         return None
-    whole, said = number * size, _count(number, name)
+    whole, said = number * size, _count(number, name, True)
     if parts.get("n2"):                                      # "5 foot 10", "5 feet 10 inches", "6 pounds 3 ounces"
         smaller = _find(parts["of2"]) if parts.get("of2") else {"foot": _find("inch")}.get(name)
         if not smaller or smaller[1] != kind or smaller[2] >= size:
@@ -93,4 +95,4 @@ def answer(text: str):
     shown = float(_say(result).replace(",", ""))
     if not shown or result > 1e15:
         return None
-    return f"{said} is {'' if abs(shown - result) < 1e-9 * max(1, result) else 'about '}{_count(shown, goal)}."
+    return f"{said} is {'' if abs(shown - result) < 1e-12 * max(1, result) else 'about '}{_count(shown, goal)}."

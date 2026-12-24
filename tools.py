@@ -270,7 +270,21 @@ def _told_apart(alike: list) -> str:
     return ", and ".join(named).replace(":00", "")
 
 
-_RINGS = re.compile(r"\balarm\b|^wake up\b|\b(?:timer|focus|pomodoro)\b")
+# Turtle's own words for an alarm and a timer. "Test the smoke alarm", "wake up Anna" and "focus on homework" are reminders like any other.
+_ALARM = re.compile(r"wake up\b(?! \w)|(?:(?:your|my|the) )?(?:[\w'-]+ )?alarm\W*$", re.I)
+_TIMER = re.compile(r"your (?:.+ )?timer\b.*\bis done\b|(?:\d+ minute )?timer\W*$|focus time is over\b|pomodoro focus\b", re.I)
+
+
+def _is_alarm(item) -> bool:
+    return bool(_ALARM.match(item["text"].strip()))
+
+
+def _is_timer(item) -> bool:
+    return "focus" in item or "pomodoro" in item or bool(_TIMER.match(item["text"].strip()))
+
+
+def _rings(item) -> bool:
+    return _is_alarm(item) or _is_timer(item)
 IN_USE = "Another program is using your reminders right now. Please try again in a moment."
 
 
@@ -466,9 +480,9 @@ class Reminders:
             return "Which one do you mean?"
         matches = [r for r in self.items if not r.get("routine")]                       # timed routines have their own "stop"
         if kind.startswith("alarm"):
-            matches = [r for r in matches if "alarm" in r["text"].lower() or "wake" in r["text"].lower()]
+            matches = [r for r in matches if _is_alarm(r)] or [r for r in matches if words and re.search("alarm|wake", r["text"], re.I)]
         elif kind.startswith("timer"):
-            matches = [r for r in matches if re.search(r"timer|focus|pomodoro", r["text"].lower()) and (not long or _so_long(r, long[0]))]
+            matches = [r for r in matches if _is_timer(r) and (not long or _so_long(r, long[0]))]
         for word, repeat in (("daily", "daily"), ("weekly", "weekly"), ("weekday", "weekdays"), ("weekdays", "weekdays"), ("weekends", "weekends"), ("weekend", "weekends")):
             if word in words and not any(_has_word(r["text"], word) for r in matches):  # "my daily alarm"
                 words.remove(word)
@@ -483,7 +497,7 @@ class Reminders:
                 return "Which two do you mean? Tell me their times, for example: seven and eight."
             words = [w for w in words if w not in ("both", "two")]
             if kind.startswith("reminder"):                                             # an alarm is not one of "both reminders"
-                matches = [r for r in matches if not _RINGS.search(r["text"].lower())]
+                matches = [r for r in matches if not _rings(r)]
             if len(matches) != 2:
                 return f"I found {len(matches)}, not two, so I cancelled nothing."
             kind, everything = kind.rstrip("s"), True
@@ -496,8 +510,8 @@ class Reminders:
             matches = _at_a_time(matches, at)
         if words:
             matches = [r for r in matches if all(_has_word(r["text"], w) for w in words)] or _at_a_time(matches, words)
-        if soonest and not days and kind.startswith("reminder") and not words:                                   # "my next reminder" is not the alarm before it
-            matches = [r for r in matches if not _RINGS.search(r["text"].lower())] or matches
+        if soonest and not days and kind.startswith("reminder"):                                   # "my next reminder" is not the alarm before it
+            matches = [r for r in matches if not _rings(r)] or matches
         if soonest and matches and not days:
             matches = [min(matches, key=lambda r: r["due"])]
             remark = f" That was the one {_say_when(dt.datetime.fromtimestamp(matches[0]['due']))}."
@@ -517,11 +531,12 @@ class Reminders:
                 remark += f" I found none for {' and '.join(none)}."
             matches, everything = picked, everything or len(days) > 1 and most == 1        # one for each day
         if matches and kind.startswith("reminder"):                                      # "my reminder for tomorrow" is not the alarm, and "all my reminders" are not the alarms
-            real = [r for r in matches if not _RINGS.search(r["text"].lower())]
+            real = [r for r in matches if not _rings(r)]
             if (days or at) and not words and not real:
                 return f"I found no reminder then, only an alarm or timer: {_what_and_when(matches[0]).rstrip(',')}. Say alarm or timer if you mean that one."
-            if not words and not real:
-                return "You have no reminders, only alarms or timers, and I left them alone."
+            if not real and not any(_has_word(r["text"], w) for r in matches for w in words):
+                return ("I found no reminder like that, only an alarm or timer, and I left it alone." if any(not _rings(r) and not r.get("routine") for r in self.items)
+                        else "You have no reminders, only alarms or timers, and I left them alone.")
             matches = real or matches
         if not matches:
             return "I couldn't find that one."
@@ -592,9 +607,9 @@ class Reminders:
             self.items = [r for r in self.items if r not in matches] if not only else [r for r in self.items if r is not matches[0]]
             self._save()
         if len(matches) > 1:
-            ringing = sum(bool(_RINGS.search(r["text"].lower())) for r in matches) if kind.startswith("reminder") else 0
+            ringing = sum(_rings(r) for r in matches) if kind.startswith("reminder") else 0
             return f"Cancelled {len(matches)}{f', {ringing} of them alarms or timers' if ringing else ''}.{remark}"
-        plain = not _RINGS.search(matches[0]["text"].lower())        # its name shows if it was the right one
+        plain = not _rings(matches[0])        # its name shows if it was the right one
         return (f"Cancelled: {matches[0]['text'].rstrip('.!')}." if plain else "Cancelled.") + remark
 
     def name_it(self, only: dict, text: str) -> str:
@@ -673,7 +688,7 @@ class Reminders:
         """How long until the next timer (or, without one, the next reminder). what: the one with these words ("pizza")."""
         with self.lock:
             self._catch_up()
-            timers = [r for r in self.items if re.search(r"timer|focus|pomodoro", r["text"].lower())]
+            timers = [r for r in self.items if _is_timer(r)]
             long = _length_in(what)
             if long:
                 timers = [r for r in timers if _so_long(r, long[0])]
@@ -2055,12 +2070,13 @@ def parse_reminder_control(t: str):
     if m:
         return {"type": "reminders", "do": "cancel", "kind": "timers", "what": m.group(1)}
     m = re.fullmatch(r"(?:please |can you |could you )?(?:cancel|delete|remove|clear|stop)(?: (.*?))?"
-                     r" ?\b(reminders?|alarms?|timers?)\b(?: (.*))?", t)
+                     r" ?\b(reminders?|alarms?|timers?)\b(?! reminders?\b)(?: (.*))?", t)              # "my smoke alarm reminder" is a reminder
     if m:
         what = " ".join(part for part in (m.group(1), m.group(3)) if part)
         both = r"(?:(?:all|every|my|the|of|and|reminders?|alarms?|timers?) ?)*"
         if re.search(r"\band\b", what) and re.fullmatch(both, what):            # "cancel all my alarms and reminders"
             kinds = list(dict.fromkeys(re.findall(r"\b(?:reminder|alarm|timer)s?\b", t)))
+            kinds.sort(key=lambda k: k.startswith("reminder"))                  # last: what it says about the alarms must still be true
             return {"type": "reminders", "do": "cancel", "kind": " and ".join(kinds), "what": "all" if re.search(r"\b(?:all|every)\b", what) else "my"}
         if re.search(r"\b(?:notes?|lists?|tasks?) and\b|\band (?:all )?(?:my |the )?(?:notes?|lists?|tasks?)\b", what):
             return None

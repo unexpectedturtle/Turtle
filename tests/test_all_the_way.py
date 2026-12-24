@@ -137,6 +137,20 @@ for words in ("Cancel my reminders", "Cancel all my reminders", "Cancel all my r
     said, left = after([daily, once], words)
     assert len(left) == 2 and "left them alone" in said, (said, left)
 assert after([daily, once, ("call Mom", tomorrow)], "Cancel all my alarms and reminders")[1] == []
+# a reminder can have "alarm", "focus" or "wake up" in it, and is still a reminder
+mine = [("test the smoke alarm", later), ("focus on homework", later), ("wake up Anna", tomorrow), ("buy a timer", tomorrow)]
+assert after([*mine, (alarm, later), ("Your timer is done", later)], "Cancel all my reminders")[1] == [alarm, "Your timer is done"]
+for words in ("Cancel all my alarms", "Cancel my timers", "Cancel all my alarms and timers"):
+    assert len(after(mine, words)[1]) == 4, (words, after(mine, words))
+assert after([*mine, (alarm, later)], "Cancel my smoke alarm reminder")[1].count("test the smoke alarm") == 0
+assert after([("Your gym timer is done", later), ("gym", tomorrow)], "Cancel my next gym reminder")[1] == ["Your gym timer is done"]
+seven_am = (alarm, {"at": "7 am", "day": "tomorrow"})
+said, left = after([seven_am], "Cancel all my 7 am reminders")
+assert left == [alarm], said
+said, left = after([seven_am, ("call Mom", {"at": "9 pm", "day": "tomorrow"})], "Cancel my morning reminders")
+assert len(left) == 2 and "no reminder like that" in said, said
+said, left = after([seven_am], "Cancel all my reminders and alarms")
+assert left == [] and "left them alone" not in said, said
 assert after([(alarm, later), ("call Mom", {"at": "9 pm", "day": "tomorrow"})], "Cancel my next reminder")[1] == [alarm]
 said, left = after([once, ("call Mom", later)], "Cancel my reminder for tomorrow")
 assert len(left) == 2 and "alarm" in said, (said, left)
