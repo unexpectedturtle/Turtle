@@ -48,8 +48,8 @@ same words as your question, the best few are sent along too (see *Long-term mem
 2. **Ollama** (a small AI that lives on your laptop) if there's no internet or Claude
    doesn't answer.
 
-**What leaves your laptop?** Never what you say to Turtle. A picture of your screen, or a recording,
-leaves it only when you ask for something that needs one:
+**What leaves your laptop?** Never the sound of what you say to Turtle. A picture, or a recording,
+leaves it only when you ask for something that needs one, or when the guard sees a touch:
 
 - **To Claude**: *"what is this?"* and *"what's on my screen?"* send a picture of one window
   (for *"what is this?"* the one under your mouse), and its title. The picture is not saved. It is not taken when the title
@@ -57,9 +57,11 @@ leaves it only when you ask for something that needs one:
 - **To your own phone**: a screenshot or a photo from the laptop's camera, when you ask for it, and both when the guard
   sees that someone touches the laptop while you are away. Your phone can only ask for them after you said *"let my phone
   control my laptop"* at the laptop (for screenshots *"let my phone get my files"* is enough). They are not saved on the
-  laptop, and Claude never gets them. No screenshot is sent when the title of the window in front speaks of passwords.
-  The same permission lets your phone ask for a video with sound or only the sound, 1 to 60 seconds. The laptop says so
-  first. These are not saved and never go to an AI either.
+  laptop, and Claude never gets them. No screenshot is sent while the title of any open window speaks of passwords
+  (a minimized window doesn't count).
+  The same permission lets your phone ask for a video with sound or only the sound, 1 to 60 seconds. A small red window
+  on the laptop's screen says so first and stays until it is over; if Turtle can't show it, nothing is recorded. While the
+  laptop is locked nothing is recorded, and locking it ends a recording. These are not saved and never go to an AI either.
 
 **A camera that gets stuck.** A camera can stop answering in the middle of a picture. So `camera.py` reads it in a second
 Python process, which Turtle can simply end when it takes too long. The next photo works again. For a video the same
@@ -75,14 +77,14 @@ days, for the morning report. That report stays out of the log and Turtle's memo
 what was in it.
 
 **Your messages** (*"read my messages"*, off until you allow it in Settings) stay on the laptop: Turtle reads
-them aloud from Windows' notification list, and Claude never gets them. Only *"send that to my phone"* sends
-what it just read to your own Telegram.
+them aloud from Windows' notification list, and Claude never gets them. They go to your own Telegram only if you say
+*"send that to my phone"*, or if you ask for them from a phone that may control the laptop.
 
 These leave it as text:
 
 - **To Claude**, when you're logged in and a question needs the AI: your question, the
   recent conversation (with Turtle's answers, so also a to-do list or calendar it just read
-  out), up to a few older conversations that match your question, what you asked it to remember about you, and your upcoming reminders. For
+  out), up to a few older conversations that match your question (only while long-term memory is on), what you asked it to remember about you, and your upcoming reminders. For
   *"explain this text"*, *"translate this"* or *"read my screen"* also the text you copied
   or the words in that window. With Ollama, all of this stays on your laptop.
 - **To DuckDuckGo or YouTube**: the words of a web search or the name of a song.
@@ -101,7 +103,7 @@ Both brains are told to answer in a tiny JSON format:
 ```
 
 `say` is what Turtle speaks. `actions` are jobs for `tools.py`: open an app or
-website, set a reminder, or search the web. For a search, Turtle says "Let me check",
+website, set a reminder, or search the web. `tools.py` and `brain.py` check every job first. For a search, Turtle says "Let me check",
 asks DuckDuckGo, then asks the brain again *with the search results*, so it can
 talk about today's news or weather.
 
@@ -116,9 +118,13 @@ best few to the AI. For *"what did we talk about yesterday?"* it takes the talks
 
 - **It looks for words, not meanings.** It knows a few words that belong together ("live" and
   "moved", "car" and "parked"), but not all. If it can't find something, ask with other words.
-- **Not saved:** words you dictate, quiz answers, your messages, and what it said about copied text or your screen.
-- **"Forget that"** removes the last talk, **"forget everything about me"** removes everything.
-  You can also switch this memory off in Settings. Turtle's log is separate: it has its own button there.
+- **Not saved:** what you let Turtle type, quiz answers, your messages, headlines, what it said about copied text or your screen,
+  and what you write from your phone.
+- **"Forget that"** removes the last talk. **"Forget everything about me"** removes what Turtle remembers about you and the old talks,
+  also the copies of notes and tasks you had deleted. Your notes, tasks, calendar, reminders, voice recordings and the log with your
+  phone's messages stay until you delete them.
+- You can switch this memory off in Settings ("Remember all our conversations"). Then old talks are not used in answers either.
+  Turtle's log is separate: it has its own button there.
 
 ## 4. Speaking: `voice.py`
 
@@ -148,7 +154,9 @@ They pass messages using Qt **signals**, which are safe to send between threads.
 
 `startup.py` adds Turtle to Windows' per-user startup list, so it launches when you
 log in. It starts with `pythonw.exe`, which is Python without a console window.
-Since nothing can be printed, everything is written to `data/turtle.log` instead.
+Since nothing can be printed, Turtle writes what happens to `data/turtle.log` instead. That can include what you say to it,
+but of its answers, your follow-up questions, your reminders and what you let it type, only the length is written. The same goes
+for a "Hey Turtle" that it ignores.
 
 ## The whole journey of one question
 

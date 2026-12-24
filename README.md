@@ -40,7 +40,7 @@ Claude Code.
 ## What Turtle can do
 
 - Answer questions and chat, and follow the conversation
-- **Long-term memory:** it keeps your conversations for good, also after a restart: *"where did I park?"*, *"what did we talk about yesterday?"*. *"Forget that"* removes the last talk, *"forget where I live"* one fact and the talks about it, *"forget our conversations"* all old talks, and *"forget everything about me"* everything
+- **Long-term memory:** it keeps your conversations for good, also after a restart: *"where did I park?"*, *"what did we talk about yesterday?"*. *"Forget that"* removes the last talk, *"forget where I live"* one fact and the talks about it, *"forget our conversations"* all old talks, and *"forget everything about me"* all it knows about you. Your notes, tasks, calendar, reminders, voice recordings and the log with your phone's messages stay until you delete them; copies of notes and tasks you had already deleted go too
 - **Search the web**: *"Hey Turtle, who won the game last night?"*
 - Tell the **time and date**
 - **Open apps and websites**: browser, Notion, VS Code, Sticky Notes, Spotify, and anything you add in `config.py`
@@ -49,7 +49,7 @@ Claude Code.
 - **Laptop**: *"show me my laptop usage"* (live dashboard), *"volume 40"*, *"brightness 70"*, *"turbo mode"* (ASUS ROG).
 - **Desktop widgets**: *"make me a Claude widget"* (mini chat), *"Notion widget"* (page shortcuts), *"clock widget"*, *"system widget"*, *"music widget"*. *"Close all widgets"* removes them.
 - **Keyboard lights** (ASUS ROG, experimental): colours work on the ROG Strix G16 G614FM; effects and other models aren't confirmed.
-- **Dictation**: click where you want the words, then *"type see you at five"*. It never presses Enter and won't type into a terminal.
+- **Dictation**: click where you want the words, then *"type see you at five"*. It never presses Enter and won't type into a terminal. What you let it type may be a password, so it is kept out of the log, the long-term memory and the AI's memory of your chat.
 - **Voice**: *"talk slower"*, *"talk louder"*, *"use Emma's voice"*, *"use Jarvis voice"*. Natural voices: butler, George, Fable, Emma, Michael, Fenrir, Heart, Bella.
 - **To-do list**: *"add milk to my list"*, *"what's on my list"*, *"I finished the homework"*, *"make me a to-do widget"*.
 - **Calendar**: *"add dentist on Friday at 3 pm"*, *"what do I have tomorrow"*, *"move the dentist to Monday"*, *"cancel the dentist"*. It tells you 15 minutes before. The calendar lives on this laptop only; it isn't connected to Google or Outlook.
@@ -74,11 +74,11 @@ Claude Code.
 
   ![The mascot](docs/mascot.png)
 - **Modes** (ASUS ROG): *"game mode"* (turbo), *"silent mode"*, *"balanced mode"*.
-- **Settings window**: click the gear on Turtle's window or say *"open your settings"*: your name, Turtle's voice (with a test button), how strict the voice check is, wake sensitivity, how long it waits for follow-ups, the AI models, widgets. Saved in `data/settings.json`.
+- **Settings window**: click the gear on Turtle's window or say *"open your settings"*: your name, Turtle's voice (with a test button), how strict the voice check is, wake sensitivity, how long it waits for follow-ups, the AI models, widgets. Saved in `data/settings.json`. *"Reset to defaults"* keeps your blocked apps and websites, and your choice for "Remember all our conversations".
 
 ![Turtle's settings window](docs/settings.png)
 
-- **Only your voice**: after *Teach Turtle my voice* (tray menu), Turtle ignores other people, even when they say "Hey Turtle" (offline voice ID with the free WeSpeaker model).
+- **Only your voice**: after *Teach Turtle my voice* (tray menu), Turtle ignores other people, even when they say "Hey Turtle" (offline voice ID with the free WeSpeaker model). If it can't check your voice (a missing file, or Windows blocks it), it says so and does only small things.
 - **Any app**: *"open Discord"*, *"open Notion"*, *"open Steam"*: anything in your Start menu. System tools (Command Prompt, Registry Editor...) are locked for safety.
   For sites that also have an app, such as WhatsApp, Turtle opens the app if you installed it, otherwise the website (*"open WhatsApp Web"* is always the website).
 - **Chrome**: *"open YouTube"*, *"open a new tab"*, *"go to github.com"*, *"google best pizza near me"*, *"search YouTube for cat videos"*.
@@ -124,24 +124,27 @@ Write to Turtle from your phone when you're not at home. Free.
 3. Send the 6-digit code from that window to your bot. From then on it answers only your account.
 
 From your phone: questions, to-do list, calendar, reminders, notes, weather, battery and how the laptop is doing.
-From the phone you can also change the laptop's sound, screen brightness, mode, keyboard light, mute, lock it, take a screenshot and control the music
-(`/volume 30`, `/brightness 60`, `/mode turbo`, `/keys red`, `/mute`, `/lock`, `/screenshot`, `/pause`, `/next`, or just write it).
+From the phone you can also change the laptop's sound, screen brightness, mode, keyboard light, mute, lock it and control the music
+(`/volume 30`, `/brightness 60`, `/mode turbo`, `/keys red`, `/mute`, `/lock`, `/pause`, `/next`, or just write it).
 Unless you allow more, that is all it can do.
 You can also send **voice messages** instead of typing (up to a minute; the laptop turns them into words).
 **Files and pictures of the screen**: first say *"let my phone get my files"* at the laptop. Then `/file my CV` or `/screenshot`
 (or *"send me a screenshot"*) work from the phone. Only documents, pictures, music and videos from your own folders are sent,
-never programs or anything named like a password or key, and nothing over 49 MB. *"Stop letting my phone get my files"* locks it again.
+never programs or anything named like a password or key, and nothing over 49 MB. No picture of the screen is taken while the title of any open window
+says that it may show passwords (a minimized window doesn't count). *"Stop letting my phone get my files"* locks it again.
 
 **Control the whole laptop from your phone**: say *"let my phone control my laptop"* at the laptop, once (or tick it in the Telegram window). Then
 *"open WhatsApp"*, *"play Despacito"*, *"close Discord"*, *"click Play"*, *"type hello"*, *"open Spotify, take a screenshot and send it to me"* work from the phone too,
 and so do `/open spotify`, `/play` and a song, and **`/photo`** or *"take a photo with my camera and send it to me"* (one photo; the camera's light goes on).
 **`/video`** or *"film a 10 second video with my camera and send me"* sends a video with sound, and **`/sound`** or *"record the sound for half a minute"* only the
-sound, as a voice message. Both take from 1 to 60 seconds (5 and 10 when you don't say). The laptop shows a message before anything is recorded, one recording runs
+sound, as a voice message. Both take from 1 to 60 seconds (5 and 10 when you don't say). While your phone films or records, and for a photo you ask for, a small red window
+stays on top of the laptop's screen, also in "do not disturb". If Turtle can't show it, no video or sound is recorded. None is recorded while the laptop is
+locked, and locking it ends a recording, which is then not sent, because nobody could see the window. One recording runs
 at a time, and `/off` or switching the permission off ends it without sending anything. Nothing is saved on the laptop.
 This permission includes the camera **and the microphone**: if you gave it before, it now covers sound too.
-It also switches files and screenshots on. *"Stop letting my phone control my laptop"* ends it, and a newly linked phone starts without it.
-What the phone can never do: delete files, notes, tasks, events or what Turtle remembers (one reminder or timer can be cancelled, not all at once), open system
-tools such as the Command Prompt, open files that look like passwords, press buttons that delete, send or buy, press anything in Explorer or the Start menu,
+It also switches files and screenshots on, and lets your phone ask for your new messages (if you allowed reading them in Settings). *"Stop letting my phone control my laptop"* ends it, and a newly linked phone starts without it.
+What the phone can never do: delete files, notes, tasks, events or what Turtle remembers (one reminder, alarm or timer can be cancelled, not all at once), open system
+tools such as the Command Prompt, open files that look like passwords, press buttons that delete, send, buy, subscribe, book, sell or turn something off, press anything in Explorer or the Start menu,
 write to other people, run security checks, or change the bot's own switches. The AI never clicks, types, takes a photo or records on its own idea. When the laptop is locked, apps start behind
 the sign-in screen, there is no picture of the screen, and Turtle can't unlock it.
 
@@ -155,13 +158,14 @@ Once your phone is linked, Turtle looks after the laptop while you are away.
 
 When someone touches it, you get a message, a picture of the screen and a photo from the camera on your phone, and then the laptop is locked. The photo needs
 *"let my phone control my laptop"*, and the picture of the screen at least *"let my phone get my files"*; without them you get only the message and the lock.
-They are not saved on the laptop. Without internet Turtle keeps trying for an hour.
+They are not saved on the laptop. The picture of the screen is left out while a window that may show passwords is open. Without internet Turtle keeps
+trying for an hour; if you switch the Telegram bot off, pictures that still wait are not sent.
 
 - Turtle can't know who it is: **if you come back yourself after 30 minutes, it does the same to you.** Sign in and go on. *"Set the guard to 60 minutes"* changes the time
   (up to 4 hours), *"turn off the guard"* switches it off, *"turn on the guard"* on. A film or a game in full screen doesn't count as being away.
 - *"I'm back"* or *"stop guarding"* ends "guard my laptop", and so does signing in. Once it is on, or while the laptop is locked, nobody can switch it off, shorten it
   or stop the Telegram bot by voice, unless you taught Turtle your voice ("Only your voice"); from your phone it always works.
-- While the laptop is locked and Turtle doesn't know your voice, it only does harmless things: the time, a timer, the music and the volume. It reads nothing of yours aloud.
+- While the laptop is locked, or after "guard my laptop" already before it locks, a voice Turtle doesn't know gets only small things: the time, the weather, a timer, the music and the volume. It reads nothing of yours aloud.
 - It works only while the laptop is on and awake, Turtle is running and there is internet. The lock doesn't need internet.
 - Everyone who uses Turtle links their own bot, so your guard only ever writes to you.
 
@@ -180,7 +184,7 @@ and battery. Type `/` to see all commands. Each one works on its own: send only 
 like `/volume 30`. A reminder set from the phone is also sent to the phone when it comes due; say *"send my reminders to Telegram too"* at the laptop to get every reminder and timer there.
 Say *"call my phone"* at the laptop and Turtle sends its own voice to your phone as a voice message (Telegram bots cannot make real calls); *"call my phone and say dinner is ready"* makes it say that.
 *"Add a Telegram contact called Anna"* gives a six-digit code; she sends it to your bot (once, within ten minutes). After that, *"send Anna a message saying I'm late"* or *"send Anna a voice message saying dinner is ready"* reaches her as "Message from Turtle". Contacts can only receive: what they write is never carried out, and they can send /stop to stop it. *"Forget Telegram contact Anna"* removes her.
-Every message is written in `data/telegram_log.txt`. *"Stop the Telegram bot"* switches it off (also from the phone);
+Every message is written in `data/telegram_log.txt`, except what you let Turtle type and private answers, such as your messages: for those there is only a note. *"Stop the Telegram bot"* switches it off (also from the phone);
 only the laptop can switch it on. The laptop must be on, awake and online. Telegram can read bot chats, because
 they aren't end-to-end encrypted, so Turtle's saved facts about you and old talks are not sent with phone questions.
 
@@ -193,7 +197,7 @@ to-do list and calendar and, if you allowed it, get your documents and pictures 
 - An **alarm rings** until you say *"Hey Turtle"* or press the hotkey (10 minutes at most), then *"snooze"* or *"snooze 5 minutes"*. An alarm nobody answers is sent to your phone. The laptop's sound must be on.
 - *"What did I miss?"* lists the alarms and reminders that went off in the last day.
 - *"Check yourself"* looks at the microphone, Telegram, the internet, the disk and recent errors.
-- *"Click Play"* or *"like this song"* presses a button by its name. Buttons that delete, send or buy are refused.
+- *"Click Play"* or *"like this song"* presses a button by its name. Risky buttons are refused: ones that delete, send, buy, subscribe, book, sell, turn something off or start a downloaded program.
 - *"What do I usually do in the morning?"* and, at most once a day, a silent pop-up about a task that has waited 3 days (*"stop nudging me"*).
 
 ## Requirements
@@ -296,7 +300,8 @@ included for Shelby, Sheldon, Nori and Bubbles; other names work too, but may wa
 
 ## Settings
 
-Most choices are in the Settings window (the gear button, or say "open your settings"). Everything
+Most choices are in the Settings window (the gear button, or say "open your settings"). If your saved settings can't be read at the start,
+Turtle tells you, so you can check what you blocked. Everything
 is in [`config.py`](config.py), with comments. Common changes:
 
 | Setting | What it does |
@@ -306,7 +311,7 @@ is in [`config.py`](config.py), with comments. Common changes:
 | `WHISPER_MODEL` | `small.en` (hears best) / `base.en` (about a second faster); also in the Settings window |
 | `WHISPER_WORDS` | names and words Turtle should expect to hear |
 | `HISTORY_TURNS`, `FORGET_AFTER_MINUTES` | how much of the current chat it follows, and for how long |
-| `KEEP_TALKS` | long-term memory: save every conversation on your laptop (also in the Settings window) |
+| `KEEP_TALKS` | long-term memory: save every conversation on your laptop. Off: old talks are not used in answers either (in the Settings window it is "Remember all our conversations") |
 | `NAME` | what the assistant is called (see above) |
 | `BLOCKED_APPS`, `BLOCKED_SITES` | what Turtle must never open |
 | `HOTKEY` | the wake-up shortcut |
@@ -377,6 +382,7 @@ tests/              tests that run without a microphone
 ## Security and permissions
 
 - **The AI can't run commands.** It can only ask for jobs from a fixed list in `tools.py`, and every request is checked first. Claude runs with all its own tools turned off.
+- **The AI's own ideas are limited.** It can't cancel all your alarms or reminders unless you said so. A website it picks by itself opens only at the front page, unless it is a site Turtle knows or you said the address.
 - **Web pages can't give orders.** After reading search results, Turtle only talks; it does nothing else.
 - **Some things never open:** Command Prompt, PowerShell, the Registry Editor and other system tools, plus what you block in Settings. Programs and scripts among your files are only shown, never started.
 - **Dictation** never presses Enter and doesn't type into a terminal.
