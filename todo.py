@@ -141,8 +141,30 @@ def set_done(text, done=True):
         store.write_json(_file(), saved)
 
 
+def _only_that(task, spoken) -> str:
+    """"Milk", when the task is "Buy milk and eggs": the task becomes two, so the eggs stay. Returns the one that was meant."""
+    m = re.fullmatch(r"((?:buy|get|pick up|bring|pack) )(.+)", task, re.I)
+    parts = [p for p in re.split(r",? and |, ?", m[2]) if p.strip()] if m else []
+    said = _words(re.sub(r"^(?:buy|get|pick up|bring|pack) ", "", str(spoken).strip(), flags=re.I))
+    meant = [p for p in parts if _words(p) == said]
+    if len(parts) < 2 or len(meant) != 1:
+        return task
+    others = [p for p in parts if p != meant[0]]
+    rest = m[1] + (", ".join(others[:-1]) + " and " if len(others) > 1 else "") + others[-1]
+    with _lock:
+        saved = tasks()
+        place = next((i for i, t in enumerate(saved) if t["text"] == task and not t["done"]), None)
+        if place is None:
+            return task
+        saved[place:place + 1] = [{**saved[place], "text": m[1] + meant[0]}, {**saved[place], "text": rest}]
+        store.write_json(_file(), saved)
+    return m[1] + meant[0]
+
+
 def finish(spoken) -> str:
     found, unknown = which(spoken)
+    if len(found) == 1:
+        found = [_only_that(found[0], spoken)]
     if not found:
         return _missing(unknown) if unknown else "Your to-do list is empty."
     for task in found:
@@ -160,7 +182,7 @@ def remove(spoken, exactly=False) -> str:
             _keep_copy([t for t in saved if t["text"] in found and not t["done"]])
             store.write_json(_file(), [t for t in saved if t["done"] or t["text"] not in found])
             return f"I took this off your list: {', '.join(found[:6])}{f' and {len(found) - 6} more' if len(found) > 6 else ''}." + (f" {_missing(unknown)}" if unknown else "")
-        task, done = found[0] if found else None, False
+        task, done = (found[0] if exactly else _only_that(found[0], spoken)) if found else None, False
         if not task:
             task, done = find(spoken, done=True), True
         if not task:

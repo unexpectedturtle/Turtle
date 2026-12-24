@@ -228,7 +228,7 @@ def _on_day(day: str, clock: dt.time):
 def _say_when(when: dt.datetime) -> str:
     """'at 7:00 AM', 'tomorrow at 7:00 AM', 'on Friday at ...' or 'on Friday, January 8 at ...'."""
     ahead = (when.date() - dt.date.today()).days
-    day = "" if ahead == 0 else "tomorrow " if ahead == 1 else f"on {when:%A} " if ahead < 7 else f"on {when:%A, %B} {when.day} "
+    day = "" if ahead == 0 else "tomorrow " if ahead == 1 else f"on {when:%A} " if ahead < 7 else f"on {when:%A, %B} {when.day}{f', {when.year}' if ahead > 330 else ''} "
     return f"{day}at {when.strftime('%I:%M %p').lstrip('0')}"
 
 
@@ -706,7 +706,7 @@ class Reminders:
             hours, rest = divmod(round(minutes), 60)
             left = _say_duration(hours * 60) + (f" and {_say_duration(rest)}" if rest else "")
         else:
-            left = _say_duration(minutes)
+            left = _say_duration(minutes if minutes < 5 else round(minutes))          # nobody wants to hear "25 minutes and 13 seconds"
         if "pomodoro" in item:
             state = item["pomodoro"]
             what = "focus" if state["phase"] == "focus" else "break"
@@ -2169,6 +2169,8 @@ def parse_reminder(t: str):
             minutes = 30 if "half" in snooze["long"] else _minutes(snooze["long"])
         return {"type": "set_reminder", "text": _last_rung(15) or "Wake up! It's your alarm", "minutes": minutes, "snooze": True}
     t = re.sub(r"\bping me\b", "remind me", plain_meridiem(t))
+    if re.match(r"(?:please )?(?:remind me|wake me(?: up)?|set an? (?:alarm|reminder))(?: for| at| on)?(?: [\d:]+(?: ?[ap]m)?)? (?:yesterday|last (?:week|night|month|year))\b(?! ?'s)", t.strip().lower()):
+        return {"type": "answer", "text": "That's in the past, so I can't remind you then."}
     t = re.sub(r"^(?:please )?(?:(?:can|could) you )?(?:get me up|i(?:'ve| have)? (?:need|want|have|got|must|should)(?: to)? (?:wake up|get up|be up|be awake)) (?=(?:at|by|on|tomorrow|in) )", "wake me up ", t)
     t = re.sub(r"^(?:please )?(?:(?:don't|do not) (?:let me forget|forget to remind me)|make sure (?:that )?i (?:don't|do not) forget)\b", "remind me", t)
     span = re.fullmatch(rf"((?:please )?remind me )from ({_AT}) (?:to|until|till) ({_AT}),? to (.+)", t)
@@ -2407,10 +2409,14 @@ def _what_to_say(about: str, kind: str, before: str) -> str:
 # ------------------------------------------------------------------ run what the brain asked for
 def _say_duration(minutes: float) -> str:
     if minutes < 1:
-        return f"{round(minutes * 60)} seconds"
+        seconds = round(minutes * 60)
+        return f"{seconds} second{'s' * (seconds != 1)}"
     if minutes >= 60 and minutes % 60 == 0:
         hours = int(minutes // 60)
         return f"{hours} hour" + ("s" if hours > 1 else "")
+    whole, seconds = divmod(round(minutes * 60), 60)
+    if seconds and minutes < 60:                  # "a minute and a half" is not 2 minutes
+        return f"{whole} minute{'s' * (whole != 1)} and {seconds} second{'s' * (seconds != 1)}"
     minutes = round(minutes)
     return f"{minutes} minute" + ("s" if minutes != 1 else "")
 

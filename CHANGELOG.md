@@ -25,6 +25,8 @@ Fixed
 - After `/add`, the message "never mind" became a task. It ends the question now, and "stop the telegram bot" works at any moment.
 - A camera that stopped answering in the middle of a photo stayed busy until Turtle was restarted. The camera now runs in a small process of its own, which Turtle ends when it hangs.
 - The to-do widget could miss a change when two were made in the same moment.
+- "Take milk off my list" took the whole task "Buy milk and eggs". Now the eggs stay.
+- "Set a timer for a minute and a half" set the right time but said "2 minutes". A reminder in another year now says the year, and "remind me yesterday" no longer makes one for today.
 
 Safety (found by reading Turtle like an attacker)
 
