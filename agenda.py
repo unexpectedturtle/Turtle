@@ -290,6 +290,103 @@ def when_in(text: str):
     return day, hour, re.sub(r"\s+(?:on|at|for|the)$", "", rest)
 
 
+# ------------------------------------------------------------------ questions about a day: a small AI often counts wrong
+_HOW_LONG = re.compile(r"how (?:long|many (?:more )?(?P<unit>days|weeks|hours|minutes))(?: (?:is it|are there|are left|do (?:i|we) have))?(?: left)? (?:until|till|to|before) (?P<what>.+)")
+_SINCE = re.compile(r"how (?:long|many (?P<unit>days|weeks))(?:(?: is it| has it been| have passed)? since| ago (?:was|is)) (?P<what>.+)")
+_WHAT_DAY = re.compile(r"(?:what|which)(?:'s| is)? (?:the )?(?:day|date|weekday)(?: of the week)?(?P<how> is| was| will)?(?: it)?(?: on| be)? (?P<what>.+)")
+_WITH_YEAR = re.compile(rf"(?:the )?(?:(\d{{1,2}})(?:st|nd|rd|th)?(?: of)? ({'|'.join(MONTHS)})|({'|'.join(MONTHS)}) (?:the )?(\d{{1,2}})(?:st|nd|rd|th)?),? ((?:1[89]|20)\d\d)")
+
+
+def _the_one_before(day, words: str):
+    """The last Friday, 1 December or 5th that has been, when `day` is the next one."""
+    if words in DAYS:
+        before = day - dt.timedelta(days=7)
+        return before if before < dt.date.today() else before - dt.timedelta(days=7)
+    if re.fullmatch(r"(?:the )?\d{1,2}(?:st|nd|rd|th)", words):
+        month = day
+        while True:
+            month = month.replace(day=1) - dt.timedelta(days=1)      # the last day of the month before
+            if month.day >= day.day:
+                return month.replace(day=day.day)
+    if re.search(rf"\b(?:{'|'.join(MONTHS)})\b", words) or any(re.fullmatch(name, words) for name, _ in HOLIDAYS):
+        try:
+            return day.replace(year=day.year - 1)
+        except ValueError:                        # 29 February
+            return None
+    return None
+
+
+def _only_a_day(words: str, been=False):
+    """The date when these words are a day and nothing else: "friday", "the 31st", "new year". Otherwise None.
+    been: "what day was 1 December" is about the last one, not the next."""
+    today = dt.date.today()
+    if words == "yesterday":
+        return today - dt.timedelta(days=1)
+    m = _WITH_YEAR.fullmatch(words)
+    if m:
+        try:
+            return dt.date(int(m[5]), MONTHS.index(m[2] or m[3]) + 1, int(m[1] or m[4]))
+        except ValueError:                        # 30 February
+            return None
+    if been:
+        words = re.sub(rf"^last (?=(?:{'|'.join(DAYS)})$)", "", words)
+    day, hour, rest = when_in(f"on {words}")
+    named = re.search(rf"\b({'|'.join(DAYS)})\b", words)
+    if not day or hour or rest not in ("", "on", "on the") or named and DAYS.index(named[1]) != day.weekday():       # "Friday the 13th"
+        return None
+    return _the_one_before(day, words) if been and day > today else day
+
+
+def about_a_day(t: str):
+    """The answer to "how many days until new year", "how long until 6 pm", "what day is 5 may", "what week is it", or None."""
+    from tools import _say_duration
+    now, today = dt.datetime.now(), dt.date.today()
+    m = re.fullmatch(r"(?:what|which) (year|month|week)(?: of the year)? is it(?: now)?", t)
+    if m:
+        return {"year": f"It's {now.year}.", "month": f"It's {now:%B} {now.year}.", "week": f"It's week {now.isocalendar()[1]}."}[m[1]]
+    in_full = "{0:%A}, {0:%B} {0.day}, {0.year}".format
+
+    def in_weeks(many):
+        parts = [f"{many} {unit}{'s' * (many != 1)}" for many, unit in zip(divmod(many, 7), ("week", "day")) if many]
+        return f" That's {' and '.join(parts)}." if m["unit"] == "weeks" else ""
+    m = _WHAT_DAY.fullmatch(t)
+    day = _only_a_day(m["what"], been=m["how"] == " was") if m else None
+    if day:
+        return f"That's {in_full(day)}."
+    m = _SINCE.fullmatch(t)
+    day = _only_a_day(m["what"], been=True) if m else None
+    if day and day <= today:
+        ago = (today - day).days
+        return f"That {('is today', 'was yesterday')[ago]}." if ago < 2 else f"It's {ago} days since {in_full(day)}.{in_weeks(ago)}"
+    m = _HOW_LONG.fullmatch(t)
+    if not m:
+        return None
+    day = _only_a_day(m["what"]) if m["unit"] in (None, "days", "weeks") else None
+    if day:
+        ahead = (day - today).days
+        if ahead < 2:
+            return f"That is {('today', 'tomorrow')[ahead]}." if ahead >= 0 else None
+        return f"It's {ahead} days until {in_full(day)}.{in_weeks(ahead)}"
+    day, hour, rest = when_in(f"at {m['what']}")                   # "6 pm", "friday at 5"
+    if rest not in ("", "at") or m["unit"] in ("days", "weeks") or not hour and not (day and m["unit"]):
+        return None
+    now = now.replace(second=0, microsecond=0)
+    then = now.replace(hour=int(hour[:2] or 0), minute=int(hour[3:] or 0)) + dt.timedelta(days=(day - today).days if day else 0)
+    if not day and then < now:
+        then += dt.timedelta(days=1)
+    minutes = round((then.timestamp() - now.timestamp()) / 60)         # real minutes, also in a night when the clocks change
+    if minutes < 1:
+        return None if minutes else "That is now."
+    name = {"": "", "00:00": "midnight", "12:00": "noon"}.get(hour, clock(then))
+    if day:
+        name = day_name(day).removeprefix("on ") + (f" at {name}" if name else "")
+    if minutes >= 48 * 60 and not m["unit"]:
+        days, hours = divmod(round(minutes / 60), 24)
+        return f"It's about {days} days{f' and {_say_duration(hours * 60)}' if hours else ''} until {name}."
+    hours, rest = divmod(minutes, 60)
+    return f"It's {' and '.join(_say_duration(part) for part in (hours * 60, rest) if part)} until {name}."
+
+
 # ------------------------------------------------------------------ changing and reading it
 def add(text, day: dt.date, hour="", instead=None) -> str:
     """instead: the event this one replaces, in one step, so a failure can't lose it."""
@@ -464,6 +561,10 @@ def parse(raw: str):
         m = re.fullmatch(rf"(?:when(?:'s| is)) (?:my |the )?(?:next )?(.*{EVENT}.*)", low)
         if m and find(m.group(1)):
             return {"type": "calendar", "do": "when", "text": m.group(1)}
+        m = _HOW_LONG.fullmatch(low)                # "how many days until my exam"
+        what = re.sub(r"^(?:my|the) ", "", m["what"]) if m else ""
+        if what and find(what):
+            return {"type": "calendar", "do": "when", "text": what, "count": True}
         if re.fullmatch(r"(?:what|when)(?:'s| is) my next (?:event|appointment|plan|thing)", low):
             return {"type": "calendar", "do": "read", "span": "next"}
         m = re.fullmatch(r"what(?:'s| is) my next (.{3,60})", low) or re.fullmatch(r"(?:when|what time|what day|which day)(?:'s| is| does| do i have) (?:my|the) (.{3,60}?)(?: start| begin| again)?", low)
@@ -568,5 +669,7 @@ def run(action, reminders=None) -> str:
     if do == "when":
         found = find(re.sub(r"\bnext\b", "", text))
         found = [e for e in found if not e["time"] or _start(e) >= dt.datetime.now()] or found          # the one of this morning is over
-        return f"{_describe(found[0], True)}." if found else "I can't find that in your calendar."
+        ahead = (_start(found[0]).date() - dt.date.today()).days if found else 0
+        count = f", in {ahead} days" if action.get("count") is True and ahead > 1 else ""
+        return f"{_describe(found[0], True)}{count}." if found else "I can't find that in your calendar."
     return read(day, str(action.get("span") or "day"), reminders)

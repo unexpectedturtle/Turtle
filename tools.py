@@ -1459,6 +1459,10 @@ def _quick_reply(text: str, remote=False, _split=True):
         return f"I'm Turtle, version {config.VERSION}.", []
     if re.fullmatch(r"(what('s| is) )?(today'?s |the )?date( today)?|(?:what|which) day is (it|today)( today)?", t):
         return f"Today is {now_text().rsplit(',', 1)[0]}.", []
+    import agenda
+    said = agenda.about_a_day(t)
+    if said:
+        return said, []
     order = the_order(t, text)
     if order != text:
         if order and _ASKS_HOW.search(t) and any(a["type"] == "forgot" for a in (read_only(order, remote) or ("", []))[1]):
@@ -2128,10 +2132,10 @@ def parse_reminder_control(t: str):
     if m:
         return {"type": "reminders", "do": "left", "what": m["name"]}
     if re.fullmatch(r"how (long|much time|much longer)( is| do i have)?( (left|remaining))?"
-                    r"( (on|for|until|in)( my| the)? (timer|alarm|focus( timer| session| time)?|next reminder))?", t) \
+                    r"( (on|for|until|in)( my| the)? (timer|alarm|focus( timer| session| time)?|next reminder)( is (done|over|up|finished)| goes off| rings| ends| finishes)?)?", t) \
             and re.search(r"left|remaining|timer|alarm|focus|reminder|longer", t):
         return {"type": "reminders", "do": "left"}
-    m = re.fullmatch(r"how (?:long|much time|much longer|many minutes)(?: is| are| do i have)?(?: (?:left|remaining))? (?:on|for|until|in) (?:my |the )(?P<name>(?!(?:next|first|last|daily|weekly|morning|evening|\d+)\b)[a-z][\w ]{1,30}?) (?:timer|alarm)(?: is done| goes off| rings)?", t)
+    m = re.fullmatch(r"how (?:long|much time|much longer|many minutes)(?: is| are| do i have)?(?: (?:left|remaining))? (?:on|for|until|in) (?:my |the )(?P<name>(?!(?:next|first|last|daily|weekly|morning|evening|\d+)\b)[a-z][\w ]{1,30}?) (?:timer|alarm)(?: is (?:done|over|up|finished)| goes off| rings| ends| finishes)?", t)
     if m:
         return {"type": "reminders", "do": "left", "what": m["name"]}
     m = re.fullmatch(r"(?:cancel|stop|end|finish)(?: the| my)? (focus|pomodoro)(?: session| mode| time| timer)?", t)
