@@ -9,12 +9,17 @@ import shutil
 import config
 
 
+UNREAD = "unreadable"
+
+
 def errors(lines: int = 2000):
     """(how many errors the log has since Turtle started, the last one, cut short)."""
     try:
         text = (config.DATA_DIR / "turtle.log").read_text(encoding="utf-8", errors="replace")
-    except OSError:
+    except FileNotFoundError:
         return 0, ""
+    except OSError:
+        return 1, UNREAD
     text = re.split(r"(?m)^\S+ INFO +\S+: Turtle starts\. It is ", text)[-1]            # older ones may be weeks old: the log only has the time
     found = [line for line in text.splitlines()[-lines:] if re.search(r"^\S+(?: \S+)? (?:ERROR|CRITICAL)\b", line)]
     last = found[-1] if found else ""
@@ -41,7 +46,7 @@ def report(facts: dict) -> str:
         pass
     count, last = errors()
     if count:
-        bad.append(f"the log has {count} recent error{'s' * (count != 1)}, the last one: {last}")
+        bad.append("I can't read my own log" if last == UNREAD else f"the log has {count} recent error{'s' * (count != 1)}, the last one: {last}")
     else:
         good.append("there are no recent errors")
     head = "Something needs attention: " + "; ".join(bad) + ". " if bad else "Everything looks fine. "

@@ -19,11 +19,14 @@ import logging
 import os
 import time
 import wave
+import zipfile
 from pathlib import Path
 
 import numpy as np
 
 import config
+
+SIZE = 256                # numbers in a voiceprint
 
 MODEL = config.MODELS_DIR / "speaker" / "voxceleb_resnet34_LM.onnx"
 VOICEPRINT = config.DATA_DIR / "voiceprint.npy"
@@ -113,10 +116,10 @@ class VoiceID:
                     if attempt == tries - 1:
                         raise
                     time.sleep(0.1)
-            if saved.ndim != 1 or not np.isfinite(saved).all():
+            if saved.shape != (SIZE,) or not np.isfinite(saved).all() or not 0.9 < np.linalg.norm(saved) < 1.1:
                 raise ValueError("not a voiceprint")
             self.voiceprint = saved
-        except (OSError, ValueError, EOFError, TypeError) as error:     # a power cut while saving: without it, everybody could use Turtle
+        except (OSError, ValueError, EOFError, TypeError, AttributeError, zipfile.BadZipFile) as error:     # a power cut while saving: without it, everybody could use Turtle
             held = isinstance(error, PermissionError)                   # only in use, not damaged: leave the file alone, read it later
             self.look_again = time.time() + 10 if held else 0.0
             if held and self._voiceprint is not None:
@@ -161,7 +164,7 @@ class VoiceID:
         for path in sorted(Path(folder).glob("*.wav")):
             try:
                 clips.append(read_wav(path))
-            except (OSError, EOFError, wave.Error) as error:
+            except (OSError, EOFError, ValueError, wave.Error) as error:       # ValueError: cut off in the middle of a number
                 log.warning("Skipped the recording %s: %s", path.name, error)
         return self.enroll(clips, save)
 

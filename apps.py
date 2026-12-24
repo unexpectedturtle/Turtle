@@ -80,7 +80,15 @@ def installed_apps(max_age=600) -> dict:
 
 
 def is_blocked(start_name: str) -> bool:
-    return _on(BLOCKED, start_name) or _on(getattr(config, "BLOCKED_APPS", []), start_name)            # the second: what you add in Settings
+    return _on(BLOCKED, start_name) or _yours(start_name)
+
+
+def _yours(start_name) -> bool:
+    """On the list in Settings? You write "Chrome" there, and Windows calls it Google Chrome."""
+    for blocked in (str(b).lower().strip() for b in getattr(config, "BLOCKED_APPS", []) or []):
+        if blocked and (_on([blocked], start_name) or any(re.search(rf"(?<!\w){re.escape(b)}(?!\w)", start_name.lower()) for b in {blocked, ALIASES.get(blocked, blocked)})):
+            return True
+    return False
 
 
 def _on(names, start_name) -> bool:
@@ -121,7 +129,7 @@ def open_app(spoken: str) -> str:
     name, app_id = find(spoken)
     if not name:
         return f"Sorry, I couldn't find an app called {spoken} on this laptop."
-    if _on(getattr(config, "BLOCKED_APPS", []), name):
+    if _yours(name):
         return f"Sorry, {name} is on your blocked list, so I didn't open it."
     if is_blocked(name):
         return f"Sorry, I'm not allowed to open {name} - it's a system tool, so I keep it locked for safety."

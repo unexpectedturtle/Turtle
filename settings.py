@@ -11,6 +11,7 @@ import os
 import re
 import threading
 import time
+import unicodedata
 from pathlib import Path
 
 import store
@@ -47,10 +48,11 @@ SCHEMA = {
     "MIC_DEVICE": ("device",),           # None = Windows' default, or a microphone number
     "MIC_NAME": ("label",),              # its name: the numbers change when something is plugged in
     "BLOCKED_APPS": ("list", r"[^\W_][\w .+&'-]{0,39}"),
-    "BLOCKED_SITES": ("list", r"[a-z0-9][a-z0-9.-]{1,59}\.[a-z]{2,}"),
+    "BLOCKED_SITES": ("list", r"[a-z0-9][a-z0-9.-]{0,59}\.[a-z]{2,}"),
 }
 
-_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:\-]{0,60}$")
+_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:\-]{0,60}$")                       # the voice becomes a file name: no slash
+_MODEL = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9_.:\-]|/(?=[A-Za-z0-9])){0,120}$")          # only goes to Ollama: hf.co/someone/a-model:Q4
 
 
 def clean(key, value):
@@ -89,7 +91,8 @@ def clean(key, value):
             items.append(item.strip().lower() if key == "BLOCKED_SITES" else item.strip())
         return items
     if kind == "city":
-        if not isinstance(value, str) or not re.fullmatch(r"([^\W\d_](?:[^\W\d_]|[ .'\-]){0,59})?", value.strip()):
+        if not isinstance(value, str) or len(value.strip()) > 60 or value.strip() and not (
+                value.strip()[0].isalpha() and all(c in " .,'\u2019-" or unicodedata.category(c)[0] in "LM" for c in value.strip())):       # M: the vowel signs of Hindi
             raise ValueError(key)
         return value.strip()
     if kind == "label":
@@ -97,7 +100,7 @@ def clean(key, value):
             raise ValueError(key)
         return value
     if kind == "name":
-        if not isinstance(value, str) or not _NAME.match(value):
+        if not isinstance(value, str) or not (_MODEL if key == "OLLAMA_MODEL" else _NAME).match(value):
             raise ValueError(key)
         return value
     raise ValueError(key)
@@ -165,9 +168,10 @@ def reset():
         kept = {key: value for key, value in load().items() if key in KEPT}
         if store.locked(FILE):           # what you blocked can't be read now: nothing is deleted
             raise PermissionError(FILE.name)
-        FILE.unlink(missing_ok=True)
-        if kept:
+        if kept:                         # written over it in one step: on a full disk the old file stays
             store.write_json(FILE, kept)
+        else:
+            FILE.unlink(missing_ok=True)
 
 
 DEFAULTS = {}     # config.py's own values, kept so "Reset to defaults" can bring them back

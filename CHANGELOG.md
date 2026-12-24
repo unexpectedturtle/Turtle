@@ -32,6 +32,11 @@ Fixed
 - When headphones or speakers disappear, Turtle looks for the new ones instead of staying silent. If Windows' sound isn't ready after sleep, Turtle keeps trying.
 - Alarms now ring while Turtle learns your voice. If Turtle can't start its voice or hearing, your reminders still show on the screen and on your phone.
 - The hotkey works again after you lock the laptop with Win+L.
+- An app that you blocked by its short name, such as Chrome, Edge or Code, opened anyway.
+- Settings: "x.com" and "t.me" can be blocked, cities such as "Washington, D.C." work, and models from Hugging Face can be chosen. "Reset to defaults" on a full disk no longer loses what you blocked.
+- A damaged voiceprint is noticed and made again from your recordings.
+- A widget that you close with Alt+F4 can be opened again.
+- "What is a virus?" and "What is a strong password?" start the lesson about it.
 - A date that doesn't exist, such as 30 February, went into the calendar as today. "A party tonight at 12" was saved at noon, and "tonight at midnight" was refused as already over.
 - The quiz took "C" for C++ and "5" for -5. "C plus plus" and "C sharp" are understood now.
 - Reading "5 * 3" aloud lost the "times", and a link swallowed the full stop after it.

@@ -148,7 +148,12 @@ class SystemStats:
                   "disk_total": disk.total / 2**30, "battery": battery, "plugged": plugged,
                   "down": down, "up": up, "uptime": ctypes.windll.kernel32.GetTickCount64() / 1000}
         if quick != "prime":
-            update.update(self._gpu())
+            graphics = self._gpu()
+            update.update(graphics)
+            if not graphics:                      # it stopped answering: no numbers of an hour ago
+                with self.lock:
+                    for key in [k for k in self.data if k.startswith(("gpu", "vram"))]:
+                        del self.data[key]
         if not quick and (slow or "top" not in self.data):
             update["top"] = self._top_apps()
         with self.lock:

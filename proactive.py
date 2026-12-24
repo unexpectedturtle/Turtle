@@ -44,7 +44,7 @@ def nudge(now=None):
         return None                                 # it would come again every ten seconds
     oldest = min(waiting, key=lambda t: t["added"])
     days = int((now.timestamp() - oldest["added"]) // 86400)
-    more = f" And {len(waiting) - 1} more are waiting." if len(waiting) > 1 else ""
+    more = f" And {len(waiting) - 1} more {'is' if len(waiting) == 2 else 'are'} waiting." if len(waiting) > 1 else ""
     return f"{oldest['text']} has been on your list for {days} days.{more}"
 
 

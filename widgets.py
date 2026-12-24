@@ -79,7 +79,16 @@ class HudWidget(QWidget):
         self.body.setSpacing(8)
         outer.addLayout(self.body)
 
+    def closeEvent(self, event):
+        """Alt+F4: the same as the little cross, so it can be opened again."""
+        if not self.gone:
+            self.close_widget()
+        event.accept()
+
+    gone = False
+
     def close_widget(self):
+        self.gone = True
         self.hide()
         self.closed.emit(self)
         self.deleteLater()
@@ -195,6 +204,9 @@ def _escape(text):
 
 
 # ------------------------------------------------------------------ Notion shortcuts
+_NOTION_LINK = re.compile(r"https://(?:www\.)?notion\.so/[\w\-/?=&#.%+~:(),@!]+\Z")          # the same for adding and for opening
+
+
 class NotionWidget(HudWidget):
     def __init__(self, manager):
         super().__init__("notion", "Notion", 260, 120)
@@ -216,7 +228,7 @@ class NotionWidget(HudWidget):
             if item.widget():
                 item.widget().deleteLater()
         for page in self.manager.data.get("notion_pages", []):
-            button = QPushButton("  " + page["name"])
+            button = QPushButton("  " + page["name"].replace("&", "&&"))
             button.setStyleSheet("text-align: left;")
             button.setCursor(Qt.PointingHandCursor)
             button.clicked.connect(lambda _=False, url=page["url"]: self.open_page(url))
@@ -232,13 +244,13 @@ class NotionWidget(HudWidget):
 
     def open_page(self, url):
         # Only real Notion links, opened in the Notion app.
-        if re.match(r"^https://(www\.)?notion\.so/[\w\-/?=&#.%]+$", url):
+        if _NOTION_LINK.match(url):
             os.startfile("notion://" + url.split("://", 1)[1])
 
     def add_page(self):
         url, ok = QInputDialog.getText(self, "Add a Notion page",
                                        "Paste the page link (in Notion: ••• → Copy link):")
-        if not ok or not re.match(r"^https://(www\.)?notion\.so/\S+$", url.strip()):
+        if not ok or not _NOTION_LINK.match(url.strip()):
             return
         name, ok = QInputDialog.getText(self, "Add a Notion page", "Name for the button:")
         if ok and name.strip():

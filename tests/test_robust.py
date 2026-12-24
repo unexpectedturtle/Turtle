@@ -204,6 +204,8 @@ for small in (True, False):
     stats.stop()
     assert ("tasklist" in ran) == ("netstat" in ran) == (not small), (small, set(ran))
     assert stats.snapshot()[0]["ram"] > 0
+for old in [t for t in threading.enumerate() if t.name == "system-stats"]:         # the last look of these may still be going on
+    old.join(20)
 sysstats._run = real_run
 stats = sysstats.SystemStats(interval=0.05)
 stats.refresh = lambda slow=False, quick=False: time.sleep(0.2)

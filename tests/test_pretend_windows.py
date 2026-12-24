@@ -179,6 +179,7 @@ assert [url for _, url in isolate.opened] == ["https://www.youtube.com", "https:
 
 # ------------------------------------------------------------------ voice ID
 seen = []
+speaker.SIZE = 2                                             # the pretend voiceprints here have two numbers
 voice = speaker.VoiceID.__new__(speaker.VoiceID)
 voice.voiceprint, voice.look_again = None, 0.0
 voice.session = types.SimpleNamespace(run=lambda names, feeds: seen.append(feeds["feats"].shape) or [np.array([[3.0, 4.0]])])

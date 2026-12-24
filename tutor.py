@@ -142,7 +142,7 @@ def parse(t: str):
     if m:
         name = next(g for g in m.groups() if g).strip()
         bare = re.sub(r"^(?:the |a |an )", "", name)
-        for candidate in (name, bare, re.sub(r" (?:attacks?|vulnerability|flaw|bug)$", "", bare)):
+        for candidate in (name, bare, f"a {bare}", f"an {bare}", f"the {bare}", re.sub(r" (?:attacks?|vulnerability|flaw|bug)$", "", bare)):
             if candidate in _BY_NAME:
                 return {"type": "tutor", "topic": _BY_NAME[candidate]}
     return None
