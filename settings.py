@@ -53,6 +53,7 @@ SCHEMA = {
 
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:\-]{0,60}$")                       # the voice becomes a file name: no slash
 _MODEL = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9_.:\-]|/(?=[A-Za-z0-9])){0,120}$")          # only goes to Ollama: hf.co/someone/a-model:Q4
+ONLINE_MODEL = re.compile(r"[:-]cloud$", re.I)          # "gpt-oss:120b-cloud" answers on Ollama's servers: your questions would leave the laptop
 
 
 def clean(key, value):
@@ -100,7 +101,7 @@ def clean(key, value):
             raise ValueError(key)
         return value
     if kind == "name":
-        if not isinstance(value, str) or not (_MODEL if key == "OLLAMA_MODEL" else _NAME).match(value):
+        if not isinstance(value, str) or not (_MODEL if key == "OLLAMA_MODEL" else _NAME).match(value) or key == "OLLAMA_MODEL" and ONLINE_MODEL.search(value):
             raise ValueError(key)
         return value
     raise ValueError(key)
@@ -135,12 +136,16 @@ def look_again(config, tell, use=lambda changed: None, wait=5, tries=60):
             break
         time.sleep(wait)                 # a backup holds the file
     changed = {key: value for key, value in saved.items() if getattr(config, key, None) == DEFAULTS.get(key) != value}       # not what you changed in the meantime
+    unread = store.locked(FILE) or _damaged()
+    keep = saved.get("KEEP_TALKS", DEFAULTS.get("KEEP_TALKS"))
+    if not unread and config.KEEP_TALKS != keep:             # apply_to() switched it off while nobody knew
+        changed["KEEP_TALKS"] = keep
     for key, value in changed.items():
         setattr(config, key, value)
     if changed:
         use(changed)
-    if store.locked(FILE) or _damaged():
-        tell("I couldn't read your settings, so I use the standard ones. Please look at your blocked apps and websites in Settings.")
+    if unread:
+        tell("I couldn't read your settings, so I use the standard ones and save no new conversations. Please look at your blocked apps and websites in Settings.")
 
 
 def _damaged() -> bool:
@@ -157,7 +162,10 @@ def save(values: dict) -> dict:
     """Check and save settings (adds to what is already saved). Returns what was saved."""
     values = {key: clean(key, value) for key, value in values.items()}
     with _lock:                          # the Settings window and your voice can save at the same moment
-        saved = {**load(), **values}
+        before = load()
+        if not before and not store.locked(FILE) and _damaged():        # until now nothing was kept, and the Settings window said so
+            values = {"KEEP_TALKS": False, **values}
+        saved = {**before, **values}
         store.write_json(FILE, saved)
     return saved
 
@@ -181,3 +189,5 @@ def apply_to(namespace):
     """Copy the saved settings on top of config.py's defaults. `namespace` is config's globals()."""
     DEFAULTS.update({key: namespace[key] for key in SCHEMA if key in namespace})
     namespace.update(load())
+    if store.locked(FILE) or _damaged():         # perhaps you had switched it off: nothing is kept until that is known
+        namespace["KEEP_TALKS"] = False

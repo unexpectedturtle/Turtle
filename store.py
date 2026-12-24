@@ -84,13 +84,17 @@ def read_json(path, kind):
 
 
 def copies(path) -> list:
-    """Where unread contents are kept: tasks.bad, tasks.bad2 ... Who forgets a file must delete these too."""
+    """Where unread contents are kept: tasks.bad, tasks.bad2 ... and what a power cut left behind while saving. Who forgets a file must delete these too."""
+    return [*_places(path), *path.parent.glob(f"{path.stem}.*.tmp")]
+
+
+def _places(path) -> list:
     return [path.with_suffix(f".bad{number}") for number in ("", 2, 3, 4, 5)]
 
 
 def _keep_aside(path):
     """A copy next to the file. An older copy with something else in it stays."""
-    places = copies(path)
+    places = _places(path)
     for place in places:
         if not place.exists():
             break
@@ -116,7 +120,11 @@ def write_json(path, data):
         _in_use(path)
         raise PermissionError(f"{path.name} is in use")
     spare = path.with_name(f"{path.stem}.{os.getpid()}.{threading.get_ident()}.tmp")      # two threads never share a spare file
-    spare.write_text(json.dumps(data, indent=2, ensure_ascii=False), "utf-8")
+    try:
+        spare.write_text(json.dumps(data, indent=2, ensure_ascii=False), "utf-8")
+    except Exception:                            # a full disk: no half copy of your data stays behind
+        spare.unlink(missing_ok=True)
+        raise
     for attempt in range(8):
         try:
             os.replace(spare, path)

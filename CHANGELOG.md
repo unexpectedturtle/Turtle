@@ -29,6 +29,10 @@ Fixed
 - The System widget no longer starts two Windows programs every few seconds for numbers it doesn't show, and Turtle reserves about 740 MB less memory.
 - **A question could erase Turtle's memory.** "How do I open WhatsApp and delete my chats?" deleted all your old talks while Turtle was only working out what you meant, and it never said so. In the same way "How do I open the settings and cancel all my alarms?" cancelled them instead of answering. Now a question is answered.
 - With "Double-check every wake-up" switched off, Turtle did not check whose voice woke it, although it said "Only your voice". It checks the voice in both cases now. When the laptop is locked or guarded, it also checks the first sentence after the hotkey.
+- When the settings file is damaged or in use by another program, no conversations are saved until it can be read. Before, saving them switched itself on again, even if you had turned it off.
+- "Forget everything about me" also deletes the half-saved copies that a crash or a full disk can leave behind.
+- A link that somebody sends you can no longer use the page of the practice lab to reach other programs on your laptop while the lab is open.
+- Ollama models that answer on the internet (their names end in "cloud") can't be chosen as the offline model.
 - "Click" no longer opens files in Explorer or on the desktop, because Windows hides that "invoice" is really "invoice.exe". Say "open" and the name: that only opens documents, pictures, music and videos.
 - The guard's pictures stop at once when you take the permission back or link another phone. When someone lets your phone control the laptop and Turtle doesn't know your voice, your phone gets a message.
 - When headphones or speakers disappear, Turtle looks for the new ones instead of staying silent. If Windows' sound isn't ready after sleep, Turtle keeps trying.

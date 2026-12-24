@@ -69,6 +69,8 @@ LEVELS = [
 ]
 
 DEBUG_HEADER = "X-Debug-Flag"
+# A script on the page may run: that is the lesson. But a link from a stranger could hold one too, so it reaches nothing else on this laptop (the offline AI, for example).
+RULES = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"
 ROBOTS = "User-agent: *\nDisallow: /private-backup/\n"
 
 
@@ -94,6 +96,7 @@ class Site(http.server.BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(data)))
+        self.send_header("Content-Security-Policy", RULES)
         for name, value in extra:
             self.send_header(name, value)
         self.end_headers()

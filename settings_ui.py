@@ -81,7 +81,7 @@ def installed_voices():
 def installed_ollama_models():
     try:
         with urllib.request.urlopen(f"{config.OLLAMA_URL}/api/tags", timeout=1.5) as reply:
-            return sorted(m["name"] for m in json.load(reply).get("models", []))
+            return sorted(m["name"] for m in json.load(reply).get("models", []) if not m.get("remote_host") and not settings.ONLINE_MODEL.search(m["name"]))
     except Exception:
         return [config.OLLAMA_MODEL]
 
