@@ -6,6 +6,7 @@ import re
 
 import agenda
 import brain
+import config
 import tools
 
 today = dt.date.today()
@@ -59,4 +60,11 @@ for first in ("set a timer for 10 minutes", "remind me every day at 9 am to drin
     turtle.handle(first)
     before = [dict(r) for r in reminders.items]
     assert turtle.handle("a week later")[0] == "(AI)" and reminders.items == before, (first, reminders.items)
+# a day that is over is no day for a reminder: it doesn't jump to today or tomorrow
+over = tools.Reminders(config.DATA_DIR / "over.json")
+over.items = []
+over.add("call Mom", at="5 pm", day="tomorrow")
+due, past = over.items[0]["due"], (dt.date.today() - dt.timedelta(days=3)).isoformat()
+assert "past" in over.move("reminder", "", "", past) and over.items[0]["due"] == due
+
 print("another day: ok")

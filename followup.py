@@ -164,7 +164,7 @@ class Asked:
     phone = False                           # as in Made
 
     def __init__(self, action: dict, choices: list):
-        self.action, self.choices, self.when = action, list(choices), time.monotonic()
+        self.action, self.choices, self.when, self.day = action, list(choices), time.monotonic(), dt.date.today()
 
 
 def nothing_asked(reminders):
@@ -189,7 +189,7 @@ def asked(actions: list, notes: list, reminders):
     if action.get("type") == "note" and action.get("do") == "read":
         return Asked({"type": "note", "do": "list"}, _look("note", reminders)) if _look("note", reminders) else None
     if action.get("type") == "reminders" and action.get("do") == "when":
-        return Asked(action, []) if all(isinstance(action.get(k), str) for k in ("start", "what", "own", "text", "bare")) else None
+        return Asked(action, []) if action.get("kind") in ("reminder", "alarm", "timer") and all(isinstance(action.get(k), str) for k in ("start", "what", "own", "text", "bare")) else None
     if action.get("type") == "calendar":
         import agenda
         if action.get("do") in ("remove", "move") and "ell me which" in said and agenda.choices:
@@ -333,13 +333,28 @@ def _with(wish: str, action: dict, time: str) -> str:
     return wish.replace(action["start"], f"{action['start']} {time}", 1) if action["what"] else f"{wish} {time}"
 
 
+_TIME_WORD = re.compile(r"\d{1,4}(?::\d\d)?(?:am|pm|st|nd|rd|th)?|am|pm|[ap]\.m\.?|[amp]|at|on|in|by|the|of|for|to|past|half|quarter|oh|o'?clock|noon|midnight|midday|next|this|coming|days?|after|every|each|everyday|daily|"
+                        r"weeks?|weekdays?|weekends?|today|tomorrow|tonight|mornings?|afternoons?|evenings?|nights?|around|about|exactly|sharp|and|an?|minutes?|mins?|hours?|hrs?|seconds?|secs?|from|now")
+
+
+def _nothing_but_time(words: str) -> bool:
+    """"Tomorrow at 8", but not "volume 20" or "text Anna I'm coming at 8": those are new wishes."""
+    names = {*tools.WEEKDAYS, *tools.HOURS, *tools.NUMBER_WORDS, *tools.MONTH_NAMES.split("|")}
+    return all(w in names or w.removesuffix("s") in tools.WEEKDAYS or _TIME_WORD.fullmatch(w) for w in words.replace("-", " ").split())
+
+
+def _another_day_now(it: Asked) -> bool:
+    """Midnight came between the question and the answer: "tomorrow" is not the day you meant any more."""
+    return bool(it.action["day"]) and dt.date.today() != it.day
+
+
 def whole(text: str, it: Asked):
     """"When should I remind you?" - "At five.": the wish with its time, "remind me at five to call Mom". None: that was no time."""
     action = it.action
     if action["do"] != "when" or time.monotonic() - it.when > LONG_AGO:
         return None
     said = re.sub(rf"^{_LEAD}(?:(?:make|set) it |it's |(?:let's )?(?:say|make it) |maybe |how about )?", "", re.sub(r"(?: please| thanks| thank you)+$", "", _tidy(text)))
-    if not said or len(said.split()) > 9:
+    if not said or len(said.split()) > 9 or not _nothing_but_time(said) or _another_day_now(it):
         return None
     if action["kind"] == "timer":
         said, sure = "for " + re.sub(r"^(?:for|in) ", "", said), "for 5 minutes"
@@ -362,6 +377,8 @@ def whole(text: str, it: Asked):
 
 def _the_day_first(words: str, it: Asked):
     """"When should I remind you?" - "Tomorrow.": the time is still missing."""
+    if _another_day_now(it) and _nothing_but_time(words):
+        return "It's a new day now. Say it again with the day, please.", None
     if it.action["kind"] == "timer" or not _only_a_time(words) and not re.fullmatch(rf"in {tools._NUMBER} (?:days?|weeks?)", words):
         return None
     more = tools.asks_when(_with(it.action["bare"], it.action, words))

@@ -647,6 +647,8 @@ class Reminders:
                     return "Sorry, I didn't catch the new time."
                 when = min((dt.datetime.combine(old.date(), t.time()) for t in times), key=lambda w: abs(w - old))
                 when = _on_day(day, when.time()) if day else when
+                if day and when and when.date() < dt.date.today():              # "the 5th of this month": never simply today
+                    return "That's in the past, so I didn't move it."
             if when is None or minutes and when.timestamp() <= dt.datetime.now().timestamp():
                 return "Sorry, I didn't catch the new time."
             if often in REPEATS:
