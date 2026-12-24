@@ -44,6 +44,7 @@ GAP, ALIVE_EVERY = 2 * 60, 60                   # so long between two looks: a g
 MORNING, LATEST = 8 * 60, 14 * 60               # minutes after midnight: the report's usual time, and when it is too late for it
 BOT_WAIT = 5 * 60                               # just after the start, so long for the Telegram bot to be ready
 LOOK, COUNT_LOCKED, COUNT_OPEN = 2, 5, 60       # seconds between two looks, and between two reads of the password count
+SAVE_AGAIN = 60                                 # seconds between two tries to save what could not be saved
 
 
 # ---------------------------------------------------------------- reading Windows
@@ -265,6 +266,7 @@ def save_record() -> bool:
 
 
 def record(kind: str, text: str, at=None, **more):
+    text = text.encode("utf-16", "surrogatepass").decode("utf-16", "ignore")      # half an emoji in a device's name can't be saved
     with _lock:
         _unsaved.append({"at": Alerts.now() if at is None else at, "kind": kind, "text": text[:200], **more})
         del _unsaved[:-MOST]
@@ -292,9 +294,9 @@ def _times(entries) -> str:
     return "(" + ", ".join(times[:5]) + (f" and {len(times) - 5} more" if len(times) > 5 else "") + ")"
 
 
-def _events(since: float) -> list:
+def _events(entries: list, since: float) -> list:
     import missed
-    found = [e for e in happened() if e["at"] >= since]
+    found = [e for e in entries if e["at"] >= since]
     said = []
     guard = [e for e in found if e["kind"] == "guard"]
     if guard:
@@ -314,19 +316,19 @@ def _events(since: float) -> list:
     return said
 
 
-def _gaps(since: float, now: float) -> list:
-    gaps = [e for e in happened() if e["kind"] == "gap" and e["at"] > since and isinstance(e.get("start"), (int, float))]
+def _gaps(entries: list, since: float, now: float) -> list:
+    gaps = [e for e in entries if e["kind"] == "gap" and e["at"] > since and isinstance(e.get("start"), (int, float))]
     longest = sorted(sorted(gaps, key=lambda e: e["start"] - e["at"])[:NAMED], key=lambda e: e["start"])
 
     def moment(when):                           # more than a day ago: the day too
         return (time.strftime("%A ", time.localtime(when)) if now - when > 86400 else "") + at_time(when)
-    said = [f"I only started looking at {moment(e['at'])}." for e in happened() if e["kind"] == "began" and e["at"] > since][:1]
+    said = [f"I only started looking at {moment(e['at'])}." for e in entries if e["kind"] == "began" and e["at"] > since][:1]
     said += [f"{'Turtle wasn' + chr(39) + 't running' if e['text'] == 'off' else 'The laptop slept'} from {moment(e['start'])} to {moment(e['at'])}."
              for e in longest]
     if len(gaps) > NAMED:
         said.append(f"There were {len(gaps) - NAMED} shorter breaks too.")
     if longest:
-        said.append("USB devices plugged in during such a break are not counted.")
+        said.append("USB devices plugged in and taken out again during such a break are not counted.")
     return said
 
 
@@ -346,6 +348,8 @@ class Alerts:
         self.seen, self.alive = None, 0.0       # the last look, and when that was last written down
         self.count, self.next_count, self.was_locked = None, 0.0, False
         self.pins = 0                           # wrong PINs found since the password count was last read
+        self.pins_counted = True                # does Windows count a wrong PIN as a wrong password too? Seen on the way
+        self.next_save = 0.0
         self.present = None                     # the USB devices that are plugged in; None before the first look
         self.gone, self.new = {}, {}            # missing since when; just plugged in: id -> (when, device, on guard?)
 
@@ -369,7 +373,11 @@ class Alerts:
                     log.exception("The alerts had a problem")
 
     def _save(self):
-        save_record()
+        """What couldn't be saved: once a minute, because each try that fails is a line in the log."""
+        now = self.now()
+        if 0 < self.next_save - now <= SAVE_AGAIN:
+            return False
+        self.next_save = 0.0 if save_record() else now + SAVE_AGAIN
 
     def _load(self) -> bool:
         if self.state is None:
@@ -412,11 +420,12 @@ class Alerts:
         since = max(evening.timestamp(), now - 86400)
         since_words = at_time(since).replace(":00", "")
         saved_all = save_record()
-        events, gaps = _events(since), _gaps(since, now)
+        entries, unread = happened(), store.locked(RECORD)       # read once: what is said and what is missing belong together
+        events, gaps = _events(entries, since), _gaps(entries, since, now)
         blind = [words for part, words in (("_pins", "I couldn't read the sign-in log, so I don't know about wrong PINs."),
                                            ("_passwords", "I couldn't read the password count, so I don't know about wrong passwords."),
                                            ("_usb", "I couldn't look for USB devices.")) if part in self.failing]
-        if not saved_all or store.locked(RECORD):
+        if not saved_all or unread:
             blind.append("I couldn't save or read my record just now, so this may not be everything.")
         if events:
             first = f"Since {since_words}: {events[0]}"
@@ -467,10 +476,13 @@ class Alerts:
         now, locked = self.now(), pc.locked()
         if 0 < self.next_count - now <= COUNT_OPEN and locked == self.was_locked:
             return False                                         # not its turn: that says nothing about whether it works
+        still_locked = locked and self.was_locked
         self.next_count, self.was_locked = now + (COUNT_LOCKED if locked else COUNT_OPEN), locked
         count = bad_password_count()
         rose = 0 if self.count is None else count - self.count
-        rose, self.pins, self.count = rose - self.pins, 0, count          # a wrong PIN must not count twice
+        if still_locked and self.count is not None and 0 <= rose < self.pins:
+            self.pins_counted = False
+        rose, self.pins, self.count = rose - (self.pins if self.pins_counted else 0), 0, count          # a wrong PIN must not count twice
         if locked and rose > 0:
             for _ in range(min(rose, 20)):
                 self._wrong("password", "password", now)

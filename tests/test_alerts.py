@@ -826,6 +826,106 @@ for files in (False, True):
         assert len(replies) == 1 and "SECRETSTICK" in replies[0], (words, files, replies)
     assert phone_files.parse("send me the morning report", remote=True) is None
 
+# ---- "say that again" asks the guard too: what you heard at the desk is not for who comes after you
+fresh()
+watcher = new_look()
+tools.UI_HOOKS["night_report"] = watcher.asked_report
+alerts.record("usb", "SECRETSTICK was plugged in.")
+speaker = brain.Brain(tools.Reminders())
+speaker.stranger = lambda: state["locked"] and not watch.voice
+for ask in ("morning report", "two wishes at once"):
+    if ask != "morning report":
+        tools.quick_reply = lambda words, remote=False: ("", [{"type": "screen", "do": "read"}, {"type": "night_report"}])
+    assert "SECRETSTICK" in speaker.handle(ask)[0], ask
+    tools.quick_reply = real_quick
+    for situation in ("armed", "busy"):
+        setattr(watch, situation, True)
+        for words in ("say that again", "repeat that"):
+            assert speaker.handle(words)[0] == guard.NOT_BY_VOICE, (ask, situation, words)
+        watch.voice = True
+        assert "SECRETSTICK" in speaker.handle("say that again")[0], (ask, situation)
+        watch.voice = False
+        setattr(watch, situation, False)
+    assert "SECRETSTICK" in speaker.handle("say that again")[0], ask
+speaker.handle("flip a coin")
+watch.armed = True
+assert guard.NOT_BY_VOICE != speaker.handle("say that again")[0]          # another answer may be repeated
+watch.armed = False
+
+# ---- a device name with half an emoji doesn't stop the record
+watcher = fresh()
+alerts.record("usb", "Phone \ud83d was plugged in.")
+alerts.record("usb", "Second was plugged in.")
+assert not alerts._unsaved and [e["text"] for e in kinds("usb")] == ["Phone  was plugged in.", "Second was plugged in."], alerts.happened()
+
+# ---- Windows doesn't count wrong PINs here: once that is seen, a wrong password next to a wrong PIN counts
+watcher = fresh()
+state["locked"] = True
+passes(watcher, 6)
+wrong_pin(watcher)
+passes(watcher, 6)
+wrong_pin()
+state["count"] = 1
+passes(watcher, 6)
+assert len(kinds("pin")) == 2 and len(kinds("password")) == 1, alerts.happened()
+# ... and where it does count them, a wrong PIN stays one try
+watcher = fresh()
+state["locked"] = True
+passes(watcher, 6)
+for count in (1, 2):
+    wrong_pin()
+    state["count"] = count
+    passes(watcher, 6)
+assert len(kinds("pin")) == 2 and not kinds("password"), alerts.happened()
+state["locked"] = False
+
+# ---- a record that can't be saved is tried once a minute, not every two seconds
+watcher = fresh()
+tried = []
+
+
+def full_again(path, data):
+    if path == alerts.RECORD:
+        tried.append(1)
+        raise OSError("disk full")
+    real_write(path, data)
+
+
+store.write_json = full_again
+alerts.record("usb", "Late was plugged in.")
+passes(watcher, 120)
+assert 2 <= len(tried) <= 5, len(tried)
+store.write_json = real_write
+passes(watcher, 62)
+assert not alerts._unsaved and "Late" in alerts.RECORD.read_text("utf-8")
+
+# ---- the record is in use only for the first moment of the report: it still doesn't say that nothing happened
+watcher = quiet_fresh(day(24, 3, 0))
+alerts.record("usb", "Early was plugged in.")
+real_list, reads = store.read_json, []
+
+
+def first_read_fails(path, kind):
+    if path == alerts.RECORD:
+        reads.append(1)
+        if len(reads) == 1:
+            store._locked().add(path)
+            return kind()
+        store._locked().discard(path)
+    return real_list(path, kind)
+
+
+store.read_json = first_read_fails
+text = watcher.report()
+store.read_json = real_list
+store._locked().discard(alerts.RECORD)
+assert "Early" in text or "couldn't save or read my record" in text, text
+
+# ---- after a break the report says exactly what was missed: a device that came and went
+watcher = quiet_fresh(day(24, 3, 0))
+alerts.record_gap("off", day(24, 1, 0), day(24, 2, 0))
+assert "plugged in and taken out again during such a break" in watcher.report(), watcher.report()
+
 # ---- its own thread: it looks by itself, and a reader that throws doesn't end it
 assert not [t for t in threading.enumerate() if t.name == "alerts"]
 fresh()

@@ -232,6 +232,7 @@ class Brain:
     to_send = ("", False)        # what "it" is in "send it to my phone": the last answer that was not about sending, and whether it is private
     about_sending = False        # the last answer was only about sending
     last_private = False         # was last_said private?
+    last_report = False          # was the night report in last_said?
     stranger = None              # a function: is the laptop locked, and could anybody be speaking?
     recheck = None               # a function that reads again what your phone may do: you can end that while an answer is being made
     remote = False               # True for the Telegram bot's brain: only the safe jobs in from_phone()
@@ -344,6 +345,11 @@ class Brain:
         self._drop_forgotten()
         if quick is not None and any(a.get("type") == "repeat" for a in quick[1]):
             self.last_source, self.private = "instant", self.last_private
+            if self.last_report and self.history:                  # not for who comes after you: the guard decides again
+                import guard
+                notes, _, _ = tools.run_actions([{"type": "night_report", "phone": self.remote}], self.reminders)
+                if guard.NOT_BY_VOICE in notes:
+                    return guard.NOT_BY_VOICE, False
             return (self.history and self.last_said or "I haven't said anything yet."), False
         if quick is None and not self.remote and SEND_THAT.fullmatch(words):
             quick, sending = self._send_that(), True
@@ -426,7 +432,7 @@ class Brain:
                 more = " ".join(note for note in notes if note)
                 if more and self.history:         # "say that again" and "send it to my phone" mean all of it
                     said = self.last_said = f"{said} {more}"
-                    self.to_send = said, self.private
+                    self.to_send, self.last_report = (said, self.private), report
                     if not report:                        # the AI is never told what was in it
                         self.history[-1] = (self.history[-1][0], f"{self.history[-1][1]} {more}")
                 return (f"{said} {NOT_ALL}" if refused else said), sleep
@@ -458,6 +464,7 @@ class Brain:
         self.private = self.private or report          # who tried to get in while you slept: not in the log, the diary or for the AI
         self._remember(text, final, "(I gave the user the night report. I don't know any more what was in it.)" if report else None,
                        keep=not self.remote and not any(isinstance(a, dict) and a.get("type") in ("dictate", "forgot") for a in actions), about_sending=sending)
+        self.last_report = report
         return final, sleep
 
     def _shot_was_last(self) -> bool:
@@ -488,7 +495,7 @@ class Brain:
             import diary
             answer = "" if self.last_source == "none" else final        # "I can't think right now" is no answer
             diary.keep(text, diary.NOT_KEPT if self.private else answer, self.last_source)
-        self.last_said, self.last_private = final, self.private
+        self.last_said, self.last_private, self.last_report = final, self.private, False
         self.about_sending = about_sending
         if not about_sending:
             self.to_send = final, self.private
