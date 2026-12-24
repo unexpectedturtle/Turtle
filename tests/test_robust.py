@@ -194,8 +194,19 @@ laptop._powershell = lambda command: ""
 assert laptop.set_brightness(50).startswith("Sorry")
 laptop._powershell = real_shell
 
+ran, real_run = [], sysstats._run                            # the small System widget starts no netstat or tasklist all day long
+sysstats._run = lambda command: ran.append(command[0]) or ""
+for small in (True, False):
+    ran.clear()
+    stats = sysstats.SystemStats(interval=0.02, small=small)
+    stats.start()
+    time.sleep(0.3)
+    stats.stop()
+    assert ("tasklist" in ran) == ("netstat" in ran) == (not small), (small, set(ran))
+    assert stats.snapshot()[0]["ram"] > 0
+sysstats._run = real_run
 stats = sysstats.SystemStats(interval=0.05)
-stats.refresh = lambda slow=False: time.sleep(0.2)
+stats.refresh = lambda slow=False, quick=False: time.sleep(0.2)
 started = time.time()
 for _ in range(5):                                           # open and close the dashboard quickly
     stats.start()

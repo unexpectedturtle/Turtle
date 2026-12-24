@@ -56,8 +56,9 @@ def cpu_name() -> str:
 class SystemStats:
     """Collects numbers in the background so the dashboard never freezes."""
 
-    def __init__(self, interval=1.0, history=90):
-        self.interval = interval
+    def __init__(self, interval=1.0, history=90, small=False):
+        """small: only the processor, memory, battery and graphics card."""
+        self.interval, self.small = interval, small
         self.lock = threading.Lock()
         self.data = {"cpu_name": cpu_name(), "cores": os.cpu_count() or 1}
         self.history = {key: deque([0.0] * history, maxlen=history) for key in ("cpu", "gpu", "ram", "down", "up")}
@@ -140,7 +141,7 @@ class SystemStats:
         ram, ram_used, ram_total = self._memory()
         disk = shutil.disk_usage(os.environ.get("SystemDrive", "C:") + "\\")
         battery, plugged = self._battery()
-        down, up = self._network()
+        down, up = (0.0, 0.0) if quick else self._network()           # netstat and tasklist are programs that Windows has to start each time
         update = {"cpu": cpu if cpu is not None else self.data.get("cpu", 0.0), "ram": ram,
                   "ram_used": ram_used, "ram_total": ram_total,
                   "disk": 100.0 * disk.used / disk.total, "disk_used": disk.used / 2**30,
@@ -164,7 +165,7 @@ class SystemStats:
             ticks = 0
             while not stop.is_set():
                 try:
-                    self.refresh(slow=ticks % 5 == 0)
+                    self.refresh(slow=ticks % 5 == 0, quick=self.small)
                 except Exception:
                     pass
                 ticks += 1

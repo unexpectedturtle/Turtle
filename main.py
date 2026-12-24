@@ -23,6 +23,9 @@ import sys
 import threading
 import time
 
+# The number library (numpy) reserves memory for every processor core, about 740 MB that Turtle never uses. Must come before its first import.
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
 # pythonw.exe has no console, so print() and progress bars would crash. Send them nowhere.
 if sys.stdout is None:
     sys.stdout = open(os.devnull, "w")

@@ -271,7 +271,7 @@ class SystemWidget(HudWidget):
     def __init__(self):
         super().__init__("system", "System", 260, 160)
         from sysstats import SystemStats
-        self.stats = SystemStats(interval=2.0, history=10)
+        self.stats = SystemStats(interval=2.0, history=10, small=True)
         self.stats.start()
         self.rows = {}
         for key, label in (("cpu", "Processor"), ("gpu", "Graphics"), ("ram", "Memory")):
