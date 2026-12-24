@@ -271,8 +271,8 @@ def _told_apart(alike: list) -> str:
 
 
 # Turtle's own words for an alarm and a timer. "Test the smoke alarm", "wake up Anna" and "focus on homework" are reminders like any other.
-_ALARM = re.compile(r"wake up\b(?! \w)|(?:(?:your|my|the) )?(?:[\w'-]+ )?alarm\W*$", re.I)
-_TIMER = re.compile(r"your (?:.+ )?timer\b.*\bis done\b|(?:\d+ minute )?timer\W*$|focus time is over\b|pomodoro focus\b", re.I)
+_ALARM = re.compile(r"wake up\b(?! (?!(?:for|at|early|now|and|to|it's|time)\b)\w)|(?:(?:your|my|the) )?(?:(?:morning|evening|night|daily|weekly|weekday|weekend|work|school|early|first|second|new|next) )?alarm\W*$", re.I)
+_TIMER = re.compile(r"your (?:.+ )?timer\b.*\bis done\b|(?:\d+ minute )?(?!(?:buy|get|find|bring|fix|set|reset|order|return|sell|clean|test|check|the|a|my)\b)(?:[\w'-]+ )?timer\W*$|focus time is over\b|pomodoro focus\b", re.I)
 
 
 def _is_alarm(item) -> bool:
@@ -480,7 +480,7 @@ class Reminders:
             return "Which one do you mean?"
         matches = [r for r in self.items if not r.get("routine")]                       # timed routines have their own "stop"
         if kind.startswith("alarm"):
-            matches = [r for r in matches if _is_alarm(r)] or [r for r in matches if words and re.search("alarm|wake", r["text"], re.I)]
+            matches = [r for r in matches if _is_alarm(r)] or [r for r in matches if words and re.search("alarm|wake", r["text"], re.I) and all(_has_word(r["text"], w) for w in words)]     # "my smoke alarm"
         elif kind.startswith("timer"):
             matches = [r for r in matches if _is_timer(r) and (not long or _so_long(r, long[0]))]
         for word, repeat in (("daily", "daily"), ("weekly", "weekly"), ("weekday", "weekdays"), ("weekdays", "weekdays"), ("weekends", "weekends"), ("weekend", "weekends")):
@@ -678,7 +678,7 @@ class Reminders:
             self._catch_up()
             self.items = [r for r in self.items if not r.get("snoozed")]
             self._save()
-            later = [r["due"] for r in self.items if re.search(r"alarm|^wake up\b", r["text"].lower())]
+            later = [r["due"] for r in self.items if _is_alarm(r)]
         if not later:
             return "Okay, the alarm is off."
         clock = dt.datetime.fromtimestamp(min(later)).strftime("%I:%M %p").lstrip("0")

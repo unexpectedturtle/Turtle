@@ -47,7 +47,9 @@ for name, kind, size, words in units._TABLE:
 
 # "clear my reminders" understood by the AI: the alarms and timers stay there too; "everything" still means everything
 for said, left in (("could you get rid of those reminders please", 2), ("please wipe every alarm, timer and reminder I have", 0),
-                   ("could you get rid of all those alarms and reminders", 1), ("could you get rid of all my reminders but keep my alarms", 3)):
+                   ("could you get rid of all those alarms and reminders", 1), ("could you get rid of all my reminders but keep my alarms", 3),
+                   ("could you get rid of all my reminders but keep my alarms and timers", 3), ("wipe everything except my alarms please", 3), ("get rid of my reminders, don't touch my alarms", 3),
+                   ("I do not need my reminders any more, wipe them", 2)):
     mine = tools.Reminders()
     mine.items = []
     mine.add("call Mom", minutes=60)

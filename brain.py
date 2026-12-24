@@ -94,6 +94,7 @@ CLAIMS = re.compile(r"(?:(?:okay|ok|sure|alright)[,.!]? )?(?:i(?:'m| am) )?(?:no
 _THINGS = r"(?:alarm|reminder|timer|event|meeting|appointment|note|task|calendar|to-?do list)s?"
 _DID = r"(?:cancel+ed|deleted|removed|moved|changed|set|added|cleared|saved|rescheduled|updated|stopped|turned off)"
 CLAIMS_YOURS = re.compile(rf"\bi(?:'ve| have)?(?: just| now)? {_DID}\b[^.!?]*\b{_THINGS}\b|\b(?:your|the|that)\b[^.!?]*\b{_THINGS} (?:is|are|has been|have been)(?: now)? {_DID}\b|^\W*(?:(?:okay|ok|sure|done|alright)\W+)?{_THINGS} {_DID}\b", re.I)
+_NOT_ALL = re.compile(r"\b(?:but|except|keep|leave|apart from|other than|without|not (?:my|the)|(?:don'?t|do not|never)(?! (?:need|want)\b))\b", re.I)          # "all my reminders, don't touch my alarms"
 CHANGES = {"set_reminder", "clear_reminders", "note", "todo", "calendar", "focus", "pomodoro", "remember"}
 _ASKS = re.compile(r"\W*(?:(?:hey|so|and|but|okay|ok|well) )*(?:(?:did|do|does|have|has|had|is|are|am|was|were|should|check|really|what|when|where|who|why|how|which|tell me|right)\b|"
                    r"(?:can|could|will|would) (?!you\b)|(?:can|could|will|would) you (?:please )?(?:check|tell|see|say|explain|remember)\b)", re.I)
@@ -368,11 +369,12 @@ class Brain:
             actions = [a for a in actions if isinstance(a, dict) and (self.remote or allowed(a))]
             if any(a.get("type") == "clear_reminders" for a in actions) and not self.remote and not followup.EVERYTHING.search(text):
                 actions, say = [a for a in actions if a.get("type") != "clear_reminders"], followup.WHICH         # "cancel it" is not "cancel all of them"
-            kinds = sorted(set(re.findall(r"\b(?:alarm|timer|reminder)(?=s?\b)", text.lower())), key=lambda k: k == "reminder")
-            if 0 < len(kinds) < 3 and "everything" not in text.lower() and any(a.get("type") == "clear_reminders" for a in actions):     # the AI knows only "all three kinds"
-                actions = [{"type": "reminders", "do": "cancel", "kind": " and ".join(f"{k}s" for k in kinds), "what": "all"} if a.get("type") == "clear_reminders" else a for a in actions]
-                if not self.remote and re.search(r"\b(?:but|except|keep|leave|apart from|not)\b", text, re.I):                          # which ones, it can't say
-                    actions, say = [a for a in actions if a.get("type") != "reminders"], followup.WHICH
+            if any(a.get("type") == "clear_reminders" for a in actions) and not self.remote:             # the AI knows only "all three kinds"
+                kinds = sorted(set(re.findall(r"\b(?:alarm|timer|reminder)(?=s?\b)", text.lower())), key=lambda k: k == "reminder")
+                if _NOT_ALL.search(text):                                                                 # which ones stay, it can't say
+                    actions, say = [a for a in actions if a.get("type") != "clear_reminders"], followup.WHICH
+                elif 0 < len(kinds) < 3 and "everything" not in text.lower():
+                    actions = [{"type": "reminders", "do": "cancel", "kind": " and ".join(f"{k}s" for k in kinds), "what": "all"} if a.get("type") == "clear_reminders" else a for a in actions]
             if CLAIMS_YOURS.search(say) and not _ASKS.match(text) and not any(a.get("type") in CHANGES for a in actions):
                 say = "I haven't changed anything yet. Say it plainly, for example: cancel my alarm at seven, or move my meeting to Friday."
             for a in actions:                     # small AIs are bad at dates: use the day and time you really said

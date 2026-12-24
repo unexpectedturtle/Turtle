@@ -321,8 +321,7 @@ def _the_day(words: str, it: Asked, reminders):
 def _name(kind: str, one) -> str:
     if kind != "reminder":
         return {"note": "note", "todo": "task", "calendar": "event"}[kind]
-    said = one["text"].lower()
-    return "timer" if re.search(r"\btimer\b", said) else "alarm" if said.startswith("wake up") else "reminder"
+    return "timer" if tools._is_timer(one) else "alarm" if tools._is_alarm(one) else "reminder"
 
 
 def _cancel(kind, one, reminders) -> str:

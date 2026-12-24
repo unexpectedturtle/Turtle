@@ -142,6 +142,16 @@ mine = [("test the smoke alarm", later), ("focus on homework", later), ("wake up
 assert after([*mine, (alarm, later), ("Your timer is done", later)], "Cancel all my reminders")[1] == [alarm, "Your timer is done"]
 for words in ("Cancel all my alarms", "Cancel my timers", "Cancel all my alarms and timers"):
     assert len(after(mine, words)[1]) == 4, (words, after(mine, words))
+for words in ("Cancel my next alarm", "Cancel my 7 am alarm", "Move my 7 am alarm to 9 am"):                  # there is no alarm: the reminder stays
+    assert len(after([("test the smoke alarm", later), ("wake up Anna", {"at": "7 am", "day": "tomorrow"})], words)[1]) == 2, words
+assert after([("the smoke alarm", later), (alarm, tomorrow)], "Cancel all my alarms")[1] == ["the smoke alarm"]
+assert after([("the smoke alarm", later), (alarm, tomorrow)], "Cancel my reminders")[1] == [alarm]
+for text in (alarm, "Wake up! It's your gym alarm", "Wake up! Call Mom", "wake up", "Wake up for work", "alarm", "Your morning alarm"):
+    assert tools._is_alarm({"text": text}) and not tools._is_timer({"text": text}), text
+for text in ("Your timer is done", "Your timer is done: check the oven", "Your timer for pasta is done", "Your pizza timer is done", "Pasta timer", "10 minute timer", "Focus time is over. Take a short break", "Pomodoro focus"):
+    assert tools._is_timer({"text": text}) and not tools._is_alarm({"text": text}), text
+for text in ("the smoke alarm", "test the smoke alarm", "wake up Anna", "buy a timer", "buy timer", "fix the timer", "focus on homework", "call Mom", "smoke alarm"):
+    assert not tools._rings({"text": text}), text
 assert after([*mine, (alarm, later)], "Cancel my smoke alarm reminder")[1].count("test the smoke alarm") == 0
 assert after([("Your gym timer is done", later), ("gym", tomorrow)], "Cancel my next gym reminder")[1] == ["Your gym timer is done"]
 seven_am = (alarm, {"at": "7 am", "day": "tomorrow"})

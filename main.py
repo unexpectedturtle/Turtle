@@ -648,7 +648,7 @@ class Assistant(threading.Thread):
         import tools
         # An alarm rings like a clock until you stop it; a normal reminder is said once.
         # ("check the smoke alarm" is a reminder, not an alarm)
-        if re.search(r"^wake up\b|it's your alarm|^(?:your |my )?alarm[.!]?$", text.strip(), re.IGNORECASE):
+        if tools._is_alarm({"text": text}):
             if late:
                 missed.note(text, True)
                 self.announce(f"You missed an alarm{late}: {text}")
