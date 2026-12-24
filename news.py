@@ -27,9 +27,9 @@ def fetch(topic: str):
     return list(DDGS().news(TOPICS.get(topic, topic), max_results=12, timelimit="w"))
 
 
-def headlines(topic="cybersecurity", count=3, get=fetch) -> str:
+def headlines(topic="cybersecurity", count=3, get=None) -> str:
     try:
-        found = online.within(config.ONLINE_SECONDS, get, topic)
+        found = online.within(config.ONLINE_SECONDS, get or fetch, topic)
     except Exception:
         return "I couldn't get the news. Check the internet connection."
     seen, picked = set(), []

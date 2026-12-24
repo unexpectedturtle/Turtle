@@ -33,6 +33,17 @@ def _only_here(self, method, url, *args, **kwargs):
 
 requests.sessions.Session.request = _only_here
 
+
+class _NoSearch:
+    def __init__(self, *args, **kwargs):
+        raise ConnectionError("tests never search the web")
+
+
+import types as _types  # noqa: E402
+
+sys.modules["ddgs"] = _types.ModuleType("ddgs")             # the web search has its own way to the internet
+sys.modules["ddgs"].DDGS = _NoSearch
+
 # No test may ever press keys on the real computer.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import config  # noqa: E402
@@ -128,6 +139,10 @@ apps._cache.update(time=_time.time() + 10 ** 9, apps={
 
 # ... or take a picture of your windows, or look where your mouse is.
 real_see, screen.see = screen.see, lambda point: ("", [], False, "I don't see an open window.", None)
+
+import phone_files  # noqa: E402
+
+real_whole_screen, phone_files.whole_screen = phone_files.whole_screen, lambda: b""
 
 # ... or switch your camera or microphone on. The camera and the microphone are read by a process of its own,
 # which no stub here can reach: TURTLE_NO_CAMERA is what stops it, and _start must be asked for by name.
