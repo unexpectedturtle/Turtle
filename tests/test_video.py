@@ -198,7 +198,8 @@ for words, length in list(VIDEO.items()) + list(SOUND.items()):
     assert got and got[1] == [{"type": "telegram", "do": wanted, "query": str(length)}], (words, got)
     assert not phone_files.parse(words) or phone_files.parse(words)[0] not in ("video", "sound"), words          # not by voice at the laptop
 for words in ("record a note", "record a voice message saying hi", "film music", "play the video", "record my screen", "record a video of my screen",
-              "record a video without sound", "send me the video from my trip", "send me a video", "record for 10 seconds", "how do I film a video",
+              "record a video without sound", "send me the video from my trip", "send me the 30 second video", "send me the video from my camera", "send me the 5 minute video to my phone",
+              "send me the 10 second audio recording", "send me the 10 second sound", "make me a video", "make a clip", "send me a video", "record for 10 seconds", "how do I film a video",
               "remind me to film a 5 second video", "don't film", "note buy milk and film a 5 second video", "film a 5 second video and send it to Anna",
               "do not record the sound", "send me a sound recording", "film a 5 second video and send it to me and set the volume to 20"):
     got = tools.quick_reply(words, remote=True)

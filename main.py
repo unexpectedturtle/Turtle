@@ -780,12 +780,13 @@ def run_gui():
     bridge.report.connect(reports.show_report)
     tools.UI_HOOKS["report"] = bridge.report.emit          # security checks show their full report
     import telegram_bot
-    from telegram_setup import TelegramSetup
+    from telegram_setup import PopUp, TelegramSetup
+    pop_up = PopUp(tray)
     bot = []                                                # made once Turtle has loaded its reminders
 
     def the_bot():
         if not bot and assistant.reminders:
-            bot.append(telegram_bot.Bot(assistant.reminders, notify=bridge.notify.emit,
+            bot.append(telegram_bot.Bot(assistant.reminders, notify=bridge.notify.emit, shown=pop_up,
                                         hear=lambda sound: assistant.transcriber.transcribe(sound, prompt=None)))
         return bot[0] if bot else None
     telegram_window = TelegramSetup(the_bot)

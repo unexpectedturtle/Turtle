@@ -172,17 +172,18 @@ def _recording(t: str, cam: str, to: str):
             rf"{number}[- ]?(?:seconds?|secs?|minutes?|mins?)(?: (?:and )?{number} (?:seconds?|secs?))?)")
     send = rf"(?:,?(?: and| then)* send (?:it|me it|it to me|to me|me)(?:{to})?|{to})?"
     extra = rf"(?:(?: (?:with|from|using|on) {cam})|(?: with (?:the )?(?:sound|audio))|(?: for {long}))*"
-    one = r"(?:(?:a|an|the) )?"
-    video = (rf"(?:film|record|take|make|shoot)(?: and send)?(?: me)? {one}(?:{long}(?: long)? )?(?:video|clip){extra}{send}|"
-             rf"send(?: me)? {one}{long}(?: long)? (?:video|clip){extra}{send}|"
-             rf"send(?: me)? {one}(?:video|clip) (?:with|from) {cam}{extra}{send}|"
+    one, new = r"(?:(?:a|an|the) )?", r"(?:an? )?"              # "send me the 30 second video" is a file you have
+    video = (rf"(?:film|record|take|shoot)(?: and send)?(?: me)? {one}(?:{long}(?: long)? )?(?:video|clip){extra}{send}|"
+             rf"make(?: and send)?(?: me)? {one}{long}(?: long)? (?:video|clip){extra}{send}|make(?: me)? {one}(?:video|clip) (?:with|using) {cam}{extra}{send}|"
+             rf"send(?: me)? {new}{long}(?: long)? (?:video|clip){extra}{send}|"
+             rf"send(?: me)? {new}(?:video|clip) (?:with|from) {cam}{extra}{send}|"
              rf"film(?: me| the room)?(?: with {cam})?(?: for {long}){send}|"
              rf"film (?:me|the room){extra}{send}")
     heard = r"(?:sound|audio)"
     mic = rf"(?:(?: (?:with|from|using|on) (?:(?:my|the) )?(?:(?:laptop|computer|pc)(?:'s)? )?(?:microphone|mic))|(?: for {long}))*"
     sound = (rf"record (?:(?:only|just) )?(?:the )?{heard}(?: only)?{mic}{send}|"
-             rf"(?:record|send(?: me)?) {one}{long}(?: of)?(?: the)? {heard}{mic}{send}|"
-             rf"(?:record|make|take|send(?: me)?) {one}{long} {heard} recording{mic}{send}|"
+             rf"(?:record {one}|send(?: me)? {new}){long}(?: of)?(?: the)? {heard}{mic}{send}|"
+             rf"(?:(?:record|make|take) {one}|send(?: me)? {new}){long} {heard} recording{mic}{send}|"
              rf"(?:record|make|take) {one}{heard} recording{mic}{send}")
     for do, pattern, usual in (("video", video, 5), ("sound", sound, 10)):
         if re.fullmatch(pattern, t, re.I):

@@ -182,7 +182,12 @@ def settings() -> dict:
 _saving = threading.Lock()
 
 
+_control_off = [0]                         # how often your phone lost the control: a recording from before that is never sent
+
+
 def change(**values):
+    if values.get("phone_control") is False:
+        _control_off[0] += 1
     with _saving:
         store.write_json(config.DATA_DIR / "telegram.json", {**settings(), **values})
 
@@ -198,11 +203,12 @@ class _SwitchedOff(Exception):
 
 
 class Bot:
-    def __init__(self, reminders, notify=lambda title, words: None, hear=None):
+    def __init__(self, reminders, notify=lambda title, words: None, hear=None, shown=lambda title, words: False):
         self.reminders = reminders
         self.hear = hear                     # turns a voice message's sound into words (Turtle's own ears)
         self.voices = []                     # when voice messages were turned into words
         self.notify = notify
+        self.shown = shown                   # like notify, but it says whether the message really is on the screen
         self.turtle = brain.Brain(reminders)
         self.turtle.recheck = self._rights
         self.turtle.remote = True            # its own brain: nothing is shared with what you say at the laptop
@@ -508,11 +514,11 @@ class Bot:
     def _record(self, token, chat, do, asked: int) -> str:
         """Start a video or a sound recording in the background, so the bot goes on answering. Returns what to tell you now."""
         import camera
-        stop = self._stop                    # the bot that was asked: not one that was switched off and on again
+        stop, off = self._stop, _control_off[0]          # the bot and the permission that were there when you asked: not switched off and on again
 
         def goes_on() -> bool:
             saved = settings()
-            return stop is not None and self._stop is stop and saved.get("phone_control") is True and saved.get("owner") == chat
+            return stop is not None and self._stop is stop and _control_off[0] == off and saved.get("phone_control") is True and saved.get("owner") == chat
 
         if settings().get("phone_control") is not True:
             return self._not_allowed(do)
@@ -525,10 +531,12 @@ class Bot:
             seconds = min(max(asked, 1), MOST_SECONDS)
             length = f"{seconds} second{'' if seconds == 1 else 's'}"
             try:                             # whoever sits at the laptop is told before anything is recorded
-                self.notify("Telegram bot", f"Your phone asked for a video: the camera and the microphone are on for {length}." if do == "video"
-                            else f"Your phone asked for the sound here: the microphone is on for {length}.")
+                told = self.shown("Telegram bot", f"Your phone asked for a video: the camera and the microphone are on for {length}." if do == "video"
+                                  else f"Your phone asked for the sound here: the microphone is on for {length}.")
             except Exception as error:
                 log.warning("Telegram pop-up: %s", scrub(error)[:200])
+                told = False
+            if told is not True:
                 return "I couldn't show a message on the laptop, so I recorded nothing."
             threading.Thread(target=self._record_and_send, args=(token, chat, do, seconds, goes_on), daemon=True, name="recording").start()
             started = True

@@ -1,10 +1,35 @@
 """telegram_setup.py - the window where you type the bot's token (hidden) and get the link code."""
 
-from PySide6.QtWidgets import QCheckBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout
+import threading
+
+from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtWidgets import (QCheckBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSystemTrayIcon,
+                               QVBoxLayout)
 
 import guard
 import proactive
 import telegram_bot
+
+
+class PopUp(QObject):
+    """A message at the laptop that says whether it was really handed to Windows. Before the camera or the microphone
+    goes on from the phone, whoever sits here must be told. Called from the bot's thread, never from the window's own."""
+    asked = Signal(str, str, object)
+
+    def __init__(self, tray, patience=3.0):
+        super().__init__()
+        self.tray, self.patience = tray, patience
+        self.asked.connect(self._show, Qt.QueuedConnection)
+
+    def _show(self, title, text, seen):
+        if QSystemTrayIcon.isSystemTrayAvailable() and self.tray.supportsMessages() and self.tray.isVisible():
+            self.tray.showMessage(title, text, QSystemTrayIcon.Information, 8000)
+            seen.set()
+
+    def __call__(self, title, text) -> bool:
+        seen = threading.Event()
+        self.asked.emit(title, text, seen)
+        return seen.wait(self.patience)              # the window thread hangs, or Windows has no place for it: False
 
 
 class TelegramSetup(QDialog):

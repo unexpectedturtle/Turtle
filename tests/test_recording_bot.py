@@ -55,7 +55,7 @@ telegram_bot.SOON = (0.05, 0.05)
 brain.internet_available = lambda timeout=1.5: False
 camera.record = fake_record
 camera.photo = lambda seconds=8: b"jpeg"
-bot = telegram_bot.Bot(tools.Reminders(), notify=lambda title, words: events.append(("popup", words)))
+bot = telegram_bot.Bot(tools.Reminders(), shown=lambda title, words: events.append(("popup", words)) or True)
 tools.UI_HOOKS["phone_file"] = lambda do, query: bot.phone_file(do, query)
 
 
@@ -99,10 +99,44 @@ done()
 assert events[0][0] == "popup" and "camera" in events[0][1] and events[1] == "record", events
 assert posted == [("sendVideo", "video.mp4", b"film")]
 reset()
-usual, bot.notify = bot.notify, lambda title, words: (_ for _ in ()).throw(RuntimeError("no window"))
-assert "recorded nothing" in write("/video") and not asked
-done()
-bot.notify = usual
+usual = bot.shown
+for bot.shown in (lambda title, words: (_ for _ in ()).throw(RuntimeError("no window")), lambda title, words: False, lambda title, words: None, telegram_bot.Bot(tools.Reminders()).shown):
+    for words in ("/video", "/sound"):
+        reset()
+        assert "recorded nothing" in write(words) and not asked and not posted
+        done()
+bot.shown = usual
+# the real pop-up: True only when the window thread took it and Windows has a place for it
+import threading
+import time
+from PySide6.QtWidgets import QApplication, QSystemTrayIcon
+import telegram_setup
+app = QApplication.instance() or QApplication([])
+class Tray:
+    messages, visible, able = [], True, True
+    def supportsMessages(self): return self.able
+    def isVisible(self): return self.visible
+    def showMessage(self, *what): self.messages.append(what[:2])
+there, QSystemTrayIcon.isSystemTrayAvailable = QSystemTrayIcon.isSystemTrayAvailable, staticmethod(lambda: True)
+tray = Tray()
+pop_up = telegram_setup.PopUp(tray, patience=0.6)
+def ask(running=True):
+    found = []
+    asking = threading.Thread(target=lambda: found.append(pop_up("Telegram bot", "the camera is on")))
+    asking.start()
+    while asking.is_alive():
+        app.processEvents() if running else None
+        time.sleep(0.01)
+    return found[0]
+assert ask() is True and tray.messages == [("Telegram bot", "the camera is on")]
+tray.visible = False
+assert ask() is False
+tray.visible, tray.able = True, False
+assert ask() is False
+tray.able = True
+assert ask(running=False) is False                       # the window hangs
+app.processEvents()
+QSystemTrayIcon.isSystemTrayAvailable = there
 
 # ---- how long, in commands, buttons and your own words
 for words, job, length in (("/video", "video", 5), ("/sound", "sound", 10), ("/video 10", "video", 10), ("/video 10 seconds", "video", 10),
@@ -145,7 +179,7 @@ done()
 camera.busy = looks
 
 # ---- switched off in the middle: the recording ends and nothing is sent
-for stop in (lambda: write("/off"), lambda: write("stop the telegram bot"), lambda: telegram_bot.change(phone_control=False),
+for stop in (lambda: write("/off"), lambda: write("stop the telegram bot"), lambda: telegram_bot.change(phone_control=False), lambda: (telegram_bot.change(phone_control=False), telegram_bot.change(phone_control=True)),
              lambda: telegram_bot.change(owner=5), lambda: bot.new_code(), lambda: setattr(bot, "_stop", threading.Event())):
     reset()
     hold.clear()
