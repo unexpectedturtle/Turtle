@@ -107,7 +107,7 @@ CANT = "I can't do that one yet."
 did = []
 tools.run_actions, real_run = (lambda actions, *a, **k: did.append([x["type"] for x in actions]) or real_run([], *a, **k)), tools.run_actions
 for said, say, action in (("Switch to the next window", "Switching to the next window.", {"type": "media", "key": "next"}), ("Press enter", "Okay.", {"type": "media", "key": "play_pause_off"}),
-                          ("Call Mom", "Calling Mom.", {"type": "file", "do": "find", "query": "mom"}), ("Take a picture of me", "I'll take a picture of you.", {"type": "laptop", "do": "screenshot"})):
+                          ("Call Mom", "Calling Mom.", {"type": "file", "do": "find", "query": "mom"}), ("Take a photo of my cat", "I'll take a photo of your cat.", {"type": "laptop", "do": "screenshot"})):
     did.clear()
     answers = offline(said, say, action)[0]
     assert answers == [CANT] and did in ([], [[]]), (said, answers, did)

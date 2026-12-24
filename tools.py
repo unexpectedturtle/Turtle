@@ -1018,7 +1018,8 @@ _NEXT_WISH = re.compile(rf"((?:[.!?;,]+\s+|[,?]?\s+(?:and|then)\s+)(?:(?:and|the
 
 # "Take a screenshot. Then send it to my Telegram, to me, I mean." is one wish, and one new picture: the saved file may not be there yet
 _SHOT_TO_PHONE = re.compile(r"\b(?:take|capture|grab)(?: me)?(?: (?:a|an|another|the|one))?(?: new| quick| more)? (?:screen ?shot|screw ?shot|screen ?shut|picture of (?:my|the) screen|"
-                            r"(?P<photo>(?:photo|picture|pic|selfie|image) (?:with|from|through|using|on) (?:(?:my|the) )?(?:(?:laptop|computer|pc)(?:'s)? )?(?:web ?cam(?:era)?|camera)))"
+                            r"(?P<photo>(?:photo|picture|pic|selfie|image)(?: (?:with|from|through|using|on) (?:(?:my|the) )?(?:(?:laptop|computer|pc)(?:'s)? )?(?:web ?cam(?:era)?|camera)"
+                            r"|(?: of (?:me|(?:my|the) room))?(?! (?:from|of|on)\b))))"
                             r"(?: (?:from|of|on) (?:my |the )?(?:laptop|computer|pc))?"
                             r"[.,!]?\s+(?:(?:and|then|also|now|please),?\s+)*sen[dt] "
                             r"(?:(?:it to me|me it|me that|it|that|this|me)(?: (?:to|on|via) (?:my |the )?(?:phone|telegram|mobile|cell))?|to me|(?:to|on|via) (?:my |the )?(?:phone|telegram|mobile|cell))"
@@ -1050,12 +1051,6 @@ def _goes_on(before: str, piece: str) -> bool:
 _BOTH = re.compile(r"\b((?:turn|set|put|raise|lower|increase|decrease|reduce)(?: up| down)?) ((?:the |my )?(?:volume|sound|brightness)) and ((?:the |my )?(?:volume|sound|brightness))((?: up| down)?(?: (?:to|by|at) [\w%]+(?: percent)?)?)(?=\s*(?:$|[.,!?;]|(?:please|now|for me|a (?:little )?bit)\b))", re.I)
 
 
-def _one_recording(both: str, remote: bool) -> bool:
-    """"Film a 5 second video and send it to me" is one wish."""
-    import phone_files
-    return any((phone_files.parse(both, where) or ("",))[0] in ("photo", "video", "sound") for where in {remote, True})
-
-
 def _wishes(text: str, remote: bool) -> list:
     """What you said, one wish at a time. remote: from the phone, so nothing may be forgotten while reading it."""
     found = []
@@ -1083,7 +1078,7 @@ def _wishes(text: str, remote: bool) -> list:
                     and not re.search(r"\bon (?:youtube|spotify)\b", _tidy(piece)):
                 song, *more = _halves(piece.rstrip(" .!?"), remote)
                 whole[-1:] = [f"{song} on {site[1]}", *more]          # "open YouTube and play Hello": there, not on Spotify
-            elif _goes_on(_tidy(whole[-1]), _tidy(piece)) or re.match(r"send\b", _tidy(piece)) and _one_recording(whole[-1] + glue + piece, remote):
+            elif _goes_on(_tidy(whole[-1]), _tidy(piece)):
                 whole[-1] += glue + piece
             else:
                 whole.append(piece)
@@ -1123,8 +1118,6 @@ def _halves(wish: str, remote: bool) -> list:
     glues = list(re.finditer(r",?\s+(?:and|then)\s+(?:(?:and|then|also|please)\s+)*|,\s+(?!and\b|then\b)", wish, re.I)) if len(wish) < 200 else []
     whole = does(wish) if glues else None
     if any(action.get("open") for action in whole or []):              # "open Spotify and like this song" is one action
-        return [wish]
-    if glues and re.match(r"send\b", _tidy(wish[glues[0].end():])) and _one_recording(wish, remote):
         return [wish]
     for glue in glues:
         first, second = wish[:glue.start()], wish[glue.end():]
@@ -1810,7 +1803,7 @@ def parse_extras(text: str):
     m = re.fullmatch(rf"(?:(?:start|begin|set)(?: a| the| my)? )?focus(?: mode| session| timer| time)?(?: (?:for|of) (?P<long>{_SPAN}|an hour(?: and a half)?|half an hour))?", low)
     if m and (m["long"] or "mode" in low and low != "focus mode"):
         long = {"an hour": 60, "an hour and a half": 90, "half an hour": 30}.get(m["long"]) or (_minutes(m["long"]) if m["long"] else 25)
-        return {"type": "focus", "minutes": max(1, min(180, round(long)))}
+        return {"type": "focus", "minutes": round(max(1, min(180, long)))}
     m = re.fullmatch(r"focus for (\d{1,3}) minutes?", low)
     if m:
         return {"type": "focus", "minutes": max(1, min(180, int(m.group(1))))}
@@ -2240,7 +2233,10 @@ def _which_day(t: str):
     m = said(rf"in ({_NUMBER}) (day|week)s?")
     if m:
         number = float(m[1]) if m[1][0].isdigit() else NUMBER_WORDS[m[1]]
-        return None, (dt.date.today() + dt.timedelta(days=int(number * (7 if m[2] == "week" else 1)))).isoformat(), rest(m)
+        try:
+            return None, (dt.date.today() + dt.timedelta(days=int(number * (7 if m[2] == "week" else 1)))).isoformat(), rest(m)
+        except OverflowError:                       # "in 99999999999 days": no calendar goes that far
+            return None, None, t
     m = said("today")
     return None, None, rest(m) if m else t
 
