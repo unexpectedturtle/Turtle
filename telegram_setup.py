@@ -26,7 +26,7 @@ class TelegramSetup(QDialog):
         self.files = QCheckBox("My phone can ask for files and pictures of the screen")
         self.files.clicked.connect(lambda on: telegram_bot.change(phone_files=bool(on)))
         layout.addWidget(self.files)
-        self.control = QCheckBox("My phone can control this laptop (apps, music, typing, camera)")
+        self.control = QCheckBox("My phone can control this laptop (apps, music, typing, camera, microphone)")
         self.control.clicked.connect(lambda on: (telegram_bot.change(phone_control=bool(on), **({"phone_files": True} if on else {})), self.refresh()))
         layout.addWidget(self.control)
         self.nudges = QCheckBox("Nudge me about tasks that have waited 3 days")

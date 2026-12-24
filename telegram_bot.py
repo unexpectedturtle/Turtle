@@ -8,9 +8,10 @@ telegram_bot.py - write to Turtle from your phone, and get the answer on Telegra
     how the laptop is doing, and simple controls (volume, brightness, mode, keyboard light, music, lock).
     Nothing opens, types or runs a program, unless you allow it (next point).
   * "Let my phone control my laptop", said AT THE LAPTOP, adds the rest: apps, websites, music, clicking, typing,
-    the camera. Even then nothing can be deleted from the phone, and the AI never clicks or types on its own idea.
+    the camera and the microphone. Even then nothing can be deleted from the phone, and the AI never clicks or types on its own idea.
   * Files and pictures of the screen are sent to your phone only after you said "let my phone get my
     files" AT THE LAPTOP, and never anything that looks like a password or key.
+  * /video and /sound film or listen for up to a minute. The laptop shows a message first, and nothing is kept.
   * Voice messages you send are turned into words on the laptop, then treated like written ones.
   * Forwarded messages are not carried out: those are someone else's words.
   * Every message is written in data/telegram_log.txt. "Stop the Telegram bot" switches it off.
@@ -50,6 +51,15 @@ SOON, PATIENT = (2, 10, 30), (5, 15, 30, 60, 120)     # seconds between tries wi
 AN_HOUR = PATIENT + (300,) * 11           # what the guard saw
 TYPING = re.compile(r"\b(?:type|dictate)\b|^(?:please )?write\b", re.I)          # what you let Turtle type may be a password: not in the log
 NOT_FROM_HERE = "I can't do that from Telegram."
+RECORD = {"video": 5, "sound": 10}        # seconds, when you don't say how long
+MOST_SECONDS = 60
+# Why there is no video or sound, in words for you (see camera.py for the reasons).
+NOT_RECORDED = {"none": "I couldn't find a camera on your laptop.",
+                "in use": "The camera gave no picture. It may be in use, covered, or switched off in Windows' settings.",
+                "no microphone": "I couldn't use the microphone. It may be unplugged, or switched off in Windows' settings.",
+                "no pyav": "I can't record: a part I need for that is missing, or Windows blocks it.",
+                "taken": "I stopped filming, because the camera was needed for a photo.",
+                "busy": "I'm using the camera right now."}
 # Forgetting and renaming happen while a sentence is being read, so they are stopped before that.
 MEMORY = re.compile(r"^(?:please )?(?:(?:can|could) you )?(?:forget|call me|my name is|my name's|i am called|i'm called|"
                     r"remember(?! to\b)|delete (?:my|your) memory)\b", re.I)
@@ -82,13 +92,14 @@ NEVER_MIND = re.compile(r"(?:no,? )?(?:never ?mind|cancel|cancel (?:it|that)|for
 BOT_OFF = re.compile(r"(?:please )?(?:stop|turn off|switch off)(?: the)? telegram(?: bot)?[.!]?", re.I)
 # The buttons under the chat: what you need on an ordinary day. The rest is in the "/" menu.
 MENU = {"To-do list": "/todo", "Add a task": "/add", "Reminders": "/reminders", "Remind me": "/remind", "Calendar": "/calendar", "Briefing": "/today",
-        "Screenshot": "/screenshot", "Photo": "/photo", "Lock": "/lock", "Guard": "/guard", "Status": "/status", "Battery": "/battery"}
+        "Screenshot": "/screenshot", "Photo": "/photo", "Video": "/video", "Sound": "/sound", "Lock": "/lock", "Guard": "/guard", "Status": "/status", "Battery": "/battery"}
 # The buttons before those: a phone shows the old ones until Turtle's next message.
 OLD_MENU = {"My to-do list": "/todo", "My reminders": "/reminders", "My calendar": "/calendar", "Morning briefing": "/today", "Laptop status": "/status",
             "Focus time": "/focus", "Disk space": "/disk", "Security news": "/news"}
 COMMANDS = [("today", "Morning briefing"), ("report", "What happened overnight"), ("todo", "Show my to-do list"), ("add", "Add a task"), ("done", "Finish a task"),
             ("remind", "Set a reminder"), ("reminders", "Show my reminders"), ("calendar", "Show today's calendar"), ("note", "Save a note"), ("notes", "Read my notes"),
-            ("screenshot", "Send a picture of the screen"), ("photo", "Send a photo from the camera"), ("file", "Send me a file"),
+            ("screenshot", "Send a picture of the screen"), ("photo", "Send a photo from the camera"), ("video", "Send a video from the camera"),
+            ("sound", "Record sound with the microphone"), ("file", "Send me a file"),
             ("lock", "Lock the laptop"), ("guard", "Guard the laptop"), ("status", "How the laptop is doing"), ("battery", "Battery level"),
             ("open", "Open an app or website"), ("play", "Play a song"), ("pause", "Pause the music"), ("next", "Next song"), ("previous", "Previous song"),
             ("volume", "Set the volume"), ("louder", "A bit louder"), ("quieter", "A bit quieter"), ("mute", "Mute the sound"),
@@ -182,6 +193,10 @@ def write_log(line: str):
 
 
 # ------------------------------------------------------------------ the bot
+class _SwitchedOff(Exception):
+    """The bot or your permission was switched off while something was being recorded: nothing is sent."""
+
+
 class Bot:
     def __init__(self, reminders, notify=lambda title, words: None, hear=None):
         self.reminders = reminders
@@ -197,6 +212,7 @@ class Bot:
         self.code = None                     # (the code, when it was made, tries left)
         self.contact_code = None             # (code, made, tries left, name): someone you are adding as a contact
         self.sent_times = []                 # when messages to contacts went out
+        self.recording = threading.Lock()    # one video or sound at a time
 
     # -------------------------------------------------------- on and off
     def start(self) -> bool:
@@ -432,6 +448,11 @@ class Bot:
                 found = ("screenshot", "")
             elif name == "photo":
                 found = ("photo", "")
+            elif name in RECORD:
+                length = phone_files.seconds(rest) if rest else RECORD[name]
+                if length is None:
+                    return f"After /{name} you can write a length from 1 to {MOST_SECONDS} seconds."
+                found = (name, str(length))
             elif name == "file":
                 if not rest:
                     return None                                  # answer() asks which one
@@ -446,9 +467,9 @@ class Bot:
         do, query = found
         if do in ("files_on", "files_off", "control_on", "control_off"):
             return "That only works at the laptop."
-        if do == "photo" and settings().get("phone_control") is not True:
-            return 'For the camera, say "let my phone control my laptop" at the laptop first.'
-        if do != "photo" and not settings().get("phone_files"):
+        if do in ("photo", "video", "sound") and settings().get("phone_control") is not True:
+            return self._not_allowed(do)
+        if do not in ("photo", "video", "sound") and not settings().get("phone_files"):
             return 'For safety, say "let my phone get my files" at the laptop first.'
         return self._send_wanted(token, chat, do, query)
 
@@ -460,8 +481,12 @@ class Bot:
                     return problem
                 self.send_file(token, chat, "screen.png", picture)
                 return "Here's your screen."
+            if do in RECORD:
+                return self._record(token, chat, do, phone_files.seconds(query) if query else RECORD[do])
             if do == "photo":
                 import camera
+                if camera.busy():                    # a video: only the guard's photo may end it
+                    return "I'm using the camera right now."
                 picture = camera.photo()
                 if not picture:
                     return "I couldn't take a photo. The camera may be in use, covered, or switched off in Windows' settings."
@@ -475,6 +500,77 @@ class Bot:
         except Exception as error:
             log.warning("Telegram file: %s", scrub(error)[:200])
             return "Sorry, I couldn't send that."
+
+    @staticmethod
+    def _not_allowed(do) -> str:
+        return f'For the {"microphone" if do == "sound" else "camera"}, say "let my phone control my laptop" at the laptop first.'
+
+    def _record(self, token, chat, do, asked: int) -> str:
+        """Start a video or a sound recording in the background, so the bot goes on answering. Returns what to tell you now."""
+        import camera
+        stop = self._stop                    # the bot that was asked: not one that was switched off and on again
+
+        def goes_on() -> bool:
+            saved = settings()
+            return stop is not None and self._stop is stop and saved.get("phone_control") is True and saved.get("owner") == chat
+
+        if settings().get("phone_control") is not True:
+            return self._not_allowed(do)
+        if not self.recording.acquire(blocking=False):
+            return "I'm already recording. Ask again when it has arrived."
+        started = False
+        try:
+            if do == "video" and camera.busy():
+                return "I'm using the camera right now."
+            seconds = min(max(asked, 1), MOST_SECONDS)
+            length = f"{seconds} second{'' if seconds == 1 else 's'}"
+            try:                             # whoever sits at the laptop is told before anything is recorded
+                self.notify("Telegram bot", f"Your phone asked for a video: the camera and the microphone are on for {length}." if do == "video"
+                            else f"Your phone asked for the sound here: the microphone is on for {length}.")
+            except Exception as error:
+                log.warning("Telegram pop-up: %s", scrub(error)[:200])
+                return "I couldn't show a message on the laptop, so I recorded nothing."
+            threading.Thread(target=self._record_and_send, args=(token, chat, do, seconds, goes_on), daemon=True, name="recording").start()
+            started = True
+        finally:
+            if not started:
+                self.recording.release()
+        doing = "film" if do == "video" else "record"
+        if asked > MOST_SECONDS:
+            return f"{MOST_SECONDS} seconds is the most I can do, so I {doing} for {length}."
+        return f"{'Filming' if do == 'video' else 'Recording sound'} for {length}. I'll send it when it's ready."
+
+    def _record_and_send(self, token, chat, do, seconds, goes_on):
+        import camera
+        try:
+            content, sound, why = camera.record(do, seconds, goes_on)
+
+            def post():
+                if not goes_on():            # looked at before every try
+                    raise _SwitchedOff
+                if do == "video":
+                    self.send_file(token, chat, "video.mp4", content, "Video")
+                else:
+                    self.send_voice(token, chat, content)
+
+            if content:
+                self._keep_trying(SOON, post)
+                write_log(f"turtle: ({do})")
+                if do == "video" and not sound:
+                    self.send(token, chat, "The microphone didn't work, so the video has no sound.")
+            elif goes_on():
+                self.send(token, chat, NOT_RECORDED.get(why, "I couldn't record that. Please try again."))
+        except _SwitchedOff:
+            pass
+        except Exception as error:
+            log.warning("Telegram %s: %s", do, scrub(error)[:200])
+            try:
+                if goes_on():
+                    self.send(token, chat, "Sorry, I couldn't send that.")
+            except Exception as second:
+                log.warning("Telegram %s: %s", do, scrub(second)[:200])
+        finally:
+            self.recording.release()
 
     def send_file(self, token, chat, name: str, content: bytes, kind="Document"):
         answer = requests.post(f"{API}/bot{token}/send{kind}", data={"chat_id": chat},
@@ -491,13 +587,15 @@ class Bot:
                     else "Okay. Your phone can no longer get files or screenshots.")
         if do == "control_on":
             change(phone_control=True, phone_files=True)
-            return "Okay. Your phone can now control this laptop: apps, music, typing, screenshots, files and the camera. It can never delete your files, notes, tasks or events."
+            return "Okay. Your phone can now control this laptop: apps, music, typing, screenshots, files, the camera and the microphone. It can never delete your files, notes, tasks or events."
         if do == "control_off":
             change(phone_control=False)
             return "Okay. Your phone can no longer control this laptop." + (" It can still get files and screenshots." if settings().get("phone_files") else "")
         token, saved = load_token(), settings()
         if not (self._stop and token and saved.get("owner")):
             return "The Telegram bot is not on, so I can't reach your phone."
+        if do in RECORD:                     # it starts its own thread, and a refusal must reach whoever asked
+            return self._send_wanted(token, saved["owner"], do, query)
 
         def go():
             said = self._send_wanted(token, saved["owner"], do, query)

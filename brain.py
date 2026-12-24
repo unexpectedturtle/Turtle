@@ -187,7 +187,7 @@ def with_control(action, files=False) -> bool:
             or kind == "calendar" and do == "move"
             or kind == "file" and do in ("find", "open", "open_found", "downloads", "last_download")
             or kind == "telegram" and do in ("send_file", "screenshot") and files
-            or kind == "telegram" and do == "photo")
+            or kind == "telegram" and do in ("photo", "video", "sound"))
 
 
 # What a voice Turtle doesn't know may still do while the laptop is locked: nothing that tells something about you, or that speaks for you.
@@ -716,8 +716,8 @@ class Brain:
         lines.append(f"\nUser says: {text}")
         if self.remote and self.control:
             lines.append("(Sent from the user's phone, which may control this laptop: apps, websites, music, windows, sound, screen and the other actions all work. "
-                         "Nothing can be deleted from there. For a screenshot, a camera photo or a file on their phone, tell them to write: send me a screenshot, "
-                         "take a photo with my camera, or send me and the file's name.)")
+                         "Nothing can be deleted from there. For a screenshot, a camera photo, a video, the sound or a file on their phone, tell them to write: send me a screenshot, "
+                         "take a photo with my camera, film a 5 second video, record 10 seconds of sound, or send me and the file's name.)")
         elif self.remote:
             lines.append("(Sent from the user's phone. Only questions, to-do, calendar, reminders, notes, weather, the "
                          "battery and these laptop controls work from there: volume, mute, screen brightness, mode, "

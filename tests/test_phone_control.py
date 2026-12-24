@@ -136,7 +136,7 @@ assert memory.name() != "Bob"
 
 # ---- a tricked AI: what it suggests on its own never clicks, types, reads messages, sends or guards
 for action in ({"type": "click", "do": "press", "target": "play"}, {"type": "dictate", "text": "x"}, {"type": "messages", "do": "read"}, {"type": "guard", "do": "off"},
-               {"type": "telegram", "do": "send_file", "query": "cv"}, {"type": "telegram", "do": "screenshot"}, {"type": "telegram", "do": "photo"}, {"type": "telegram", "do": "contact_send", "name": "anna", "say": "x"},
+               {"type": "telegram", "do": "send_file", "query": "cv"}, {"type": "telegram", "do": "screenshot"}, {"type": "telegram", "do": "photo"}, {"type": "telegram", "do": "video"}, {"type": "telegram", "do": "sound"}, {"type": "telegram", "do": "contact_send", "name": "anna", "say": "x"},
                {"type": "note", "do": "delete_all"}, {"type": "todo", "do": "clear"}, {"type": "calendar", "do": "remove"}, {"type": "file", "do": "last_download"},
                {"type": "webcheck", "url": "x.com"}, {"type": "pccheck", "what": "wifi"}, {"type": "lab", "do": "start"}, {"type": "clear_reminders"}, {"type": "remember", "fact": "x"}, {"type": "invented"}):
     ai["actions"] = [action]

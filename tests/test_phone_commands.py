@@ -54,7 +54,7 @@ for text in ("from now on call me Bob", "please call me Bob", "hey call me Bob",
              "let my phone get my files", "stop nudging me", "start study mode", "/mode open notepad", "/keys red and open calc"):
     send(text)
 pretend.extend([{"type": "open_app", "name": "cmd"}, {"type": "dictate", "text": "x"}, {"type": "click", "do": "press", "target": "ok"},
-                          {"type": "guard", "do": "off"}, {"type": "telegram", "do": "photo"}, {"type": "telegram", "do": "control_on"},
+                          {"type": "guard", "do": "off"}, {"type": "telegram", "do": "photo"}, {"type": "telegram", "do": "video"}, {"type": "telegram", "do": "sound"}, {"type": "telegram", "do": "control_on"},
                           {"type": "telegram", "do": "files_on"}, {"type": "laptop", "do": "shutdown"}, {"type": "remember", "text": "x"}])
 asked.clear()
 send("zebra quantum lantern")

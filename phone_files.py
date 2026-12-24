@@ -142,6 +142,53 @@ _ONE_FILE = re.compile(rf"(?:my|the) (?:\S+ ){{0,5}}?{_THING}(?: (?:from|about|f
 _NO_FILE = re.compile(r"\b(?:message|text(?! files?\b| documents?\b)|note|voice|reminders?|timers?|alarms?|saying|that says|(?:weather|news|traffic|battery|status|security|morning|night|overnight) report)\b", re.I)
 
 
+def seconds(words: str):
+    """How long a video or a sound recording is to be: "10", "10s", "5-second", "a minute and a half" -> seconds, or None."""
+    import tools
+    t = " ".join(words.lower().replace("-", " ").split()).strip(" .!?")
+    if words.strip().startswith("-"):
+        return None
+    if t == "half a minute":
+        return 30
+    half = re.fullmatch(r"(.+) minutes? and a half", t)
+    if half:
+        whole = seconds(f"{half[1]} minutes")
+        return whole + 30 if whole is not None else None
+    number = re.fullmatch(r"(\d+) ?(?:s|sec|secs)?", t)
+    if number:
+        return min(int(number[1][:7]), 10 ** 6)          # nobody means more, and a number without end is no error
+    if not re.fullmatch(tools._SPAN, t):
+        return None
+    return round(min(tools._minutes(t) * 60, 10 ** 6))
+
+
+def _recording(t: str, cam: str, to: str):
+    """("video" or "sound", the seconds that were asked for) for a sentence that clearly asks for one, else None."""
+    import tools
+    number = rf"(?:{tools._NUMBER}|an?)"
+    long = (rf"(?:half a minute|{number} minutes? and a half|\d+ ?s\b|"
+            rf"{number}[- ]?(?:seconds?|secs?|minutes?|mins?)(?: (?:and )?{number} (?:seconds?|secs?))?)")
+    send = rf"(?:,?(?: and| then)* send (?:it|me it|it to me|to me|me)(?:{to})?|{to})?"
+    extra = rf"(?:(?: (?:with|from|using|on) {cam})|(?: with (?:the )?(?:sound|audio))|(?: for {long}))*"
+    one = r"(?:(?:a|an|the) )?"
+    video = (rf"(?:film|record|take|make|shoot)(?: and send)?(?: me)? {one}(?:{long}(?: long)? )?(?:video|clip){extra}{send}|"
+             rf"send(?: me)? {one}{long}(?: long)? (?:video|clip){extra}{send}|"
+             rf"send(?: me)? {one}(?:video|clip) (?:with|from) {cam}{extra}{send}|"
+             rf"film(?: me| the room)?(?: with {cam})?(?: for {long}){send}|"
+             rf"film (?:me|the room){extra}{send}")
+    heard = r"(?:sound|audio)"
+    mic = rf"(?:(?: (?:with|from|using|on) (?:(?:my|the) )?(?:(?:laptop|computer|pc)(?:'s)? )?(?:microphone|mic))|(?: for {long}))*"
+    sound = (rf"record (?:(?:only|just) )?(?:the )?{heard}(?: only)?{mic}{send}|"
+             rf"(?:record|send(?: me)?) {one}{long}(?: of)?(?: the)? {heard}{mic}{send}|"
+             rf"(?:record|make|take|send(?: me)?) {one}{long} {heard} recording{mic}{send}|"
+             rf"(?:record|make|take) {one}{heard} recording{mic}{send}")
+    for do, pattern, usual in (("video", video, 5), ("sound", sound, 10)):
+        if re.fullmatch(pattern, t, re.I):
+            asked = re.search(long, t, re.I)
+            return do, str(seconds(asked[0]) if asked else usual)
+    return None
+
+
 def parse(t: str, remote=False):
     """(do, query) for "send ... to my phone" / "send me ...", or None. Messages and voice notes are not files.
     remote: written on the phone, where "get me my CV" can only mean this too."""
@@ -161,6 +208,9 @@ def parse(t: str, remote=False):
         return "control_off", ""
     cam = r"(?:(?:my |the )?(?:(?:laptop|computer|pc)(?:'s)? )?(?:web ?cam(?:era)?|camera))"
     shot = rf"(?:an? |the )?(?:(?:photo|picture|pic|image|selfie|shot) (?:with|from|through|using|on|of) {cam}|(?:web ?cam|camera) (?:photo|picture|pic|image|shot))"
+    recording = remote and _recording(t, cam, to)          # only written on the phone
+    if recording:
+        return recording
     if re.fullmatch(rf"(?:send|take and send)(?: me)? {shot}(?:{to})?|{shot}{to}|take {shot},?(?: and| then)* send (?:it|me it|it to me|to me|me)(?:{to})?", t, re.I) \
             or remote and re.fullmatch(rf"(?:take|get|give|show)(?: me)? (?:{shot}|{cam})|(?:take|send me) an? (?:photo|picture|selfie)(?: and send it(?: to me)?)?", t, re.I):
         return "photo", ""

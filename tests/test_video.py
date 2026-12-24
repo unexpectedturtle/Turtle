@@ -97,7 +97,7 @@ def look(content):
     """(the picture's size, [(time, brightness)], the sound, when the sound starts)."""
     with av.open(io.BytesIO(content)) as film:
         pictures = [(float(f.time), f.to_ndarray(format="rgb24").mean()) for f in film.decode(video=0)]
-        size = film.streams.video[0].width, film.streams.video[0].height
+        size = film.streams.video[0].codec_context.width, film.streams.video[0].codec_context.height
     with av.open(io.BytesIO(content)) as film:
         if not film.streams.audio:
             return size, pictures, None, 0.0, 0
@@ -176,4 +176,38 @@ def answer(*command):
 assert answer(script) == (b"film", True, "")
 for job in ("photo", "video", "sound"):
     assert answer(blocked, job) == (b"", False, "no pyav"), job
+# ---- the sentences: only what clearly asks for a recording
+import phone_files
+import tools
+
+VIDEO = {"film a 5 second video with my camera and send me": 5, "film the 5-second video with my camera and send me": 5,
+         "Film a ten second video, please": 10, "record a ten second video and send it to me": 10, "take a 20 second video with the webcam": 20,
+         "send me a 10s video": 10, "film for 10 seconds": 10, "film me": 5, "film the room for half a minute": 30, "record a video": 5,
+         "record a video with sound": 5, "take a video": 5, "send me a video from my camera": 5, "can you film a video for a minute and a half": 90,
+         "Turtle, record a 2 minute video and send it to my phone": 120}
+SOUND = {"record 10 seconds of sound and send it to me": 10, "record the sound for half a minute": 30, "record only the sound": 10,
+         "send me 10 seconds of audio": 10, "make a 10 second sound recording": 10, "record a minute of audio with my microphone": 60,
+         "record the sound": 10}
+for words, length in list(VIDEO.items()) + list(SOUND.items()):
+    wanted = "video" if words in VIDEO else "sound"
+    assert phone_files.parse(words, remote=True) == (wanted, str(length)), (words, phone_files.parse(words, remote=True))
+    if " and send " in words:                              # tools.py splits these; the bot reads the whole message first
+        continue
+    got = tools.quick_reply(words, remote=True)
+    assert got and got[1] == [{"type": "telegram", "do": wanted, "query": str(length)}], (words, got)
+    assert not phone_files.parse(words) or phone_files.parse(words)[0] not in ("video", "sound"), words          # not by voice at the laptop
+for words in ("record a note", "record a voice message saying hi", "film music", "play the video", "record my screen", "record a video of my screen",
+              "record a video without sound", "send me the video from my trip", "send me a video", "record for 10 seconds", "how do I film a video",
+              "remind me to film a 5 second video", "don't film", "note buy milk and film a 5 second video", "film a 5 second video and send it to Anna",
+              "do not record the sound", "send me a sound recording", "film a 5 second video and send it to me and set the volume to 20"):
+    got = tools.quick_reply(words, remote=True)
+    assert phone_files.parse(words, remote=True) is None or phone_files.parse(words, remote=True)[0] == "send_file", words
+    assert not got or not any(a.get("do") in ("video", "sound") for a in got[1]), (words, got)
+assert phone_files.parse("send me the video from my trip", remote=True)[0] == "send_file"
+for words, length in (("5", 5), ("10s", 10), ("10 seconds", 10), ("5-second", 5), ("a minute", 60), ("one minute", 60), ("half a minute", 30),
+                      ("a minute and a half", 90), ("2 minutes", 120), ("1 minute and 20 seconds", 80), ("0", 0), ("90", 90), ("10 Seconds.", 10),
+                      ("loud", None), ("", None), ("5 hours of it", None), ("-5", None)):
+    assert phone_files.seconds(words) == length, (words, phone_files.seconds(words))
+assert phone_files.seconds("9" * 500) > 60 and phone_files.seconds("9" * 500 + " seconds") > 60
+
 print("test_video ok")
