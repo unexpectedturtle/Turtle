@@ -22,9 +22,9 @@ bot.send = lambda token, chat, words: sent.append(words)
 bot.answer = lambda text: acted.append(text) or "ok"
 telegram_bot.change(owner=1)
 message = {"from": {"id": 1}, "chat": {"id": 1, "type": "private"}, "date": time.time(), "text": "lock the laptop"}
-for key in ("forward_origin", "forward_date", "forward_from"):
+for key in ("forward_origin", "forward_date", "forward_from", "via_bot"):            # via_bot: another bot wrote it
     bot.handle(TOKEN, {**message, key: {"id": 2}})
-    assert not acted and "forwarded" in sent[-1], (key, acted, sent)
+    assert not acted and "I don't act on" in sent[-1], (key, acted, sent)
 bot.handle(TOKEN, message)
 assert acted == ["lock the laptop"]
 

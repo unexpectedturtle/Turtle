@@ -303,7 +303,7 @@ _IN_A_PERIOD = re.compile("|".join(rf"\b(?:on )?{words}\b(?!['\u2019-])" for wor
 def day_in_a_period(low: str):
     """"on Friday next week", "the 28th of next month", "a week from Friday": the date and where it stands, or (None, None)."""
     m = _IN_A_PERIOD.search(low)
-    day, hour, rest = when_in(m[0]) if m else (None, "", "")
+    day, hour, rest = when_in(re.sub("^the ", "on the ", m[0])) if m else (None, "", "")
     return (day, m) if day and not hour and not rest else (None, None)
 
 

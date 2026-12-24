@@ -416,8 +416,8 @@ class Bot:
                 return
             self.told_offline = time.time()
             return self.send(token, chat["id"], "I was offline when you sent that. Please send it again.")
-        if any(key.startswith("forward_") for key in message):   # someone else's words are never your command
-            return self.send(token, chat["id"], "I don't act on forwarded messages. Write it yourself.")
+        if any(key.startswith("forward_") or key == "via_bot" for key in message):   # someone else's words are never your command
+            return self.send(token, chat["id"], f"I don't act on {'messages from other bots' if 'via_bot' in message else 'forwarded messages'}. Write it yourself.")
         if len(text) > LONGEST:                              # half a request can mean something else: all of it or nothing
             return self.send(token, chat["id"], f"That's too long for me. Please keep it under {LONGEST} letters.")
         heard = ""

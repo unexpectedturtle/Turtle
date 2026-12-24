@@ -2099,6 +2099,12 @@ def parse_reminder_control(t: str):
     if re.fullmatch(r"(what are|what's|list|read|show( me)?|tell me)( all)?( of)?( my| the)? (reminders|alarms|timers)|"
                     r"(do i have|have i got) (any )?(reminders|alarms|timers)( set)?|(my )?(reminders|alarms|timers)", t):
         return {"type": "reminders", "do": "list"}
+    if _MOVES.match(t):
+        import agenda
+        date, m = agenda.day_in_a_period(t)       # "to monday next week": the rest is the same as with "tomorrow"
+        if date:
+            action = parse_reminder_control(f"{t[:m.start()]}tomorrow{t[m.end():]}")
+            return {**action, "day": date.isoformat()} if action and action.get("day") == "tomorrow" else None
     if _MOVES.match(t):                           # "from five to seven" is no 6:55
         t = re.sub(rf"\bfrom ({'|'.join(HOURS)}) to ({'|'.join(HOURS)})\b(?! to\b)", lambda m: f"from {HOURS[m[1]]} to {HOURS[m[2]]}", t)
     digits = _in_digits(t)

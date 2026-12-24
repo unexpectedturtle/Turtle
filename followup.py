@@ -12,10 +12,13 @@ _IT = r"(?:it|(?:that|this) one|(?:that|this|the last) (?P<named>timer|alarm|rem
 _ALL = r"(?:them|both|both of them|all of them|those|these|them both|them all)"
 _FROM = r"(?: (?:from|off|out of|on) (?:my |the )?(?P<place>(?:to-?do |shopping )?list|to-?do|calendar|notes))?"
 CANCEL = re.compile(rf"{_LEAD}(?:cancel|delete|remove|undo|scrap|erase|take)(?: (?:{_IT}|(?P<all>{_ALL})))?{_FROM}(?: again| back)?(?P<both> (?:both|all)(?: of them)?)?(?: please)?")
-CHANGE = re.compile(rf"(?P<lead>{_LEAD})(?P<verb>(?:make|change|move|set|put|push|shift|switch|reschedule|postpone|delay) (?:it|that|this|that one|this one|the time) )?(?P<rest>.+?)(?: (?:please|instead))*")
+CHANGE = re.compile(rf"(?P<lead>{_LEAD})(?P<verb>(?:make|change|move|set|put|push|shift|switch|reschedule|postpone|delay|bring) (?:it|that|this|that one|this one|the time) )?(?P<rest>.+?)(?: (?:please|instead))*")
 _CORRECTS = re.compile(r"\b(?:no|nope|wait|oops|sorry|actually|mean|meant|rather)\b")
 _A_MOMENT = re.compile(r"(?:for )?(?:just )?(?:a|one) (?:minute|min|second|sec|moment)s?")
-_SHIFT = re.compile(rf"(?:back |by )?(?P<span>{tools._SPAN}) (?P<way>later|longer|more|earlier|sooner|shorter|less)|back (?:by )?(?P<back>{tools._SPAN})")
+_SHIFT = re.compile(rf"(?:back |by )?(?P<span>{tools._SPAN}) (?P<way>later|longer|more|earlier|sooner|shorter|less)|(?P<to>back(?: by)?|by|(?:forward|up)(?: by)?) (?P<back>{tools._SPAN})")
+_MANY = rf"(?:a|{'|'.join(sorted(tools.NUMBER_WORDS, key=len, reverse=True))}|\d{{1,3}})"
+_DAYS_LATER = re.compile(rf"(?:back |by )?(?P<many>{_MANY}) (?P<unit>day|week)s? (?P<way>later|earlier|sooner)|(?P<to>back(?: by)?|by|(?:forward|up)(?: by)?) (?P<many2>{_MANY}) (?P<unit2>day|week)s?")
+_SPOKEN = {"half an hour": "30 minutes", "a quarter of an hour": "15 minutes", "an hour and a half": "90 minutes", "one and a half hours": "90 minutes"}
 _STOP_IT = re.compile(rf"{_LEAD}(?:stop|end|turn off|switch off) (?:it|that)|{_LEAD}(?:turn|switch) (?:it|that) off(?: again)?(?: please)?")
 _PAUSE_IT = re.compile(rf"{_LEAD}pause (?:it|that)(?: please)?")
 WHICH = "Which one should I cancel? Say, for example: cancel my alarm at seven, or cancel all my reminders."
@@ -109,7 +112,10 @@ def answer(text: str, it: Made, reminders):
         if kind != "reminder" or one not in _look(kind, reminders) or _name(kind, one) == "reminder" and "focus" not in one["text"].lower() or time.monotonic() - it.when > LONG_AGO or tools._alarm_just_rang():
             return None                                         # the music, or what rings now
         return (f"I can't pause {'an alarm' if _name(kind, one) == 'alarm' else 'a timer'}. Say cancel it to stop it.", it) if _PAUSE_IT.fullmatch(words) else (_cancel(kind, one, reminders), Made())
-    m, (kind, one) = CHANGE.fullmatch(words), it.items[0]
+    in_numbers = words
+    for said, minutes in _SPOKEN.items():
+        in_numbers = in_numbers.replace(said, minutes)
+    m, (kind, one) = CHANGE.fullmatch(in_numbers), it.items[0]
     about = re.fullmatch(rf"{_LEAD}(?:it's |it is |that's )?(?:to|about|that(?= (?:i|we|my|the|our)\b)) (\S.*)", words)
     if about and not _only_a_time(about[1]) and kind == "reminder" and one["text"] == "Your reminder" and about[1] not in ("it", "this", "that", "what", "who", "whom", "which") and not tools.LIST_NAME.fullmatch(text.strip()):                  # "Remind me at 5." - "To call Mom."
         return reminders.name_it(one, text.strip(" .!?")[-len(about[1]):] if text.lower().strip(" .!?").endswith(about[1]) else about[1]), Made()
@@ -119,7 +125,7 @@ def answer(text: str, it: Made, reminders):
         return (said, Made()) if said else None
     if not m or kind not in ("reminder", "calendar") or _A_MOMENT.fullmatch(m["rest"]) and not m["verb"] and "wait" in m["lead"]:
         return None
-    if not (m["verb"] or _CORRECTS.search(m["lead"]) or _SHIFT.fullmatch(m["rest"])):
+    if not (m["verb"] or _CORRECTS.search(m["lead"]) or _SHIFT.fullmatch(m["rest"]) or _DAYS_LATER.fullmatch(m["rest"])):
         return None
     before = {kind: _look(kind, reminders)}
     said, day = _change_event(one, m["rest"]) if kind == "calendar" else _change_reminder(one, m["rest"], it, reminders)
@@ -361,15 +367,27 @@ def _shift(rest: str):
     """"ten minutes later" -> 10, "an hour earlier" -> -60."""
     m = _SHIFT.fullmatch(rest)
     minutes = m and _minutes(m["span"] or m["back"])
-    return minutes and (-minutes if m["way"] in ("earlier", "sooner", "shorter", "less") else minutes)
+    return minutes and (-minutes if m["way"] in ("earlier", "sooner", "shorter", "less") or (m["to"] or "").startswith(("forward", "up")) else minutes)
+
+
+def _days(rest: str) -> int:
+    """"a week later" -> 7, "two days earlier" -> -2, and 0 for anything else."""
+    m = _DAYS_LATER.fullmatch(rest)
+    if not m:
+        return 0
+    many = m["many"] or m["many2"]
+    days = int((1 if many == "a" else int(many) if many.isdigit() else tools.NUMBER_WORDS[many]) * (7 if (m["unit"] or m["unit2"]) == "week" else 1))
+    return -days if m["way"] in ("earlier", "sooner") or (m["to"] or "").startswith(("forward", "up")) else days
 
 
 def _date(rest: str):
-    """The date in it ("the 25th", "May ninth") and the other words."""
+    """The date in it ("the 25th", "May ninth", "Friday next week") and the other words."""
     import agenda
     low = re.sub(r"^on ", "", tools.dates_in_digits(f"on {rest}").lower())
     low = re.sub(r"^the (?=\d+(?:st|nd|rd|th)\b)", "on the ", low)
-    day, m = agenda.date_in(low)
+    day, m = agenda.day_in_a_period(low)
+    if not day:
+        day, m = agenda.date_in(low)
     return (day, " ".join(f"{low[:m.start()]} {low[m.end():]}".split())) if day else (None, rest)
 
 
@@ -381,6 +399,14 @@ def _change_reminder(one, rest: str, it: Made, reminders):
     if _SHIFT.fullmatch(rest):
         minutes = _shift(rest)
         return minutes and reminders.move("reminder", minutes=minutes, only=one), False
+    days = _days(rest)
+    if days:
+        if timer or one.get("repeat"):
+            return None, False
+        when = dt.datetime.fromtimestamp(one["due"]) + dt.timedelta(days=days)
+        if when < dt.datetime.now():
+            return "That's in the past, so I didn't change it.", True
+        return reminders.move("reminder", day=when.date().isoformat(), only=one), True
     span = re.fullmatch(rf"(?P<how>in |to |for )?(?P<span>{tools._SPAN})", rest)
     if it.unit and not span:                                    # "make it 10": in the unit you used before
         number = re.fullmatch(rf"(?:to |for )?({tools._NUMBER})", rest)
@@ -420,7 +446,10 @@ def _change_event(one, rest: str):
             return None, False
         when = dt.datetime.fromisoformat(f"{one['date']}T{one['time']}") + dt.timedelta(minutes=minutes)
         return agenda.move("", when.date(), f"{when:%H:%M}", only=one), False
-    rest = re.sub(r"^(?:to|for|until|till) (?=\S)", "", rest)
+    days = _days(rest)
+    if days:
+        return agenda.move("", dt.date.fromisoformat(one["date"]) + dt.timedelta(days=days), "", only=one), False
+    rest = re.sub(r"^the (?=\d+(?:st|nd|rd|th)\b)", "on the ", re.sub(r"^(?:to|for|until|till) (?=\S)", "", rest))
     bare = re.fullmatch(rf"(?:at )?(?:\d{{1,2}}(?::\d\d)?|{'|'.join(tools.HOURS)})(?: o'?clock)?", rest)
     day, hour, left = agenda.when_in(rest if re.match(r"at\b", rest) or not bare else f"at {rest}")
     if left.strip(" .") or not (day or hour):

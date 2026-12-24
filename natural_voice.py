@@ -18,6 +18,8 @@ MODEL = config.MODELS_DIR / "kokoro" / "kokoro-v1.0.onnx"
 STYLES = config.MODELS_DIR / "kokoro" / "voices-v1.0.bin"
 THREADS = 8             # plenty for speech, and the rest of the laptop stays free
 FIRST_PIECE = 90        # letters: a long first sentence is cut at a comma, so Turtle starts talking sooner
+LONGEST_START = 160     # letters: without a comma it is cut before "and" or "because", and else at a space
+JOINS = "and|but|or|because|which|that|so|while|when|if|with|for|to"
 
 # Our name for it: ({Kokoro's voice: how much of it}, accent)
 VOICES = {
@@ -58,7 +60,10 @@ def _load_engine():
 def sentences(text) -> list:
     pieces = [s for s in re.split(r"(?<=[.!?])\s+", text.strip()) if re.search(r"\w", s)]
     if pieces and len(pieces[0]) > FIRST_PIECE:
-        cut = re.search(r"^.{25,}?[,;:](?=\s)", pieces[0])
+        first = pieces[0]
+        cut = re.search(rf"^.{{25,{LONGEST_START}}}?[,;:](?=\s)", first)
+        if not cut and len(first) > LONGEST_START:
+            cut = re.search(rf"^.{{60,{LONGEST_START}}}?(?=\s(?:{JOINS})\s)", first) or re.search(rf"^.{{100,{LONGEST_START}}}?(?=\s)", first)
         if cut:
             pieces[:1] = [cut.group(), pieces[0][cut.end():].strip()]
     return [s for s in pieces if s]

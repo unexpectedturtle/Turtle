@@ -20,6 +20,9 @@ Changed
 - Short messages work without the AI: "guard on", "guard for 2 hours", "alerts off", "my tasks", "reminders", "send my CV", "is it charging" and "is my laptop locked". Before, the AI got them, and it may never switch the guard or the alerts, so nothing happened.
 - "How many days until New Year?", "what day is 5 May?", "how long until 8 pm?" and "what week is it?" get an answer at once. Turtle calculates it itself, because a small AI often counts wrong. "How many days until my exam?" looks in your calendar.
 - The calendar, reminders and alarms understand "next week on Friday", "the 28th of next month", "28 December next year" and "a week from Friday". Before, the calendar was wrong: it took the first Friday or the first 28th that came, so an exam next week was saved for tomorrow.
+- After you set a reminder, an alarm or an event, "a week later", "postpone it by ten minutes", "bring it forward by an hour", "make it half an hour later" and "no, Friday next week" change it at once. Before, these went to the AI, which could set a second one.
+- A long first sentence without a comma is cut in two before it is spoken, so Turtle starts talking after about one second instead of three or four.
+- The Telegram bot does not act on messages that another bot wrote for you ("via @somebot"), just like forwarded ones.
 - Headphones that are pulled out while Turtle talks or rings no longer stop it for good. Before, the sound library could wait for them for ever, and no alarm rang again until you restarted Turtle. Now an alarm goes on ringing on the speakers that are there.
 - A message to a contact that is longer than 500 letters is not sent, and Turtle says so. Before, the end was cut off without a word.
 - "Stop", written while your phone films or records, ends it at once and sends nothing. Before, only switching the whole bot off did.
