@@ -12,15 +12,81 @@ import logging
 import queue
 import sys
 import threading
+import time
 
 import numpy as np
 import sounddevice as sd
 
+import audio as microphone
 import config
 from spoken import clean_for_speech
 
 log = logging.getLogger("turtle")
 BLOCK = 1024  # samples played at a time (~46 ms): small enough for a smooth orb
+STUCK = 5     # seconds for one such block: speakers that need longer are gone
+
+
+class SpeakersGone(OSError):
+    """The speakers take no more sound: headphones that were pulled out."""
+
+
+class Speakers:
+    """An open sound stream that can't hold Turtle up. When headphones are pulled out in the middle of a sentence, the sound library
+    may wait for them for ever, and then no alarm would ring again. So another thread talks to it, and Turtle waits only so long."""
+
+    def __init__(self, stream):
+        self.stream, self.jobs, self.answers = stream, queue.Queue(), queue.Queue()
+        self.thread = threading.Thread(target=self._work, daemon=True, name="speakers")
+        self.thread.start()
+
+    def _work(self):
+        while (job := self.jobs.get()) is not None:
+            try:
+                job()
+                self.answers.put(None)
+            except Exception as error:
+                self.answers.put(error)
+
+    def _do(self, job):
+        self.jobs.put(job)
+        try:
+            error = self.answers.get(timeout=STUCK)
+        except queue.Empty:
+            raise SpeakersGone("the speakers take no more sound") from None
+        if error:
+            raise error
+
+    def __enter__(self):
+        try:
+            self._do(self.stream.__enter__)
+        except Exception as error:
+            self.__exit__(type(error), error, None)
+            raise
+        return self
+
+    def write(self, block):
+        """Waits until the speakers need more sound."""
+        self._do(lambda: self.stream.write(block))
+
+    def __exit__(self, kind, error, trace):
+        try:
+            if isinstance(error, SpeakersGone):                  # its thread still waits: ending the stream wakes it up
+                ending = threading.Thread(target=self.stream.abort, daemon=True)
+                ending.start()
+                ending.join(STUCK / 2)
+                microphone.inside(ending)
+                self.answers.get(timeout=STUCK / 2)
+                if ending.is_alive():
+                    raise error
+            self._do(lambda: self.stream.__exit__(None, None, None))
+        except (SpeakersGone, queue.Empty):
+            microphone.inside(self.thread)
+            log.warning("The speakers are gone, and the sound library still waits for them")
+        except Exception:
+            if not error:                                        # otherwise the first problem is the one to tell
+                raise
+        finally:
+            self.jobs.put(None)
 
 
 def soften(audio, rate):
@@ -116,12 +182,23 @@ class Voice:
     def ring(self, on_level=None, seconds=600):
         """Ring like an alarm clock until stop() is called (hotkey, "Hey Turtle") or `seconds` have passed."""
         self._stop.clear()
-        if self.closed:
+        until = time.monotonic() + seconds
+        for more in (True, True, False):
+            try:
+                return self._ring(on_level, seconds)
+            except Exception as error:                 # headphones pulled out: it goes on, on the speakers of now
+                if not more or self._stop.is_set() or not (self.renew and self.renew()):
+                    raise
+                log.warning("The alarm lost its speakers (%s), so I looked for others", error)
+                seconds = until - time.monotonic()
+
+    def _ring(self, on_level, seconds):
+        if self.closed or self._stop.is_set():
             return
         self.speaking = True
         rate, tone = 22050, alarm_tone(22050)
         try:
-            with self._speakers(rate) as stream:
+            with Speakers(self._speakers(rate)) as stream:
                 played = 0
                 while played < seconds * rate and not self._stop.is_set():
                     for start in range(0, len(tone), BLOCK):
@@ -170,7 +247,7 @@ class Voice:
 
         threading.Thread(target=synthesize, daemon=True).start()
         try:
-            with self._speakers(rate) as stream:
+            with Speakers(self._speakers(rate)) as stream:
                 while (audio := audio_queue.get()) is not None:
                     gap = np.zeros(int(rate * 0.12), np.int16)  # breath between sentences
                     audio = np.concatenate([soften(audio, rate), gap])
@@ -211,11 +288,19 @@ def play_chime(kind="wake"):
         t = np.arange(int(sr * 0.09)) / sr
         envelope = np.minimum(1, t * 80) * np.exp(-t * 18)
         pieces.append(np.sin(2 * np.pi * freq * t) * envelope * 0.25)
-    try:
-        sd.play(np.concatenate(pieces).astype(np.float32), sr)
-        sd.wait()
-    except Exception as error:         # headphones just disconnected: a beep isn't worth stopping for
-        log.warning("The beep couldn't play: %s", error)
+
+    def play():
+        try:
+            sd.play(np.concatenate(pieces).astype(np.float32), sr)
+            sd.wait()
+        except Exception as error:     # headphones just disconnected: a beep isn't worth stopping for
+            log.warning("The beep couldn't play: %s", error)
+    thread = threading.Thread(target=play, daemon=True, name="beep")
+    thread.start()
+    thread.join(STUCK)
+    if thread.is_alive():
+        microphone.inside(thread)
+        log.warning("The beep never ended: the speakers are gone")
 
 
 if __name__ == "__main__":

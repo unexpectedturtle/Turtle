@@ -14,6 +14,13 @@ import sounddevice as sd
 
 import config
 
+stuck = []        # threads that did not come back from the sound library (see voice.py): closing it under them could end Turtle
+
+
+def inside(*threads):
+    """These may still be waiting inside the sound library."""
+    stuck[:] = [thread for thread in [*stuck, *threads] if thread.is_alive()]
+
 
 class Microphone:
     def __init__(self, device=None):
@@ -72,11 +79,12 @@ class Microphone:
             self.stop()
         except Exception:
             pass                    # it's already gone
-        try:
-            sd._terminate()         # makes the sound library look for new devices
-        except Exception:
-            pass                    # the last try ended half-way: it is closed already, and only opening it helps
-        sd._initialize()
+        if not any(thread.is_alive() for thread in stuck):
+            try:
+                sd._terminate()     # makes the sound library look for new devices
+            except Exception:
+                pass                # the last try ended half-way: it is closed already, and only opening it helps
+            sd._initialize()
         self.start()
 
     def read(self, timeout=1.0):
