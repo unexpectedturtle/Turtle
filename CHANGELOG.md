@@ -10,6 +10,7 @@ next number and the date.
 Added
 
 - Turtle changes units itself, at once and without the AI: "10 miles to kilometers", "what is 70 fahrenheit in celsius", "how many ounces are in a pound", "5 foot 10 in centimeters".
+- Your phone can ask for a video with sound, or only the sound: "film a 5 second video with my camera and send me", "record 10 seconds of sound and send it to me", `/video`, `/sound`, or the buttons. You choose the length, from 1 to 60 seconds. The laptop shows a message before it records, only you can ask, and nothing is kept on the laptop. "Let my phone control my laptop" now also covers the microphone.
 
 Changed
 
@@ -22,6 +23,7 @@ Fixed
 
 - `/check` was on the Telegram menu but only showed the help. It checks Turtle now.
 - After `/add`, the message "never mind" became a task. It ends the question now, and "stop the telegram bot" works at any moment.
+- A camera that stopped answering in the middle of a photo stayed busy until Turtle was restarted. The camera now runs in a small process of its own, which Turtle ends when it hangs.
 - The to-do widget could miss a change when two were made in the same moment.
 
 ## 0.5.0 - 2026-12-24
