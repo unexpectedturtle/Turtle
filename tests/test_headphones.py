@@ -80,7 +80,12 @@ levels = []
 assert within(5, lambda: one.ring(on_level=lambda level: levels.append(level) or len(made) == 2 and made[1].written >= 20 and one.stop(), seconds=600)) == ""
 assert one.renewed == [1] and made[1].written >= 20 and one.stopped and not one.speaking
 
-# ---- "stop" is never lost: not while it waits, and not between the two speakers
+# ---- "stop" is never lost: not while it waits, and not between the two speakers. The hotkey asks whether Turtle is speaking.
+one = talker(Headphones, lambda: Headphones(10 ** 6))
+speaking = []
+one.renew = lambda: speaking.append(one.speaking) or one.stop() or True
+within(3, lambda: one.ring(seconds=600))
+assert speaking == [True] and not one.speaking
 one = talker(Headphones, lambda: Headphones(10 ** 6))
 one.renew = lambda: one.stop() or True
 within(3, lambda: one.ring(seconds=600))
@@ -125,11 +130,11 @@ time.sleep(0.1)
 assert not still_there()
 
 # ---- the beep
-never = threading.Event()
-voice.sd = types.SimpleNamespace(play=lambda *_: None, wait=never.wait)
-assert within(3, voice.play_chime) == "" and len(still_there()) == 1
-never.set()
-voice.sd = types.SimpleNamespace(play=lambda *_: (_ for _ in ()).throw(OSError("gone")), wait=never.wait)
-assert within(3, voice.play_chime) == ""                 # a beep isn't worth stopping for
+talker(lambda: Headphones(0))
+assert within(3, voice.play_chime) == "" and made[0].ended == ["abort", "closed"] and not still_there()      # so the next alarm can look for other speakers
+talker(lambda: Headphones(10))
+assert within(3, voice.play_chime) == "" and made[0].written and made[0].ended == ["closed"]
+talker()                                                 # none at all: a beep isn't worth stopping for
+assert within(3, voice.play_chime) == ""
 voice.sd = real_sd
 print("headphones pulled out: ok")

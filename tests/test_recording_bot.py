@@ -166,7 +166,8 @@ assert "video" in write("video").lower() and not asked and not events, (sent, ev
 
 # ---- "stop" ends it at once, and nothing is sent
 for words in ("stop", "Stop recording", "stop the video", "cancel the video", "please stop filming", "stop it now", "/stop", "cancel", "turn off the camera", "stop the microphone", "enough", "stop filming me", "stop recording me",
-              "Stop, please.", "stop filming the room", "please stop it, now"):
+              "Stop, please.", "ok stop", "Okay, stop.", "Turtle, stop", "hey stop", "no, stop it", "Stop, don't send it", "stop and don’t send that", "Hey Turtle, stop the recording please",
+              "stop filming the room", "please stop it, now"):
     reset()
     hold.clear()
     write("/video 60")

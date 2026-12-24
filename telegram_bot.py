@@ -53,8 +53,9 @@ AN_HOUR = PATIENT + (300,) * 11           # what the guard saw
 TYPING = re.compile(r"\b(?:type|dictate)\b|^(?:please )?write\b", re.I)          # what you let Turtle type may be a password: not in the log
 NOT_FROM_HERE = "I can't do that from Telegram."
 RECORD = {"video": 5, "sound": 10}        # seconds, when you don't say how long
-STOP_RECORDING = re.compile(r"/?(?:please )?(?:stop|cancel|end|enough|turn off|switch off|never ?mind|(?:do not|don.?t) (?:send|record|film))"
-                            r"(?:,? (?:it|that|this|the|my|me|now|right|please|room|recording|filming|video|clip|sound|audio|camera|microphone|mic|everything))*[ .!]*", re.I)
+_ENOUGH = (r"(?:stop|cancel|end|enough|turn off|switch off|never ?mind|(?:do not|don.?t) (?:send|record|film))"
+           r"(?:,? (?:it|that|this|the|my|me|now|right|please|room|recording|filming|video|clip|sound|audio|camera|microphone|mic|everything))*")
+STOP_RECORDING = re.compile(rf"/?(?:(?:ok|okay|hey|no|wait|turtle|please)[ ,.!]+)*{_ENOUGH}(?:[ ,.!]+(?:and )?{_ENOUGH})*[ .!]*", re.I)
 ONE_WORD = ("Photo", "Video", "Sound", "Lock", "Guard", "Status")         # buttons whose word alone means nothing else to Turtle
 MOST_SECONDS = 60
 # Why there is no video or sound, in words for you (see camera.py for the reasons).

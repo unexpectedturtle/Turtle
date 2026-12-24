@@ -183,19 +183,22 @@ class Voice:
         """Ring like an alarm clock until stop() is called (hotkey, "Hey Turtle") or `seconds` have passed."""
         self._stop.clear()
         until = time.monotonic() + seconds
-        for more in (True, True, False):
-            try:
-                return self._ring(on_level, seconds)
-            except Exception as error:                 # headphones pulled out: it goes on, on the speakers of now
-                if not more or self._stop.is_set() or not (self.renew and self.renew()):
-                    raise
-                log.warning("The alarm lost its speakers (%s), so I looked for others", error)
-                seconds = until - time.monotonic()
+        self.speaking = True                           # also between two speakers: the hotkey stops it only then
+        try:
+            for more in (True, True, False):
+                try:
+                    return self._ring(on_level, seconds)
+                except Exception as error:             # headphones pulled out: it goes on, on the speakers of now
+                    if not more or self._stop.is_set() or not (self.renew and self.renew()):
+                        raise
+                    log.warning("The alarm lost its speakers (%s), so I looked for others", error)
+                    seconds = until - time.monotonic()
+        finally:
+            self.speaking = False
 
     def _ring(self, on_level, seconds):
         if self.closed or self._stop.is_set():
             return
-        self.speaking = True
         rate, tone = 22050, alarm_tone(22050)
         try:
             with Speakers(self._speakers(rate)) as stream:
@@ -210,7 +213,6 @@ class Voice:
                         stream.write(block)
                     played += len(tone)
         finally:
-            self.speaking = False
             if on_level:
                 on_level(0.0)
 
@@ -288,19 +290,11 @@ def play_chime(kind="wake"):
         t = np.arange(int(sr * 0.09)) / sr
         envelope = np.minimum(1, t * 80) * np.exp(-t * 18)
         pieces.append(np.sin(2 * np.pi * freq * t) * envelope * 0.25)
-
-    def play():
-        try:
-            sd.play(np.concatenate(pieces).astype(np.float32), sr)
-            sd.wait()
-        except Exception as error:     # headphones just disconnected: a beep isn't worth stopping for
-            log.warning("The beep couldn't play: %s", error)
-    thread = threading.Thread(target=play, daemon=True, name="beep")
-    thread.start()
-    thread.join(STUCK)
-    if thread.is_alive():
-        microphone.inside(thread)
-        log.warning("The beep never ended: the speakers are gone")
+    try:
+        with Speakers(sd.OutputStream(samplerate=sr, channels=1, dtype="int16", latency="low")) as stream:          # Turtle listens after it
+            stream.write((np.concatenate(pieces) * 32767).astype(np.int16))
+    except Exception as error:         # headphones just disconnected: a beep isn't worth stopping for
+        log.warning("The beep couldn't play: %s", error)
 
 
 if __name__ == "__main__":

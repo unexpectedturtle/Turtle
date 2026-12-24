@@ -1270,7 +1270,7 @@ def _several(text: str, remote: bool):
     return " ".join(say for say, wanted in found if say and wanted), actions
 
 
-LIST_NAME = re.compile(rf"\W*(?:(?:hey )?{CALLED}\W+)?(?:(?:my|the) )?(to[- ]?do list|notes|calendar)\W*", re.I)
+LIST_NAME = re.compile(rf"\W*(?:(?:hey )?{CALLED}\W+)?(?:(?:my|the) )?(to[- ]?do list|to[- ]?dos?|tasks|reminders|alarms|timers|notes|calendar)\W*", re.I)
 
 
 # "please" can belong to what you say, write, look for or want to hear
@@ -1390,9 +1390,9 @@ def _quick_reply(text: str, remote=False, _split=True):
     # a message to a contact keeps your own capital letters and punctuation
     own = re.sub(rf"^(?:hey )?{CALLED}[\s,]+", "", text.strip(), flags=re.I)
     sep = r"(?:(?:saying|that says|and say|to say|that|:)\s*)"
-    send = (re.fullmatch(rf"(?:please )?send {name} an? (?P<voice>voice )?(?:message|note),? ?{sep}(?P<say>.{{1,500}})", own, re.I | re.S)
-            or re.fullmatch(rf"(?:please )?send an? (?P<voice>voice )?(?:message|note) to {name},? ?{sep}(?P<say>.{{1,500}})", own, re.I | re.S)
-            or re.fullmatch(rf"(?:please )?(?:text|message) {name}(?:, ?| |(?=:))(?P<voice>){sep}?(?P<say>.{{1,500}})", own, re.I | re.S))
+    send = (re.fullmatch(rf"(?:please )?send {name} an? (?P<voice>voice )?(?:message|note),? ?{sep}(?P<say>.{{1,1500}})", own, re.I | re.S)
+            or re.fullmatch(rf"(?:please )?send an? (?P<voice>voice )?(?:message|note) to {name},? ?{sep}(?P<say>.{{1,1500}})", own, re.I | re.S)
+            or re.fullmatch(rf"(?:please )?(?:text|message) {name}(?:, ?| |(?=:))(?P<voice>){sep}?(?P<say>.{{1,1500}})", own, re.I | re.S))
     if send and re.fullmatch(r"(?:(?:please|now|for me|again|right now|too|back)\b[ ,.!]*)+", send["say"].strip(), re.I):
         return None                                   # "text mom please": there is no message yet
     if send and (re.match(r"(?:and|&) (?!(?:say|tell|ask)\b)", send["say"], re.I) or re.match(r"[A-Z][a-z]+,? (?:and|&) [A-Z][a-z]+\b", send["say"])

@@ -186,6 +186,11 @@ turtle = brain.Brain(tools.Reminders())                                         
 replies = ['{"say": "Your calendar or your to-do list?", "actions": []}', '{"say": "Okay, in your calendar.", "actions": []}']
 turtle.handle("Put the thing with Bob somewhere please")
 assert turtle.handle("My calendar.")[0] == "Okay, in your calendar."
+for words in ("my tasks", "Reminders.", "The alarms", "my to-dos"):
+    turtle = brain.Brain(tools.Reminders())
+    replies = ['{"say": "Your calendar or your tasks?", "actions": []}', '{"say": "Okay, there.", "actions": []}']
+    turtle.handle("Put the thing with Bob somewhere please")
+    assert turtle.handle(words)[0] == "Okay, there.", words
 # the AI may look for a small thing you name, and it may not read the screen on its own idea either
 assert screen.asks_to_look("Turtle, what is this button?") and not screen.asks_to_look("what is this song") and not screen.asks_to_look("I like this button")
 replies = ['{"say": "Okay.", "actions": [{"type": "screen", "do": "explain"}]}']
