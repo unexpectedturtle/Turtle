@@ -77,15 +77,27 @@ def find(query: str):
     return None, f"I couldn't find a file called {query}."
 
 
-def screen_for_phone() -> tuple:
-    """(the picture, "") or (b"", why not)."""
+SECRETS_OPEN = "A window that may show passwords is open, so I don't take a picture of the screen."
+
+
+def secrets_on_screen() -> bool:
+    """Is there a window that may show passwords, in front, beside it or on a second screen? A minimized one doesn't count."""
     import screen
     try:
-        title = screen.window_in_front()[1]
+        titles = [screen.window_in_front()[1]]
     except OSError:
-        title = ""
-    if screen.keeps_secrets(title):
-        return b"", "The window in front may show passwords, so I don't send a picture of the screen."
+        titles = []
+    try:
+        titles += [title for handle, _, title in pc.windows() if not ctypes.windll.user32.IsIconic(wintypes.HWND(handle))]
+    except OSError:
+        pass
+    return any(screen.keeps_secrets(title) for title in titles)
+
+
+def screen_for_phone() -> tuple:
+    """(the picture, "") or (b"", why not)."""
+    if secrets_on_screen():
+        return b"", SECRETS_OPEN
     picture = whole_screen()
     return picture, "" if picture else "I couldn't take a picture of the screen. It may be locked."
 

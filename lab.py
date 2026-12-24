@@ -101,6 +101,8 @@ class Site(http.server.BaseHTTPRequestHandler):
 
     def _local(self) -> bool:
         host = (self.headers.get("Host") or "").lower()
+        if (self.headers.get("Sec-Fetch-Site") or "none").lower() not in ("none", "same-origin"):           # another website sent your browser here
+            return False
         return re.fullmatch(r"(127\.0\.0\.1|localhost)(:\d{1,5})?", host) is not None
 
     def do_GET(self):

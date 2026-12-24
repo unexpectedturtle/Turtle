@@ -170,7 +170,7 @@ def send_text(text: str) -> bool:
 def type_text(text: str) -> str:
     text = "".join(c for c in str(text) if c.isprintable())[:500].strip()
     if not text:
-        return "What should I type?"
+        return "Say it in one sentence, for example: type hello."
     if front_is_mine():
         return "Click where you want the words first."
     kind, title = front_window()

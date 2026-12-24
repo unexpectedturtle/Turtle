@@ -15,6 +15,24 @@ FOLDER = tempfile.mkdtemp(prefix="turtle-test-")
 os.environ["TURTLE_DATA_DIR"] = FOLDER
 atexit.register(shutil.rmtree, FOLDER, ignore_errors=True)
 
+# No window of a test may appear on your screen.
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+
+# No test may reach the internet: only a pretend server on this laptop.
+import requests  # noqa: E402
+from urllib.parse import urlsplit  # noqa: E402
+
+real_request = requests.sessions.Session.request
+
+
+def _only_here(self, method, url, *args, **kwargs):
+    if urlsplit(str(url)).hostname not in ("127.0.0.1", "localhost"):
+        raise requests.ConnectionError("tests never use the internet")
+    return real_request(self, method, url, *args, **kwargs)
+
+
+requests.sessions.Session.request = _only_here
+
 # No test may ever press keys on the real computer.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import config  # noqa: E402

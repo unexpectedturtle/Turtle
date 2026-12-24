@@ -33,6 +33,7 @@ import requests
 import brain
 import config
 import extras
+import pc
 import phone_files
 import store
 import tools
@@ -203,7 +204,7 @@ class _SwitchedOff(Exception):
 
 
 class Bot:
-    def __init__(self, reminders, notify=lambda title, words: None, hear=None, shown=lambda title, words: False):
+    def __init__(self, reminders, notify=lambda title, words: None, hear=None, shown=lambda title, words, seconds: False):
         self.reminders = reminders
         self.hear = hear                     # turns a voice message's sound into words (Turtle's own ears)
         self.voices = []                     # when voice messages were turned into words
@@ -252,10 +253,12 @@ class Bot:
             raise RuntimeError(f"{data.get('error_code', answer.status_code)} {data.get('description', '')}")
         return data["result"]
 
-    def _keep_trying(self, waits, job):
+    def _keep_trying(self, waits, job, stop=None):
         """The Wi-Fi needs a moment after the laptop wakes up, and connections break. What Telegram itself refuses is final."""
-        stop = self._stop or threading.Event()
+        given, stop = stop, stop or self._stop or threading.Event()
         for wait in waits:
+            if given and given.is_set():
+                raise RuntimeError("the bot was switched off")
             try:
                 return job()
             except (requests.RequestException, RuntimeError) as error:
@@ -296,13 +299,14 @@ class Bot:
     def send_pictures(self, pictures: list):
         """[(name, content, "Photo" or "Document")] to your own phone, in the background, with patience for a slow connection."""
         token, owner = load_token(), settings().get("owner")
-        if not (self._stop and token and owner):
+        stop = self._stop                    # the bot of this moment: switched off and on again, it sends nothing old
+        if not (stop and token and owner):
             return
 
         def go():
             for name, content, kind in pictures:
                 try:
-                    self._keep_trying(AN_HOUR, lambda: self.send_file(token, owner, name, content, kind))
+                    self._keep_trying(AN_HOUR, lambda: self.send_file(token, owner, name, content, kind), stop)
                     write_log(f"turtle: ({name})")
                 except Exception as error:
                     log.warning("Telegram picture: %s", scrub(error)[:200])
@@ -493,6 +497,10 @@ class Bot:
                 import camera
                 if camera.busy():                    # a video: only the guard's photo may end it
                     return "I'm using the camera right now."
+                try:
+                    self.shown("Telegram bot", "Your phone asked for a photo: the camera is on.", 3)
+                except Exception as error:
+                    log.warning("Telegram pop-up: %s", scrub(error)[:200])
                 picture = camera.photo()
                 if not picture:
                     return "I couldn't take a photo. The camera may be in use, covered, or switched off in Windows' settings."
@@ -522,6 +530,8 @@ class Bot:
 
         if settings().get("phone_control") is not True:
             return self._not_allowed(do)
+        if pc.locked():                      # nobody can see the message there, and a microphone has no light
+            return "The laptop is locked, so nobody there could see that I record. I recorded nothing."
         if not self.recording.acquire(blocking=False):
             return "I'm already recording. Ask again when it has arrived."
         started = False
@@ -532,7 +542,7 @@ class Bot:
             length = f"{seconds} second{'' if seconds == 1 else 's'}"
             try:                             # whoever sits at the laptop is told before anything is recorded
                 told = self.shown("Telegram bot", f"Your phone asked for a video: the camera and the microphone are on for {length}." if do == "video"
-                                  else f"Your phone asked for the sound here: the microphone is on for {length}.")
+                                  else f"Your phone asked for the sound here: the microphone is on for {length}.", seconds)
             except Exception as error:
                 log.warning("Telegram pop-up: %s", scrub(error)[:200])
                 told = False
@@ -598,7 +608,7 @@ class Bot:
                     else "Okay. Your phone can no longer get files or screenshots.")
         if do == "control_on":
             change(phone_control=True, phone_files=True)
-            return "Okay. Your phone can now control this laptop: apps, music, typing, screenshots, files, the camera and the microphone. It can never delete your files, notes, tasks or events."
+            return "Okay. Your phone can now control this laptop: apps, music, typing, screenshots, files, the camera, the microphone, and your new messages if you let me read those. It can never delete your files, notes, tasks or events."
         if do == "control_off":
             change(phone_control=False)
             return "Okay. Your phone can no longer control this laptop." + (" It can still get files and screenshots." if settings().get("phone_files") else "")

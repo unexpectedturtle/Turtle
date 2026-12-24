@@ -2,7 +2,8 @@
 
 import threading
 
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (QCheckBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSystemTrayIcon,
                                QVBoxLayout)
 
@@ -12,24 +13,40 @@ import telegram_bot
 
 
 class PopUp(QObject):
-    """A message at the laptop that says whether it was really handed to Windows. Before the camera or the microphone
-    goes on from the phone, whoever sits here must be told. Called from the bot's thread, never from the window's own."""
-    asked = Signal(str, str, object)
+    """Tells whoever sits at the laptop that the phone switches the camera or the microphone on, and says whether that worked.
+    Windows' own message can be hidden ("do not disturb"), so a small red window of Turtle's stays on top as long as it lasts.
+    Called from the bot's thread, never from the window's own."""
+    asked = Signal(str, str, float, object)
 
     def __init__(self, tray, patience=3.0):
         super().__init__()
         self.tray, self.patience = tray, patience
+        self.label = QLabel(None, Qt.ToolTip | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus)
+        self.label.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.label.setStyleSheet("background: #B3261E; color: white; padding: 10px 16px; font-size: 14px; font-weight: 600;")
+        self.over = QTimer(self, singleShot=True)
+        self.over.timeout.connect(self.label.hide)
         self.asked.connect(self._show, Qt.QueuedConnection)
 
-    def _show(self, title, text, seen):
+    def _show(self, title, text, seconds, seen):
+        self.label.setText(f"\u25cf {text}")
+        self.label.adjustSize()
+        screen = QGuiApplication.primaryScreen()
+        if screen:
+            place = screen.availableGeometry()
+            self.label.move(place.center().x() - self.label.width() // 2, place.top() + 12)
+            self.label.show()
+            self.label.raise_()
+            self.over.start(int((seconds + 3) * 1000))       # the camera needs a moment to start
+            if self.label.isVisible():
+                seen.set()
         if QSystemTrayIcon.isSystemTrayAvailable() and self.tray.supportsMessages() and self.tray.isVisible():
             self.tray.showMessage(title, text, QSystemTrayIcon.Information, 8000)
-            seen.set()
 
-    def __call__(self, title, text) -> bool:
+    def __call__(self, title, text, seconds=5.0) -> bool:
         seen = threading.Event()
-        self.asked.emit(title, text, seen)
-        return seen.wait(self.patience)              # the window thread hangs, or Windows has no place for it: False
+        self.asked.emit(title, text, float(seconds), seen)
+        return seen.wait(self.patience)              # the window thread hangs, or there is no screen: False
 
 
 class TelegramSetup(QDialog):

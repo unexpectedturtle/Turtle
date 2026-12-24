@@ -82,6 +82,12 @@ def after_the_name(text: str) -> str:
 
 
 # ======================================================================= the assistant
+def for_the_log(heard: str) -> str:
+    """What you let Turtle type may be a password: only its length goes into the log."""
+    import telegram_bot
+    return f"(something to type, {len(heard)} letters)" if telegram_bot.TYPING.search(heard) else repr(heard)
+
+
 class Assistant(threading.Thread):
     """Runs on its own thread: sleep -> wake -> listen -> think -> speak -> sleep."""
 
@@ -95,6 +101,7 @@ class Assistant(threading.Thread):
         self.wake_sound = ()                  # the "Hey Turtle" that stopped an alarm or a reminder: "Hey Turtle, snooze" goes on after it
         self.claude_ready = False             # is Claude Code logged in?
         self.running = True
+        self.guarded = lambda: False          # is the guard on? (set below, once there is one)
         self.voice_id = None
         self.voice = self.mic = self.detector = self.transcriber = self.brain = self.reminders = None
 
@@ -142,7 +149,7 @@ class Assistant(threading.Thread):
         self.reminders = tools.Reminders()
         self.brain = brain.Brain(self.reminders)
         import pc
-        self.brain.stranger = lambda: not self.knows_voice() and pc.locked()
+        self.brain.stranger = lambda: not self.knows_voice() and (pc.locked() or self.guarded())
         self.brain.resume()
         self.mic = Microphone()
         try:
@@ -305,7 +312,7 @@ class Assistant(threading.Thread):
             second = self.transcriber.wake_phrase(audio, hint=True)
             ok = bool(re.search(WAKE_SOUNDS, second))
             heard = f"{heard} / {second}"
-        log.info("Wake check: heard %r -> %s", heard, "yes" if ok else "no, ignoring it")
+        log.info("Wake check: heard %s -> %s", for_the_log(heard), "yes" if ok else "no, ignoring it")
         return ok and self.is_my_voice(audio)
 
     def is_my_voice(self, audio, follow_up=False) -> bool:
@@ -466,7 +473,7 @@ class Assistant(threading.Thread):
             begun = None
             if text:
                 ears.frames.clear()              # (a pause after the name: the rest is still to come)
-            log.info("Heard (%.1fs): %r", time.time() - started, raw)
+            log.info("Heard (%.1fs): %s", time.time() - started, for_the_log(raw))
             if not raw.strip() or FILLERS.fullmatch(raw):      # only a noise: keep listening, but not for ever
                 if ignored >= 2:
                     break
@@ -832,6 +839,7 @@ def run_gui():
 
     import guard
     watchman = guard.Guard(lambda: bot[0] if bot else None, knows_voice=assistant.knows_voice)
+    assistant.guarded = lambda: watchman.armed or watchman.busy
     tools.UI_HOOKS["guard"] = watchman.run                  # "guard my laptop"
     tools.UI_HOOKS["here"] = watchman.here
     watchman.start()

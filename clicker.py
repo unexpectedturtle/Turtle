@@ -12,7 +12,7 @@ import subprocess
 import time
 
 RISKY = re.compile(r"delete|remove|erase|format|uninstall|reset|send|submit|post|publish|buy|purchase|pay|order|checkout|transfer|"
-                   r"confirm|accept|agree|allow|approve|continue|proceed|share|donate|bid|place|unsubscribe|replace|block|grant|clear|trash|close without saving|authori[sz]e|yes|ok|shut ?down|restart|sign ?out|log ?out|discard|empty|don't save|don’t save|install|run|"
+                   r"confirm|accept|agree|allow|approve|continue|proceed|share|donate|bid|place|unsubscribe|replace|block|grant|clear|trash|close without saving|authori[sz]e|yes|ok|shut ?down|restart|sign ?out|log ?out|discard|empty|don't save|don’t save|install|run|subscribe|book|reserve|sell|withdraw|bin|turn off|switch off|disable|exe|msi|bat|cmd|ps1|"
                    # the same in other languages, as the buttons have the language of the program
                    r"slett|slet|fjern|send inn|kjøp|køb|betal|bestill|bestil|godta|godkjenn|godkend|bekreft|bekræft|accepter|installer|ta bort|radera|skicka|köp|betala|beställ|godkänn|bekräfta|"
                    r"löschen|entfernen|senden|absenden|kaufen|bezahlen|bestellen|bestätigen|akzeptieren|zustimmen|installieren|überweisen|verwijderen|verzenden|versturen|kopen|betalen|bevestigen|"

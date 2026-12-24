@@ -55,7 +55,7 @@ telegram_bot.SOON = (0.05, 0.05)
 brain.internet_available = lambda timeout=1.5: False
 camera.record = fake_record
 camera.photo = lambda seconds=8: b"jpeg"
-bot = telegram_bot.Bot(tools.Reminders(), shown=lambda title, words: events.append(("popup", words)) or True)
+bot = telegram_bot.Bot(tools.Reminders(), shown=lambda title, words, seconds: events.append(("popup", words)) or True)
 tools.UI_HOOKS["phone_file"] = lambda do, query: bot.phone_file(do, query)
 
 
@@ -100,13 +100,13 @@ assert events[0][0] == "popup" and "camera" in events[0][1] and events[1] == "re
 assert posted == [("sendVideo", "video.mp4", b"film")]
 reset()
 usual = bot.shown
-for bot.shown in (lambda title, words: (_ for _ in ()).throw(RuntimeError("no window")), lambda title, words: False, lambda title, words: None, telegram_bot.Bot(tools.Reminders()).shown):
+for bot.shown in (lambda title, words, seconds: (_ for _ in ()).throw(RuntimeError("no window")), lambda title, words, seconds: False, lambda title, words, seconds: None, telegram_bot.Bot(tools.Reminders()).shown):
     for words in ("/video", "/sound"):
         reset()
         assert "recorded nothing" in write(words) and not asked and not posted
         done()
 bot.shown = usual
-# the real pop-up: True only when the window thread took it and Windows has a place for it
+# the real pop-up: True only when Turtle's red window is on the screen
 import threading
 import time
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
@@ -128,12 +128,15 @@ def ask(running=True):
         app.processEvents() if running else None
         time.sleep(0.01)
     return found[0]
-assert ask() is True and tray.messages == [("Telegram bot", "the camera is on")]
-tray.visible = False
-assert ask() is False
-tray.visible, tray.able = True, False
-assert ask() is False
-tray.able = True
+assert ask() is True and tray.messages == [("Telegram bot", "the camera is on")] and pop_up.label.isVisible()
+tray.visible = False                                    # Windows hides its message ("do not disturb"): the red window still says it
+pop_up.label.hide()
+assert ask() is True and pop_up.label.isVisible() and "camera is on" in pop_up.label.text()
+pop_up.label.hide()
+screens, telegram_setup.QGuiApplication = telegram_setup.QGuiApplication, type("NoScreen", (), {"primaryScreen": staticmethod(lambda: None)})
+assert ask() is False                                    # no screen at all: nobody can see it
+telegram_setup.QGuiApplication = screens
+tray.visible = True
 assert ask(running=False) is False                       # the window hangs
 app.processEvents()
 QSystemTrayIcon.isSystemTrayAvailable = there

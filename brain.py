@@ -192,7 +192,7 @@ def with_control(action, files=False) -> bool:
 
 # What a voice Turtle doesn't know may still do while the laptop is locked: nothing that tells something about you, or that speaks for you.
 WHILE_LOCKED = ("answer", "set_reminder", "weather", "fun", "sleep", "news")
-LOCKED = "The laptop is locked, and I can't tell who you are. Sign in first, or teach me your voice."
+LOCKED = "The laptop is locked or guarded, and I can't tell who you are. Sign in first, or teach me your voice."
 
 
 def while_locked(action) -> bool:
@@ -214,7 +214,33 @@ def allowed(action) -> bool:
         kind == "note" and do not in ("add", "read")
         or kind == "todo" and do not in ("add", "read", "done")
         or kind == "calendar" and do not in ("add", "read")
-        or kind == "file" and do not in ("find", "open"))
+        or kind == "file" and do not in ("find", "open")
+        or kind == "reminders" and do == "cancel" and _all_of_them(action))
+
+
+NO_ADDRESS = {"type": "answer", "text": "I don't open that address on my own idea. Tell me the name of the website."}
+
+
+def plain_address(action, said=""):
+    """A page the AI picked by itself: only the front page, unless it is a site Turtle knows. Words from a web page could make
+    the AI open "evil.example/?what-you-told-me", and the address alone would give your words away."""
+    if action.get("type") != "open_website" or not isinstance(action.get("url"), str):
+        return action
+    if action["url"].lower().split("://")[-1].strip("/") in said.lower().split():          # you wrote the whole address yourself
+        return action
+    import urllib.parse
+    import media
+    url = action["url"] if "://" in action["url"] else f"https://{action['url']}"
+    try:
+        host = (urllib.parse.urlsplit(url).hostname or "").lower()
+    except ValueError:
+        return NO_ADDRESS
+    known = {(urllib.parse.urlsplit(site).hostname or "").removeprefix("www.") for site in media.SITES.values()} - {""}
+    if any(host == site or host.endswith(f".{site}") for site in known):
+        return action
+    labels = host.removeprefix("www.").split(".")
+    short = len(labels) == 2 or len(labels) == 3 and len(labels[-1]) == 2 and len(labels[-2]) <= 3          # "bbc.co.uk"
+    return {**action, "url": f"https://{host}"} if short and all(len(label) <= 30 for label in labels) else NO_ADDRESS
 
 
 # "send that to my phone": the last answer, the screenshot, or the file that was just found
@@ -366,7 +392,7 @@ class Brain:
             if self.last_source == "ollama" and NO_REQUEST.fullmatch(text):
                 actions = [a for a in actions if isinstance(a, dict) and a.get("type") == "sleep"]
             # From the phone, the stricter from_phone() below does this, and says so when it drops something.
-            actions = [a for a in actions if isinstance(a, dict) and (self.remote or allowed(a))]
+            actions = [plain_address(a, text) for a in actions if isinstance(a, dict) and (self.remote or allowed(a))]
             if any(a.get("type") == "clear_reminders" for a in actions) and not self.remote and not followup.EVERYTHING.search(text):
                 actions, say = [a for a in actions if a.get("type") != "clear_reminders"], followup.WHICH         # "cancel it" is not "cancel all of them"
             if any(a.get("type") == "clear_reminders" for a in actions) and not self.remote:             # the AI knows only "all three kinds"
@@ -411,6 +437,10 @@ class Brain:
                 actions = [a for a in actions if a.get("type") != "dashboard"] + [{"type": "answer", "text": laptop_status()}]
             refused = [a for a in actions if not self._may(a, quick is not None)]
             actions = [{**a, "phone": True} if a.get("type") in ("guard", "alerts", "night_report", "file", "click") else a for a in actions if a not in refused]
+            if any(a.get("type") == "laptop" and a.get("do") == "screenshot" for a in actions):
+                import phone_files
+                if phone_files.secrets_on_screen():          # it could be sent afterwards as "the last screenshot"
+                    actions = [{"type": "answer", "text": phone_files.SECRETS_OPEN} if a.get("type") == "laptop" and a.get("do") == "screenshot" else a for a in actions]
             if refused:
                 say = NOT_FROM_PHONE                  # whatever the AI claimed, it isn't happening
                 if not self.control and any(with_control(a) for a in refused):
@@ -469,7 +499,8 @@ class Brain:
             or quick is None and not actions and bool(SENDING_HINT.search(final))
         report = any(isinstance(a, dict) and a.get("type") == "night_report" for a in actions)
         self.private = self.private or report          # who tried to get in while you slept: not in the log, the diary or for the AI
-        self._remember(text, final, "(I gave the user the night report. I don't know any more what was in it.)" if report else None,
+        self._remember(text, final, "(I gave the user the night report. I don't know any more what was in it.)" if report else
+                       "(I read the user a few headlines from the web.)" if any(isinstance(a, dict) and a.get("type") == "news" for a in actions) else None,
                        keep=not self.remote and not any(isinstance(a, dict) and a.get("type") in ("dictate", "forgot") for a in actions), about_sending=sending)
         self.last_report = report
         return final, sleep

@@ -26,6 +26,19 @@ Fixed
 - A camera that stopped answering in the middle of a photo stayed busy until Turtle was restarted. The camera now runs in a small process of its own, which Turtle ends when it hangs.
 - The to-do widget could miss a change when two were made in the same moment.
 
+Safety (found by reading Turtle like an attacker)
+
+- While your phone films or records, a small red window stays on top of the laptop's screen, also in "do not disturb". It shows for a photo too. While the laptop is locked, no video or sound is recorded, because nobody could see that.
+- No picture of the screen is taken for your phone while any open window may show passwords. Before, only the window in front counted, and "take a screenshot" from the phone didn't look at all.
+- What you let Turtle type stays out of its log, because it may be a password.
+- While the guard is on, a voice Turtle can't recognise gets nothing private, also before the laptop locks. Teach Turtle your voice to keep everything working.
+- A page that the AI picks by itself opens only as the front page, unless it is a site Turtle knows or you wrote the address. Headlines no longer stay in what the AI remembers of your talk.
+- The AI can't cancel all your alarms or reminders on its own idea.
+- Turtle asks before it presses more risky buttons, such as "Subscribe", "Book now", "Sell", "Turn off", or a downloaded program.
+- Another website can't send your browser into the practice lab.
+- When you switch the Telegram bot off, guard pictures that still wait for the Wi-Fi are not sent later.
+- "Let my phone control my laptop" now says that your phone can also ask for your new messages.
+
 ## 0.5.0 - 2026-12-24
 
 **In short**

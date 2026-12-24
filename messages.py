@@ -6,7 +6,7 @@ Windows itself keeps in its notification list: new messages that you have not op
 
 It is OFF until you switch it on in Settings. Turtle looks only when you ask, and only at the apps below.
 The messages are read aloud on this laptop. They never go to Claude, the log or the diary, and to your phone only
-if you say "send that to my phone". Nothing in them can make Turtle do anything. It can't answer or delete a message.
+if you say "send that to my phone", or if your phone may control the laptop and you ask from there. Nothing in them can make Turtle do anything. It can't answer or delete a message.
 """
 
 import json
