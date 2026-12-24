@@ -118,11 +118,14 @@ kept = []
 diary.keep = lambda *what: kept.append(what)
 desk = brain.Brain(tools.Reminders())
 desk.ask = lambda *a, **k: {"say": "Okay, hunter2.", "actions": []}
-for heard in ("type hunter2", "type hunter2 and set a timer for 5 minutes", "open notepad and type hunter2", "can you type hunter2"):
+for heard in ("type hunter2", "type hunter2 and set a timer for 5 minutes", "open notepad and type hunter2", "can you type hunter2", "now type hunter2", "just type hunter2", "okay type hunter2", "um type hunter2"):
     desk.handle(heard)
 assert "hunter2" not in str(desk.history) + str(kept), (desk.history, kept)
 desk.handle("what type of dog is the biggest")
 assert "biggest" in str(desk.history) and kept
+for question in ("compare type 1 and type 2 diabetes", "how fast can you type a page"):
+    desk.handle(question)
+    assert question in str(desk.history), question
 
 # 4. a guarded laptop that isn't locked yet: any voice can speak
 home = brain.Brain(tools.Reminders())
@@ -139,6 +142,8 @@ watchman.state["until"] = -1
 assert watchman.asked_for()
 watchman.armed = False
 assert not watchman.asked_for()
+watchman.lock_failed = True                              # Windows refused to lock it
+assert watchman.asked_for()
 import memory
 memory.forget_all = lambda: taken.append("forgot") or True
 taken.clear()

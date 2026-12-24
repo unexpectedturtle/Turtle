@@ -32,7 +32,7 @@ Safety (found by reading Turtle like an attacker)
 
 - While your phone films or records, a small red window stays on top of the laptop's screen, also in "do not disturb". It shows for a photo too. While the laptop is locked, no video or sound is recorded, and locking it ends a recording, because nobody could see that.
 - No picture of the screen is taken for your phone while any open window may show passwords. Before, only the window in front counted, and "take a screenshot" from the phone didn't look at all.
-- What you let Turtle type stays out of its log, its diary and what the AI remembers, because it may be a password. Answers are no longer written into the log either, except the ones that explain a problem.
+- What you let Turtle type stays out of its log, its diary and what the AI remembers, because it may be a password. Answers are no longer written into the log either, only how long they were.
 - After "guard my laptop", a voice Turtle can't recognise gets only small things, such as the weather or a timer, also before the laptop locks.
 - A page that the AI picks by itself opens only as the front page, unless it is a site Turtle knows or you said the address yourself. Headlines no longer stay in the diary or in what the AI remembers.
 - The AI can't cancel all your alarms or reminders on its own idea.
@@ -41,7 +41,7 @@ Safety (found by reading Turtle like an attacker)
 - When you switch the Telegram bot off, guard pictures that still wait for the Wi-Fi are not sent later.
 - If you taught Turtle your voice and it can't check it (a missing file, or Windows blocks it), it says so and does only small things. Before, it silently listened to everybody.
 - If your settings can't be read at the start, Turtle tries again and tells you, because your blocked apps and websites would open again. One wrong entry no longer unblocks the others, and "Reset to defaults" keeps what you blocked.
-- "Forget everything about me" also deletes the copies of notes and tasks you had deleted, and says what stays: your notes, tasks, calendar, reminders and voice recordings.
+- "Forget everything about me" also deletes the copies of notes and tasks you had deleted, and says what stays: your notes, tasks, calendar, reminders, voice recordings and the log.
 - With "Remember all our conversations" switched off, old talks are not used for answers either.
 - What other people say near the laptop, and the text of your reminders, no longer go into the log.
 - "Let my phone control my laptop" now says that your phone can also ask for your new messages.

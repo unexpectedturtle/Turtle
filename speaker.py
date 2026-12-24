@@ -29,11 +29,12 @@ MODEL = config.MODELS_DIR / "speaker" / "voxceleb_resnet34_LM.onnx"
 VOICEPRINT = config.DATA_DIR / "voiceprint.npy"
 log = logging.getLogger("turtle")
 SAMPLES = config.DATA_DIR / "wake_samples" / "positive"
+ENOUGH = 4                       # recordings; with fewer, teaching has failed
 
 
 def taught() -> bool:
-    """Did you ever teach Turtle your voice? (there is a voiceprint, or your recordings)"""
-    return VOICEPRINT.exists() or any(SAMPLES.glob("*.wav"))
+    """Did you ever teach Turtle your voice? (there is a voiceprint, or enough recordings for one)"""
+    return VOICEPRINT.exists() or len(list(SAMPLES.glob("*.wav"))) >= ENOUGH
 
 
 # ------------------------------------------------------------------ sound -> numbers (Kaldi "fbank")
@@ -100,6 +101,8 @@ class VoiceID:
     def load_voiceprint(self, tries=8):
         self.look_again = 0.0
         if not VOICEPRINT.exists():
+            if self._voiceprint is None and taught():                       # the file is gone, your recordings are not
+                log.warning("The voiceprint was missing. Made again from %d of your recordings.", self.enroll_from_folder())
             return
         try:
             for attempt in range(tries):

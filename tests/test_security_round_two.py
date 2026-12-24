@@ -35,7 +35,15 @@ config.ONLY_MY_VOICE = True
 speaker.VOICEPRINT.unlink()
 speaker.SAMPLES.mkdir(parents=True, exist_ok=True)
 (speaker.SAMPLES / "one.wav").write_bytes(b"x")
+assert not lost()                                               # teaching failed after one recording: nobody is locked out
+for name in ("two", "three", "four"):
+    (speaker.SAMPLES / f"{name}.wav").write_bytes(b"x")
 assert lost()                                                   # only the recordings are left
+check = speaker.VoiceID.__new__(speaker.VoiceID)                # ... and they give a new voiceprint
+check._voiceprint, made = None, []
+check.enroll_from_folder = lambda *a, **k: made.append(1) or 4
+check.load_voiceprint()
+assert made
 home = brain.Brain(tools.Reminders())
 home.ask = lambda *a, **k: {"say": "secret note", "actions": []}
 home.stranger = lambda: "voice"
@@ -52,14 +60,26 @@ assert settings.load()["BLOCKED_SITES"] == ["tiktok.com"]       # one wrong entr
 settings.reset()
 assert settings.load() == {"BLOCKED_APPS": ["Steam"], "BLOCKED_SITES": ["tiktok.com"], "KEEP_TALKS": False}
 told, choices = [], types.SimpleNamespace(**settings.DEFAULTS)
-settings.look_again(choices, told.append, wait=0)
-assert choices.BLOCKED_APPS == ["Steam"] and choices.KEEP_TALKS is False and not told
+used = []
+settings.look_again(choices, told.append, used.append, wait=0)
+assert choices.BLOCKED_APPS == ["Steam"] and choices.KEEP_TALKS is False and not told and used[0]["BLOCKED_SITES"] == ["tiktok.com"]
+real_locked, store.locked = store.locked, lambda path: True      # a backup holds it: a reset deletes nothing
+try:
+    settings.reset()
+    raise SystemExit("the blocked list could be lost")
+except PermissionError:
+    pass
+store.locked = real_locked
+assert settings.load()["BLOCKED_APPS"] == ["Steam"]
 choices.BLOCKED_APPS = ["Discord"]                              # changed by you in the meantime
 settings.look_again(choices, told.append, wait=0)
 assert choices.BLOCKED_APPS == ["Discord"]
 settings.FILE.write_text('{"BLOCKED_APPS": ["Ste', "utf-8")
 settings.look_again(choices, told.append, wait=0)
 assert len(told) == 1 and "blocked apps" in told[0]
+settings.look_again(choices, told.append, wait=0)                # the next start: still damaged, so it is said again
+assert len(told) == 2
+told.pop()
 settings.FILE.unlink()
 for copy in store.copies(settings.FILE):
     copy.unlink(missing_ok=True)

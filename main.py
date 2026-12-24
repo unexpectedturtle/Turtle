@@ -82,7 +82,7 @@ def after_the_name(text: str) -> str:
 
 
 # ======================================================================= the assistant
-# An answer may read out your notes, tasks or facts, so only the ones that explain a problem are written into the log.
+# An answer may read out your notes, tasks or facts, so the log only says how long it was, and whether something didn't work.
 NO_SUCCESS = re.compile(r"(?:Sorry|I can't|I couldn't|I don't|That didn't|Something)\b")
 
 
@@ -150,8 +150,6 @@ class Assistant(threading.Thread):
             log.info("Voice ID: %s", "on (only your voice)" if self.knows_voice() else "off, or your voice isn't taught yet")
         except Exception as error:
             log.warning("Voice ID unavailable: %s", error)
-        import settings
-        threading.Thread(target=settings.look_again, args=(config, lambda words: self.bridge.notify.emit(config.NAME, words)), daemon=True).start()
         import screen
         threading.Thread(target=screen.remove_old_pictures, daemon=True).start()
         self.reminders = tools.Reminders()
@@ -159,7 +157,7 @@ class Assistant(threading.Thread):
         import pc
         self.brain.stranger = lambda: not self.knows_voice() and ("locked" if pc.locked() else "guarded" if self.guarded() else "voice" if self.voice_lost() else "")
         if self.voice_lost():
-            self.bridge.notify.emit(config.NAME, "I can't check whose voice I hear, so I only do small things. Restart me, or teach me your voice again.")
+            self.bridge.notify.emit(config.NAME, "I can't check whose voice I hear, so I only do small things. Restart me. If that doesn't help, switch off \"Only answer to my voice\" in Settings.")
         self.brain.resume()
         self.mic = Microphone()
         try:
@@ -329,8 +327,9 @@ class Assistant(threading.Thread):
             second = self.transcriber.wake_phrase(audio, hint=True)
             ok = bool(re.search(WAKE_SOUNDS, second))
             heard = f"{heard} / {second}"
-        log.info("Wake check: heard %s -> %s", for_the_log(heard) if ok else f"({len(heard)} letters)", "yes" if ok else "no, ignoring it")
-        return ok and self.is_my_voice(audio)
+        mine = ok and self.is_my_voice(audio)
+        log.info("Wake check: heard %s -> %s", for_the_log(heard) if mine else f"({len(heard)} letters)", "yes" if ok else "no, ignoring it")
+        return mine
 
     def is_my_voice(self, audio, follow_up=False) -> bool:
         """True if this sounds like you (or if Turtle hasn't learned your voice yet)."""
@@ -409,6 +408,8 @@ class Assistant(threading.Thread):
         train_wake_word.retrain()
         from wake_word import WakeWordDetector
         self.detector = WakeWordDetector()
+        if not self.voice_id:
+            self.say("I learned how you say my name, but the voice check doesn't work on this laptop right now, so I can't tell voices apart.")
         self.say(f"All done! {'From now on I only answer to your voice. ' if self.knows_voice() else ''}Try saying Hey {config.NAME}.")
         self.bridge.state.emit("sleeping")
         self.bridge.status.emit(f"Ready - say \"Hey {config.NAME}\"")
@@ -526,7 +527,7 @@ class Assistant(threading.Thread):
             started = time.time()
             reply, sleep = self.ask_brain(text)
             log.info("Reply from %s (%.1fs): %s", self.brain.last_source, time.time() - started,
-                     repr(reply) if NO_SUCCESS.match(reply) and not self.brain.private else f"({len(reply)} letters)")
+                     f"({len(reply)} letters{', it did not work' if NO_SUCCESS.match(reply) else ''})")
             cut_in = False
             if hasattr(self.bridge, "source"):
                 self.bridge.source.emit(self.brain.last_source)
@@ -1006,6 +1007,8 @@ def run_gui():
         threading.Thread(target=run, daemon=True).start()
 
     settings_window.saved.connect(apply_settings)
+    import settings
+    threading.Thread(target=settings.look_again, args=(config, lambda words: bridge.notify.emit(config.NAME, words), settings_window.saved.emit), daemon=True).start()
     settings_window.test_voice.connect(test_voice)
     settings_window.teach_requested.connect(assistant.teach_event.set)
     settings_window.widget_requested.connect(lambda kind: widget_manager.create(kind))

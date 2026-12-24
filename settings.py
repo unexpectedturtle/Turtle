@@ -6,6 +6,7 @@ Turtle starts. Only the settings listed in SCHEMA can be changed this way, and e
 checked (type and range) before it is used, so a broken or edited file can't do anything odd.
 """
 
+import json
 import os
 import re
 import threading
@@ -122,27 +123,31 @@ def _fits(key, item) -> bool:
         return False
 
 
-def look_again(config, tell, wait=5, tries=60):
-    """After the start: tell you when your settings could not be read, because then your blocked apps would open again."""
+def look_again(config, tell, use=lambda changed: None, wait=5, tries=60):
+    """After the start: tell you when your settings could not be read, because then your blocked apps would open again.
+    use: gets the settings that could be read only now."""
     for _ in range(tries):
         saved = load()
         if not store.locked(FILE):
             break
         time.sleep(wait)                 # a backup holds the file
-    if saved:
-        for key, value in saved.items():
-            if getattr(config, key, None) == DEFAULTS.get(key) != value:           # not what you changed in the meantime
-                setattr(config, key, value)
-    elif store.locked(FILE) or any(copy.exists() and _newer(copy) for copy in store.copies(FILE)):
+    changed = {key: value for key, value in saved.items() if getattr(config, key, None) == DEFAULTS.get(key) != value}       # not what you changed in the meantime
+    for key, value in changed.items():
+        setattr(config, key, value)
+    if changed:
+        use(changed)
+    if store.locked(FILE) or _damaged():
         tell("I couldn't read your settings, so I use the standard ones. Please look at your blocked apps and websites in Settings.")
 
 
-def _newer(copy) -> bool:
-    """Was this damaged copy put aside just now, and not weeks ago?"""
+def _damaged() -> bool:
+    """At every start, until you save your settings again."""
     try:
-        return time.time() - copy.stat().st_mtime < 600
-    except OSError:
+        return not isinstance(json.loads(FILE.read_text("utf-8-sig")), dict)
+    except FileNotFoundError:
         return False
+    except (OSError, ValueError, RecursionError):
+        return True
 
 
 def save(values: dict) -> dict:
@@ -158,6 +163,8 @@ def reset():
     """Back to the standard settings, except what you blocked and whether your talks are saved."""
     with _lock:
         kept = {key: value for key, value in load().items() if key in KEPT}
+        if store.locked(FILE):           # what you blocked can't be read now: nothing is deleted
+            raise PermissionError(FILE.name)
         FILE.unlink(missing_ok=True)
         if kept:
             store.write_json(FILE, kept)

@@ -418,7 +418,7 @@ class Bot:
         sent = self.wants_file(token, chat["id"], whole)
         answer = sent if sent is not None else self.answer(whole)
         reply = heard + answer
-        write_log(f"turtle: {'(private)' if self.turtle.private else answer if TYPING.search(text) else reply}")       # what is on your screen or in your messages
+        write_log(f"turtle: {'(private)' if self.turtle.private else '(about something to type)' if TYPING.search(text) else reply}")       # what is on your screen or in your messages
         self.send(token, chat["id"], reply)
 
     # -------------------------------------------------------- your voice messages

@@ -194,9 +194,10 @@ def with_control(action, files=False) -> bool:
 WHILE_LOCKED = ("answer", "set_reminder", "weather", "fun", "sleep", "news")
 LOCKED = "The laptop is locked, and I can't tell who you are. Sign in first, or teach me your voice."
 GUARDED = "I'm guarding the laptop, and I can't tell who you are. Switch the guard off from your phone, or sign in again."
-VOICE_LOST = "I can't check whose voice I hear right now, so I only do small things. Restart me, or teach me your voice again."
+VOICE_LOST = "I can't check whose voice I hear right now, so I only do small things. Restart me. If that doesn't help, switch off 'Only answer to my voice' in Settings."
 # "type hunter2", "open Notepad and type ...": what you let Turtle type may be a password, so it is not remembered either.
-LET_TYPE = re.compile(r"(?:^|\b(?:and|then|please|turtle|you|you to)[, ]+|[,;.] ?)(?:type|dictate)\b", re.I)
+LET_TYPE = re.compile(r"(?:^|\b(?:and|then|please|turtle|(?<!how fast can )(?<!how fast do )(?<!how do )(?<!how can )(?<!how well can )you|you to|now|just|okay|ok|um|uh|also|so|hey)[, ]+|[,;.] ?)"
+                      r"(?:type|dictate)\b(?! (?:of|checking|safety|hints?|errors?|inference|systems?|one|two|1|2)\b)", re.I)
 
 
 def while_locked(action) -> bool:
@@ -507,7 +508,8 @@ class Brain:
         self.private = self.private or report          # who tried to get in while you slept: not in the log, the diary or for the AI
         self._remember(text, final, "(I gave the user the night report. I don't know any more what was in it.)" if report else
                        "(I read the user a few headlines from the web.)" if any(isinstance(a, dict) and a.get("type") == "news" for a in actions) else None,
-                       keep=not self.remote and not any(isinstance(a, dict) and a.get("type") in ("dictate", "forgot") for a in actions), about_sending=sending)
+                       keep=not self.remote and not any(isinstance(a, dict) and a.get("type") in ("dictate", "forgot") for a in actions), about_sending=sending,
+                       typed=any(isinstance(a, dict) and a.get("type") == "dictate" for a in actions))
         self.last_report = report
         return final, sleep
 
@@ -534,8 +536,8 @@ class Brain:
         if self.wiped != memory.wiped:             # "forget that", or the button in Settings
             self.wiped, self.history, self.last_said, self.to_send = memory.wiped, [], "", ("", False)
 
-    def _remember(self, text, final, short=None, keep=True, about_sending=False):
-        typed = bool(LET_TYPE.search(text))
+    def _remember(self, text, final, short=None, keep=True, about_sending=False, typed=False):
+        typed = typed or bool(LET_TYPE.search(text))
         if keep and not self.remote:                   # what you do on your phone is not in the laptop's diary
             import diary
             answer = "" if self.last_source == "none" else final        # "I can't think right now" is no answer

@@ -88,7 +88,7 @@ def add_fact(fact: str) -> bool:
     return True
 
 
-STAYS = "Your notes, tasks, calendar, reminders and voice recordings stay until you delete them."
+STAYS = "Your notes, tasks, calendar, reminders, voice recordings and the log with your phone's messages stay until you delete them."
 
 
 def forget_all() -> bool:

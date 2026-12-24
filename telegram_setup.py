@@ -48,7 +48,9 @@ class PopUp(QObject):
         self.tick.start()
 
     def _show(self, title, words, seconds, answer):
-        if answer["late"]:                          # the bot gave up waiting and records nothing
+        if answer["late"]:                          # the bot gave up waiting and records nothing, but a photo it takes anyway
+            if "photo" in words and self.tray.supportsMessages():
+                self.tray.showMessage(title, words, QSystemTrayIcon.Information, 8000)
             return
         self.on[words] = time.monotonic() + seconds + self.LONGEST
         self._draw()
