@@ -150,6 +150,37 @@ def ahead_in(low: str):
     return now.date() + dt.timedelta(days=many * (7 if unit == "week" else 1)), "", m
 
 
+# "next week on Friday", "the 28th of next month", "28 December next year"; not "a meeting about next week"
+_PERIOD = r"(?<!about )(?<!plan )(?<!planning )(?<!prepare )(?<!discuss )\b(?:(?:in|of|for|during) )?(next|this) (week|month|year)\b(?!['\u2019-])"
+_WEEKS = r"(?:a|one|two|three|four|[1-4]) weeks?"
+_WEEKS_FROM = rf"\b({_WEEKS}) (?:from|after) (?={_DAY}\b)"                             # "a week from Friday"
+_DAY_IN_WEEKS = rf"\b({'|'.join(DAYS)}) in ({_WEEKS})\b(?:' time)?"                  # "on Friday in a week"
+
+
+def _how_many_weeks(words: str) -> int:
+    from tools import NUMBER_WORDS
+    first = words.split()[0]
+    return 1 if first == "a" else int(first) if first.isdigit() else NUMBER_WORDS[first]
+
+
+def _in_period(day, m, which: str, unit: str):
+    """A date that date_in() found, moved into "next month" or "next year". None: there is no such day, or it is not clear which one."""
+    today, holiday = dt.date.today(), "holiday" in m.groupdict()
+    only_number = not holiday and bool(m.group(7))                     # "on the 28th"
+    if unit == "week" or not only_number and unit == "month" or not holiday and any(m.group(n) for n in (3, 6, 8, 11)):
+        return day                                                     # the date itself says more
+    try:
+        if unit == "year":
+            year = today.year + (which == "next")
+            if only_number:
+                return None
+            return day.replace(year=year) if holiday else dt.date(year, MONTHS.index(m.group(2) or m.group(4)) + 1, int(m.group(1) or m.group(5)))
+        years, month = divmod(today.month - 1 + (which == "next"), 12)
+        return dt.date(today.year + years, month + 1, int(m.group(7)))
+    except ValueError:
+        return None
+
+
 def when_in(text: str):
     """Take the day and time out of a sentence: (date or None, "15:00" or "", the rest of the words)."""
     from tools import HOURS, _plain_times
@@ -170,14 +201,34 @@ def when_in(text: str):
         low_text = low_text[:match.start()] + " " + low_text[match.end():]
         low = low[:match.start()] + " " + low[match.end():]
 
+    weeks = 0
+    m = re.search(_WEEKS_FROM, low)
+    if m:
+        weeks = _how_many_weeks(m.group(1))
+        cut(m)
+    else:
+        m = re.search(_DAY_IN_WEEKS, low)
+        if m:
+            weeks = _how_many_weeks(m.group(2))
+            low, low_text = (s[:m.end(1)] + " " + s[m.end():] for s in (low, low_text))
     day, m = date_in(low)
+    period = re.search(_PERIOD, low)
+    which, unit = (period.group(1), period.group(2)) if period else ("", "")
+    if period and m:
+        day = _in_period(day, m, which, unit)
     impossible = m and day is None                  # "Friday June 31": then the Friday does not count either
     if day:
         cut(m)
+        if period:
+            cut(re.search(_PERIOD, low))
     elif not impossible:
         day, hour, m = ahead_in(low)
         if m:
             cut(m)
+            named = re.search(rf"\bon ({'|'.join(DAYS)})\b", low) if m.group(2) == "week" else None        # "in two weeks on Friday"
+            if named:
+                day += dt.timedelta(days=DAYS.index(named.group(1)) - day.weekday())
+                cut(named)
     m = re.search(_UNTIL, low)                          # "from 3 to 5 pm": only the start is kept
     if m:
         half = m.group(2) or ""
@@ -199,9 +250,20 @@ def when_in(text: str):
             elif word in ("today", "tonight"):
                 day = today
             else:
-                ahead = (DAYS.index(word.split()[-1]) - today.weekday()) % 7
-                day = today + dt.timedelta(days=ahead or 7)
-            cut(m)
+                weekday = DAYS.index(word.split()[-1])
+                day = today + dt.timedelta(days=(weekday - today.weekday()) % 7 or 7)
+                if (which, unit) == ("next", "week"):                  # Monday to Sunday
+                    day = today + dt.timedelta(days=7 - today.weekday() + weekday)
+                elif unit == "week" and weekday == today.weekday():     # "on Sunday this week", said on a Sunday
+                    day = today
+                elif which == "next":                                   # "next month on Friday": which one?
+                    day = None
+            if day:
+                cut(m)
+                if unit:
+                    cut(re.search(_PERIOD, low))
+    if day and weeks:
+        day += dt.timedelta(days=7 * weeks)
     m = None if hour else re.search(_TIME, low)
     if m:
         after_midnight = False
@@ -419,9 +481,9 @@ def parse(raw: str):
             weekend = re.search(r"\b(next |this |the )?weekend\b", low)
             if weekend:
                 return {"type": "calendar", "do": "read", "span": "next_weekend" if weekend[1] == "next " else "weekend"}
-            if re.search(r"\bnext week\b", low):
+            if re.search(r"\bnext week\b", low) and not day:
                 return {"type": "calendar", "do": "read", "span": "next_week"}
-            if re.search(r"\bweek\b", low):
+            if re.search(r"\bweek\b", low) and not day:
                 return {"type": "calendar", "do": "read", "span": "week"}
             if rest in ("", "for", "planned", "else") and (day or "what do i have" not in low and "what have i got" not in low):
                 return {"type": "calendar", "do": "read", "date": (day or dt.date.today()).isoformat()}
