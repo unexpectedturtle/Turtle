@@ -1155,7 +1155,8 @@ _ASKS_HOW = re.compile(r"\bhow (?:to|do|does|did|can|could|would|should|will)\b|
 # The same for everything else, but only where it is surely a question: "what time is it and set an alarm for 7" is two wishes
 _HOW_TO = re.compile(r"(?:(?:and|so|but|okay|ok|hey|please|well) )*(?:(?:(?:can|could|would) you )?(?:tell|show|teach|explain)(?: to)?(?: me)? |do you know |i (?:want|need) to know )?"
                      r"(?:how to|how (?:do|can|could|should|would|does|will) (?:i|you|we|one|it|somebody|someone)|why (?:should|do|does|would|did)|should (?:i|we)|(?:when|where) (?:should|can|do|could) (?:i|we)|"
-                     r"what (?:happens|will happen|would happen|if)|(?:what is|what's|whats|is there) (?:the |an? )?(?:\w+ )?way to|is it \w+(?: \w+)? to|(?:will|would|does|did) it)\b")
+                     r"what (?:happens|will happen|would happen|if)|(?:what is|what's|whats|is there) (?:the |an? )?(?:\w+ )?way to|is it \w+(?: \w+)? to|(?:will|would|does|did) it|"
+                     r"i(?: was|'m not| am not| wasn't) (?:just )?(?:going|about|trying) to|i (?:nearly|almost)|i forgot to|imagine|i (?:hate|love|like) (?:it )?when)\b")          # a story
 
 
 def read_only(text: str, remote=False):

@@ -19,6 +19,10 @@ wrong = [f"{ask} {order}" for ask, order in itertools.product(ASKS, ORDERS) if d
 wrong += [f"{ask} {first}{glue}{order}" for ask, first, glue, order in itertools.product(ASKS, ("open the settings", "check my RAM usage"), (" and ", ", then "), ORDERS) if done(f"{ask} {first}{glue}{order}?")]
 assert not wrong, (len(wrong), wrong[:6])
 
+# a story is no order either
+for front, order in itertools.product(("I was going to", "I was just about to", "I almost", "imagine I", "I hate when you", "I forgot to"), ORDERS):
+    assert not done(f"{front} open the settings and {order}") and not done(f"{front} {order}"), (front, order)
+
 # and what is an order stays one
 for words, kinds in (("what time is it and set an alarm for 7", {"set_reminder"}), ("can you open Chrome and lock my laptop", {"open_app", "laptop"}), ("open the settings and mute the laptop", {"open_app", "laptop"}),
                      ("how much battery do I have and open Chrome", {"laptop", "open_app"}), ("play how do I live and set a timer for 5 minutes", {"play_music", "set_reminder"}),
