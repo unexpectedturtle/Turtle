@@ -1124,6 +1124,8 @@ def _halves(wish: str, remote: bool) -> list:
     whole = does(wish) if glues else None
     if any(action.get("open") for action in whole or []):              # "open Spotify and like this song" is one action
         return [wish]
+    if glues and re.match(r"send\b", _tidy(wish[glues[0].end():])) and _one_recording(wish, remote):
+        return [wish]
     for glue in glues:
         first, second = wish[:glue.start()], wish[glue.end():]
         if kinds(whole) in ({"play_music"}, {"calendar"}) and (len(second.split()) > 1 or _tidy(second) in _AFTER_A_SONG):       # "play some jazz and turbo mode"

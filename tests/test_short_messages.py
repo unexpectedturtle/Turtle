@@ -127,7 +127,8 @@ for said in ("Take a photo and send it to me", "Take a photo and send it to my p
              "take a photo, then send it to me"):
     assert job(said, True) == PHOTO, (said, job(said, True))
 assert job("Film a 5 second video and send it to me", True) == [("telegram", "video", "5")] and job("record 10 seconds of sound and send it to my phone", True) == [("telegram", "sound", "10")]
-assert job("Take a photo and tell me a joke", True) == [*PHOTO, ("fun", None, None)] or job("Take a photo and tell me a joke", True)[0] == PHOTO[0]
+for said in ("Take a photo and tell me a joke", "Take a photo and send it to me and tell me a joke"):
+    assert [a[0] for a in job(said, True)] == ["telegram", "fun"], (said, job(said, True))
 # at the laptop, by voice: a photo for your phone when you say so, and otherwise it says how
 for said in ("Take a photo and send it to my phone", "Take a picture of me and send it to my phone"):
     assert job(said, False) == PHOTO, (said, job(said, False))
