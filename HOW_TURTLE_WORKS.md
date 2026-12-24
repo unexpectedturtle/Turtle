@@ -5,7 +5,7 @@ Each specialist lives in its own Python file.
 
 ## 1. The ears that never sleep: `audio.py` + `wake_word.py`
 
-The microphone is always on, but the sound never leaves your laptop. Every **80 milliseconds**
+The microphone is always on, but what it hears never leaves your laptop, unless you ask for it from your own phone (`/sound`, `/video`). Every **80 milliseconds**
 `audio.py` grabs a tiny slice of sound and puts it in a queue (a waiting line).
 
 `wake_word.py` takes each slice and asks openWakeWord: *"did that sound like Hey Turtle?"*
@@ -48,8 +48,8 @@ same words as your question, the best few are sent along too (see *Long-term mem
 2. **Ollama** (a small AI that lives on your laptop) if there's no internet or Claude
    doesn't answer.
 
-**What leaves your laptop?** Never the sound of your voice. A picture of your screen leaves it
-only when you ask for something that needs one:
+**What leaves your laptop?** Never what you say to Turtle. A picture of your screen, or a recording,
+leaves it only when you ask for something that needs one:
 
 - **To Claude**: *"what is this?"* and *"what's on my screen?"* send a picture of one window
   (for *"what is this?"* the one under your mouse), and its title. The picture is not saved. It is not taken when the title
@@ -58,6 +58,12 @@ only when you ask for something that needs one:
   sees that someone touches the laptop while you are away. Your phone can only ask for them after you said *"let my phone
   control my laptop"* at the laptop (for screenshots *"let my phone get my files"* is enough). They are not saved on the
   laptop, and Claude never gets them. No screenshot is sent when the title of the window in front speaks of passwords.
+  The same permission lets your phone ask for a video with sound or only the sound, 1 to 60 seconds. The laptop says so
+  first. These are not saved and never go to an AI either.
+
+**A camera that gets stuck.** A camera can stop answering in the middle of a picture. So `camera.py` reads it in a second
+Python process, which Turtle can simply end when it takes too long. The next photo works again. For a video the same
+process records the microphone and packs both into an `.mp4` in memory.
 
 **How does the guard know that someone is there?** Windows tells every program *when* a key or the mouse was last touched,
 but not which key. Turtle looks at that moment twice a second. It writes down when it presses a key itself (for example

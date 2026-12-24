@@ -135,10 +135,14 @@ never programs or anything named like a password or key, and nothing over 49 MB.
 **Control the whole laptop from your phone**: say *"let my phone control my laptop"* at the laptop, once (or tick it in the Telegram window). Then
 *"open WhatsApp"*, *"play Despacito"*, *"close Discord"*, *"click Play"*, *"type hello"*, *"open Spotify, take a screenshot and send it to me"* work from the phone too,
 and so do `/open spotify`, `/play` and a song, and **`/photo`** or *"take a photo with my camera and send it to me"* (one photo; the camera's light goes on).
+**`/video`** or *"film a 10 second video with my camera and send me"* sends a video with sound, and **`/sound`** or *"record the sound for half a minute"* only the
+sound, as a voice message. Both take from 1 to 60 seconds (5 and 10 when you don't say). The laptop shows a message before anything is recorded, one recording runs
+at a time, and `/off` or switching the permission off ends it without sending anything. Nothing is saved on the laptop.
+This permission includes the camera **and the microphone**: if you gave it before, it now covers sound too.
 It also switches files and screenshots on. *"Stop letting my phone control my laptop"* ends it, and a newly linked phone starts without it.
 What the phone can never do: delete files, notes, tasks, events or what Turtle remembers (one reminder or timer can be cancelled, not all at once), open system
 tools such as the Command Prompt, open files that look like passwords, press buttons that delete, send or buy, press anything in Explorer or the Start menu,
-write to other people, run security checks, or change the bot's own switches. The AI never clicks, types or takes a photo on its own idea. When the laptop is locked, apps start behind
+write to other people, run security checks, or change the bot's own switches. The AI never clicks, types, takes a photo or records on its own idea. When the laptop is locked, apps start behind
 the sign-in screen, there is no picture of the screen, and Turtle can't unlock it.
 
 ### The guard
@@ -171,7 +175,7 @@ All of these are on, and each can be switched off.
 - *"Turn off the USB alerts"*, *"turn off the password alerts"*, *"turn off the morning report"*, *"set the morning report to 7:30"*, *"are the USB alerts on?"*. While the guard is armed or the laptop is locked, a voice Turtle doesn't know can't switch any off, move the report or hear it.
 - Without a linked phone you only get the pop-ups. What happened is kept for 14 days in `data/happened.json`.
 
-The buttons under the chat are for every day: to-do list, "Add a task", reminders, "Remind me", calendar, briefing, screenshot, photo, lock, guard, status
+The buttons under the chat are for every day: to-do list, "Add a task", reminders, "Remind me", calendar, briefing, screenshot, photo, video, sound, lock, guard, status
 and battery. Type `/` to see all commands. Each one works on its own: send only `/remind` or `/volume` and Turtle asks what it needs. You can also write it in one go,
 like `/volume 30`. A reminder set from the phone is also sent to the phone when it comes due; say *"send my reminders to Telegram too"* at the laptop to get every reminder and timer there.
 Say *"call my phone"* at the laptop and Turtle sends its own voice to your phone as a voice message (Telegram bots cannot make real calls); *"call my phone and say dinner is ready"* makes it say that.
@@ -181,7 +185,7 @@ only the laptop can switch it on. The laptop must be on, awake and online. Teleg
 they aren't end-to-end encrypted, so Turtle's saved facts about you and old talks are not sent with phone questions.
 
 Keep it safe: turn on **two-step verification** in Telegram (someone who takes over your Telegram account can read your
-to-do list and calendar and, if you allowed it, get your documents and pictures of your screen, take a photo and control the laptop), keep the token secret (if it leaks, send `/revoke` to BotFather and set Turtle up again), and send
+to-do list and calendar and, if you allowed it, get your documents and pictures of your screen, take a photo or a video, listen through the microphone and control the laptop), keep the token secret (if it leaks, send `/revoke` to BotFather and set Turtle up again), and send
 `/setjoingroups` to BotFather and choose *Disable*, so nobody can add your bot to a group.
 
 ## Alarms and other helpers
@@ -355,7 +359,7 @@ lab.py, tutor.py                       the practice lab (a weak website on this 
 news.py, disk.py                       three headlines; free space and what fills the disk
 online.py                              a time limit that holds, for everything that goes over the internet
 telegram_bot.py, telegram_setup.py        the Telegram bot and its setup window
-guard.py, camera.py                       "guard my laptop"; one photo with the laptop's camera, for your phone
+guard.py, camera.py                       "guard my laptop"; a photo, a video or the sound from the laptop, for your phone
 alerts.py                                 wrong PIN and USB messages, and the morning report
 voice_note.py                             turns Turtle's speech into a Telegram voice message
 memory.py, diary.py          facts about you, and the long-term memory of your conversations
