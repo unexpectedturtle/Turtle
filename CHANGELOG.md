@@ -7,6 +7,23 @@ next number and the date.
 
 ## Unreleased
 
+Added
+
+- Turtle changes units itself, at once and without the AI: "10 miles to kilometers", "what is 70 fahrenheit in celsius", "how many ounces are in a pound", "5 foot 10 in centimeters".
+
+Changed
+
+- "Cancel my reminders" and "cancel all my reminders" leave your alarms and timers alone. "Cancel all my alarms and reminders" still takes both, and "cancel everything except my alarms" asks back instead of guessing.
+- A reminder that only mentions an alarm, a timer or waking up, such as "test the smoke alarm" or "wake up Anna", is a reminder. Before, "cancel all my alarms" could delete it.
+- The Telegram commands are simpler. The menu says only what each one does. Send a command alone, such as `/remind` or `/volume`, and Turtle asks what it needs; your next message is the answer. You can still write it in one go. No command is gone.
+- The buttons under the chat are the everyday ones: to-do list, add a task, reminders, remind me, calendar, briefing, screenshot, photo, lock, guard, status and battery. Focus time, disk space and security news are commands.
+
+Fixed
+
+- `/check` was on the Telegram menu but only showed the help. It checks Turtle now.
+- After `/add`, the message "never mind" became a task. It ends the question now, and "stop the telegram bot" works at any moment.
+- The to-do widget could miss a change when two were made in the same moment.
+
 ## 0.5.0 - 2026-12-24
 
 **In short**

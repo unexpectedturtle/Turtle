@@ -31,6 +31,7 @@ import requests
 
 import brain
 import config
+import extras
 import phone_files
 import store
 import tools
@@ -73,7 +74,12 @@ ASK = {"add": ("What should I add to your to-do list?", lambda words: f"add {wor
        "brightness": ("How bright, from 0 to 100?", lambda words: f"set the screen brightness to {words}"),
        "mode": ("Which mode: silent, balanced, performance or turbo?", lambda words: f"{words} mode"),
        "keys": ("Which light for the keyboard: off, on, a number from 0 to 100, or a color?", lambda words: f"keyboard light {words}")}
-EXACT = ("volume", "brightness", "mode", "keys")          # a number or a name: anything else is no answer to the question
+# These take only a number or a name. "Lock the laptop" is no answer to "Which light?", but a message of its own.
+_PERCENT = r"(?:100|\d{1,2})(?: ?%| percent)?"
+EXACT = {"volume": _PERCENT, "brightness": _PERCENT, "mode": r"(?:silent|quiet|balanced|performance|turbo|gaming|game)(?: mode)?",
+         "keys": rf"off|on|low|medium|high|{_PERCENT}|rainbow|breathing|strobe|colou?r cycle|(?:light |dark |hot )?[a-z]+"}
+NEVER_MIND = re.compile(r"(?:no,? )?(?:never ?mind|cancel|cancel (?:it|that)|forget it|nothing|stop)[.!]?", re.I)
+BOT_OFF = re.compile(r"(?:please )?(?:stop|turn off|switch off)(?: the)? telegram(?: bot)?[.!]?", re.I)
 # The buttons under the chat: what you need on an ordinary day. The rest is in the "/" menu.
 MENU = {"To-do list": "/todo", "Add a task": "/add", "Reminders": "/reminders", "Remind me": "/remind", "Calendar": "/calendar", "Briefing": "/today",
         "Screenshot": "/screenshot", "Photo": "/photo", "Lock": "/lock", "Guard": "/guard", "Status": "/status", "Battery": "/battery"}
@@ -624,22 +630,27 @@ class Bot:
         """Can these words follow this command? "/volume loud; calc" can not."""
         if name not in EXACT:
             return len(words) <= (100 if name in ("open", "play") else LONGEST) and (name not in ("open", "play") or "\n" not in words)
-        found = tools.quick_reply(ASK[name][1](words), remote=True) if re.fullmatch(r"[A-Za-z0-9 %.]{1,25}", words) else None
-        return bool(found and found[1]) and all(action.get("type") == "laptop" for action in found[1])
+        if not re.fullmatch(EXACT[name], words, re.I):
+            return False
+        if name == "keys" and not re.fullmatch(rf"off|on|low|medium|high|{_PERCENT}|rainbow|breathing|strobe|colou?r cycle", words, re.I):
+            import aura
+            return words.lower() in aura.COLOURS
+        return True
 
     def whole(self, text: str) -> str:
         """A button is the command behind it, and your answer to "Which song?" belongs to the command that asked."""
         asked, self.asking = self.asking if time.time() - self.asked_at <= ASK_LIFE else None, None
         if text in MENU or text in OLD_MENU:
             return MENU.get(text) or OLD_MENU[text]
-        if not asked or text.startswith("/") or not self._fits(asked, text):
+        if not asked or text.startswith("/") or BOT_OFF.fullmatch(text):
             return text
-        if re.fullmatch(r"(?:no,? )?(?:never ?mind|cancel|cancel (?:it|that)|forget it|nothing|stop)[.!]?", text, re.I):
+        if NEVER_MIND.fullmatch(text):                       # before anything else: "cancel" alone would take back your last reminder
             return "never mind"
-        return f"/{asked} {text}"
+        words = extras.digits(text.strip(" .!?").lower()) if asked in EXACT else re.sub(rf"^(?:please )?{asked}(?: me)? (?=\S)", "", text, flags=re.I) if asked in ("open", "play", "remind", "add") else text
+        return f"/{asked} {words}" if self._fits(asked, words) else text
 
     def answer(self, text: str) -> str:
-        if re.fullmatch(r"(?:please )?(?:stop|turn off|switch off)(?: the)? telegram(?: bot)?[.!]?", text, re.I):
+        if BOT_OFF.fullmatch(text):
             self.stop(for_good=True)
             return "The Telegram bot is off. Turn it on again at the laptop."
         text = self.whole(text)
