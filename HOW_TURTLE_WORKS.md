@@ -103,7 +103,7 @@ Both brains are told to answer in a tiny JSON format:
 ```
 
 `say` is what Turtle speaks. `actions` are jobs for `tools.py`: open an app or
-website, set a reminder, or search the web. `tools.py` and `brain.py` check every job first. For a search, Turtle says "Let me check",
+website, set a reminder, or search the web. For a search, Turtle says "Let me check",
 asks DuckDuckGo, then asks the brain again *with the search results*, so it can
 talk about today's news or weather.
 
@@ -156,7 +156,7 @@ They pass messages using Qt **signals**, which are safe to send between threads.
 log in. It starts with `pythonw.exe`, which is Python without a console window.
 Since nothing can be printed, Turtle writes what happens to `data/turtle.log` instead. That can include what you say to it,
 but of its answers, your follow-up questions, your reminders and what you let it type, only the length is written. The same goes
-for a "Hey Turtle" that it ignores.
+for a "Hey Turtle" that it ignores. The words of a web search are written too, also when they came from a follow-up question.
 
 ## The whole journey of one question
 

@@ -124,7 +124,7 @@ Write to Turtle from your phone when you're not at home. Free.
 3. Send the 6-digit code from that window to your bot. From then on it answers only your account.
 
 From your phone: questions, to-do list, calendar, reminders, notes, weather, battery and how the laptop is doing.
-From the phone you can also change the laptop's sound, screen brightness, mode, keyboard light, mute, lock it and control the music
+From the phone you can also change the laptop's sound, screen brightness, mode, keyboard light, mute, lock it, take a screenshot (*"take a screenshot"* saves it on the laptop and sends nothing) and control the music
 (`/volume 30`, `/brightness 60`, `/mode turbo`, `/keys red`, `/mute`, `/lock`, `/pause`, `/next`, or just write it).
 Unless you allow more, that is all it can do.
 You can also send **voice messages** instead of typing (up to a minute; the laptop turns them into words).
@@ -165,7 +165,7 @@ trying for an hour; if you switch the Telegram bot off, pictures that still wait
   (up to 4 hours), *"turn off the guard"* switches it off, *"turn on the guard"* on. A film or a game in full screen doesn't count as being away.
 - *"I'm back"* or *"stop guarding"* ends "guard my laptop", and so does signing in. Once it is on, or while the laptop is locked, nobody can switch it off, shorten it
   or stop the Telegram bot by voice, unless you taught Turtle your voice ("Only your voice"); from your phone it always works.
-- While the laptop is locked, or after "guard my laptop" already before it locks, a voice Turtle doesn't know gets only small things: the time, the weather, a timer, the music and the volume. It reads nothing of yours aloud.
+- While the laptop is locked, or after "guard my laptop" already before it locks, and Turtle doesn't know your voice, it only does small things: the time, the weather, a timer, the music and the volume. It reads nothing of yours aloud.
 - It works only while the laptop is on and awake, Turtle is running and there is internet. The lock doesn't need internet.
 - Everyone who uses Turtle links their own bot, so your guard only ever writes to you.
 
@@ -382,7 +382,7 @@ tests/              tests that run without a microphone
 ## Security and permissions
 
 - **The AI can't run commands.** It can only ask for jobs from a fixed list in `tools.py`, and every request is checked first. Claude runs with all its own tools turned off.
-- **The AI's own ideas are limited.** It can't cancel all your alarms or reminders unless you said so. A website it picks by itself opens only at the front page, unless it is a site Turtle knows or you said the address.
+- **The AI's own ideas are limited.** It can't cancel all your alarms or reminders unless you said so. A website it picks by itself opens only at the front page or not at all, unless it is a site Turtle knows or you said the address.
 - **Web pages can't give orders.** After reading search results, Turtle only talks; it does nothing else.
 - **Some things never open:** Command Prompt, PowerShell, the Registry Editor and other system tools, plus what you block in Settings. Programs and scripts among your files are only shown, never started.
 - **Dictation** never presses Enter and doesn't type into a terminal.
