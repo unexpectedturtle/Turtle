@@ -397,7 +397,7 @@ class Brain:
             if any(a.get("type") == "dashboard" and a.get("show", True) for a in actions):
                 actions = [a for a in actions if a.get("type") != "dashboard"] + [{"type": "answer", "text": laptop_status()}]
             refused = [a for a in actions if not self._may(a, quick is not None)]
-            actions = [{**a, "phone": True} if a.get("type") in ("guard", "alerts", "file", "click") else a for a in actions if a not in refused]
+            actions = [{**a, "phone": True} if a.get("type") in ("guard", "alerts", "night_report", "file", "click") else a for a in actions if a not in refused]
             if refused:
                 say = NOT_FROM_PHONE                  # whatever the AI claimed, it isn't happening
                 if not self.control and any(with_control(a) for a in refused):

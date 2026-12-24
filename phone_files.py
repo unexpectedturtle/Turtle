@@ -139,7 +139,7 @@ _THING = (r"(?:files?|documents?|docs?|pdfs?|photos?|pictures?|images?|videos?|s
 _ENDING = rf"\S.*\.(?:{'|'.join(sorted(ending[1:] for ending in files.SAFE))})"                      # "taxes.pdf"
 # "my homework", "the invoice from March"; not "the ticket prices"
 _ONE_FILE = re.compile(rf"(?:my|the) (?:\S+ ){{0,5}}?{_THING}(?: (?:from|about|for|of|on|with|in|called|named) .+)?|{_ENDING}", re.I)
-_NO_FILE = re.compile(r"\b(?:message|text(?! files?\b| documents?\b)|note|voice|reminders?|timers?|alarms?|saying|that says|(?:weather|news|traffic|battery|status|security) report)\b", re.I)
+_NO_FILE = re.compile(r"\b(?:message|text(?! files?\b| documents?\b)|note|voice|reminders?|timers?|alarms?|saying|that says|(?:weather|news|traffic|battery|status|security|morning|night|overnight) report)\b", re.I)
 
 
 def parse(t: str, remote=False):

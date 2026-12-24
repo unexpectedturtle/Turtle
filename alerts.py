@@ -195,19 +195,20 @@ def saved() -> dict:
     found = store.read_json(FILE, dict)
     burst = found.get("burst") if isinstance(found.get("burst"), dict) else {}
     times = burst.get("times") if isinstance(burst.get("times"), list) else []
-    known = found.get("known") if isinstance(found.get("known"), list) else []
+    what = burst.get("what") if isinstance(burst.get("what"), list) else []
+    known = found.get("known")
     sent, at = found.get("report_sent"), found.get("time")
     return {"password": found.get("password") is not False,
             "report": found.get("report") is not False,
             "time": at if type(at) is int and 0 <= at < LATEST else MORNING,
             "report_sent": sent if isinstance(sent, str) else "",
             "usb": found.get("usb") is not False,
-            "known": [name for name in known if isinstance(name, str)][-KNOWN:],
+            "known": [name for name in known if isinstance(name, str)][-KNOWN:] if isinstance(known, list) else None,      # None: never looked
             "record_id": _number_or(found.get("record_id"), None),
             "burst": {"times": [t for t in times if _number_or(t, None) is not None][-TRIES:],
                       "count": _number_or(burst.get("count"), 0), "said": _number_or(burst.get("said"), 0),
                       "told": _number_or(burst.get("told"), 0), "reached": burst.get("reached") is True,
-                      "what": [w for w in ("PIN", "password") if w in (burst.get("what") or [])]}}
+                      "what": [w for w in ("PIN", "password") if w in what]}}
 
 
 def change(**values):
@@ -223,29 +224,56 @@ def _keep(**values):
         log.warning("Couldn't save: %s", error)
 
 
-def happened() -> list:
-    """[{"at": when, "kind": "pin", "text": ...}], the oldest first."""
+_unsaved = []               # what couldn't be saved yet: the record was in use, or the disk is full
+
+
+def _joined(entries: list) -> list:
+    """A short wake-up in the middle of a night's sleep doesn't cut the sleep in two."""
+    found, last = [], None
+    for entry in entries:
+        if entry["kind"] == "gap":
+            if last and last["text"] == entry["text"] and _number_or(entry.get("start"), 0) - last["at"] < GAP:
+                last["at"] = entry["at"]
+                continue
+            entry = last = dict(entry)
+        found.append(entry)
+    return found
+
+
+def _on_disk() -> list:
     since = Alerts.now() - DAYS * 86400
     return [e for e in store.read_json(RECORD, list)
             if isinstance(e, dict) and isinstance(e.get("kind"), str) and isinstance(e.get("text"), str) and since < _number_or(e.get("at"), 0)]
 
 
-def record(kind: str, text: str, at=None):
+def happened() -> list:
+    """[{"at": when, "kind": "pin", "text": ...}], the oldest first."""
     with _lock:
-        entry = {"at": Alerts.now() if at is None else at, "kind": kind, "text": text[:200]}
-        store.try_write_json(RECORD, (happened() + [entry])[-MOST:])
+        return _joined(_on_disk() + _unsaved)[-MOST:]
+
+
+def save_record() -> bool:
+    """Writes down what is still only in memory. False: it can't be done now."""
+    with _lock:
+        if not _unsaved:
+            return True
+        entries = happened()
+        if store.locked(RECORD) or not store.try_write_json(RECORD, entries):
+            return False
+        _unsaved.clear()
+        return True
+
+
+def record(kind: str, text: str, at=None, **more):
+    with _lock:
+        _unsaved.append({"at": Alerts.now() if at is None else at, "kind": kind, "text": text[:200], **more})
+        del _unsaved[:-MOST]
+        save_record()
 
 
 def record_gap(how: str, start: float, end: float):
-    """how: "off" (Turtle wasn't running) or "sleep". A short wake-up in the middle of a night's sleep doesn't cut it in two."""
-    with _lock:
-        entries = happened()
-        last = next((e for e in reversed(entries) if e["kind"] == "gap"), None)
-        if last and last["text"] == how and start - last["at"] < GAP:
-            last["at"] = end
-        else:
-            entries.append({"at": end, "kind": "gap", "text": how, "start": start})
-        store.try_write_json(RECORD, entries[-MOST:])
+    """how: "off" (Turtle wasn't running) or "sleep"."""
+    record("gap", how, end, start=start)
 
 
 def note_guard(locked: bool):
@@ -292,11 +320,12 @@ def _gaps(since: float, now: float) -> list:
 
     def moment(when):                           # more than a day ago: the day too
         return (time.strftime("%A ", time.localtime(when)) if now - when > 86400 else "") + at_time(when)
-    said = [f"{'Turtle wasn' + chr(39) + 't running' if e['text'] == 'off' else 'The laptop slept'} from {moment(e['start'])} to {moment(e['at'])}."
-            for e in longest]
+    said = [f"I only started looking at {moment(e['at'])}." for e in happened() if e["kind"] == "began" and e["at"] > since][:1]
+    said += [f"{'Turtle wasn' + chr(39) + 't running' if e['text'] == 'off' else 'The laptop slept'} from {moment(e['start'])} to {moment(e['at'])}."
+             for e in longest]
     if len(gaps) > NAMED:
         said.append(f"There were {len(gaps) - NAMED} shorter breaks too.")
-    if said:
+    if longest:
         said.append("USB devices plugged in during such a break are not counted.")
     return said
 
@@ -315,7 +344,8 @@ class Alerts:
         self.state = None                       # what is in alerts.json, once it could be read
         self.failing = set()                    # parts that have a problem now: each is written in the log once
         self.seen, self.alive = None, 0.0       # the last look, and when that was last written down
-        self.count, self.next_count, self.was_locked, self.last_pin = None, 0.0, False, 0.0
+        self.count, self.next_count, self.was_locked = None, 0.0, False
+        self.pins = 0                           # wrong PINs found since the password count was last read
         self.present = None                     # the USB devices that are plugged in; None before the first look
         self.gone, self.new = {}, {}            # missing since when; just plugged in: id -> (when, device, on guard?)
 
@@ -329,14 +359,17 @@ class Alerts:
 
     def look(self):
         """Every part by itself: what goes wrong in one never stops the others."""
-        for part in (self._breaks, self._pins, self._passwords, self._warn, self._usb, self._morning, self._send_waiting):
+        for part in (self._breaks, self._pins, self._passwords, self._warn, self._usb, self._morning, self._send_waiting, self._save):
             try:
-                part()
-                self.failing.discard(part.__name__)
+                if part() is not False:                 # False: it did nothing this time
+                    self.failing.discard(part.__name__)
             except Exception:
                 if part.__name__ not in self.failing:
                     self.failing.add(part.__name__)
                     log.exception("The alerts had a problem")
+
+    def _save(self):
+        save_record()
 
     def _load(self) -> bool:
         if self.state is None:
@@ -352,26 +385,39 @@ class Alerts:
             last = _number_or(store.read_json(ALIVE, dict).get("at"), None)
             if store.locked(ALIVE):
                 return
-            if last and now - last > GAP:
+            if last is None:                                     # nothing says anybody ever looked
+                record("began", "", now)
+            elif now - last > GAP:
                 record_gap("off", last, now)
         elif now - self.seen > GAP:                              # the clock jumped: the laptop slept
             record_gap("sleep", self.seen, now)
             self.alive = 0.0
             self.gone = {}                                       # USB: what is missing now may just not be awake yet
         self.seen = now
-        if now - self.alive >= ALIVE_EVERY:
+        if not 0 <= now - self.alive < ALIVE_EVERY:              # below 0: the clock was set back
             self.alive = now
             store.try_write_json(ALIVE, {"at": now})
 
     # ------------------------------------------------------------ the morning report
+    def asked_report(self, action) -> str:
+        """You asked for it. It tells who tried to get in, so while the guard is on an unknown voice doesn't hear it."""
+        if self._held() and action.get("phone") is not True:
+            import guard
+            return guard.NOT_BY_VOICE
+        return self.report()
+
     def report(self) -> str:
         now = self.now()
         evening = dt.datetime.fromtimestamp(now).replace(hour=22, minute=0, second=0, microsecond=0) - dt.timedelta(days=1)
         since = max(evening.timestamp(), now - 86400)
         since_words = at_time(since).replace(":00", "")
+        saved_all = save_record()
         events, gaps = _events(since), _gaps(since, now)
         blind = [words for part, words in (("_pins", "I couldn't read the sign-in log, so I don't know about wrong PINs."),
+                                           ("_passwords", "I couldn't read the password count, so I don't know about wrong passwords."),
                                            ("_usb", "I couldn't look for USB devices.")) if part in self.failing]
+        if not saved_all or store.locked(RECORD):
+            blind.append("I couldn't save or read my record just now, so this may not be everything.")
         if events:
             first = f"Since {since_words}: {events[0]}"
             return " ".join([first, *events[1:], *gaps, *blind])
@@ -390,14 +436,14 @@ class Alerts:
         import telegram_bot
         bot, linked = self.bot(), telegram_bot.settings()
         reachable = bool(bot and bot.reachable())
-        if not reachable and linked.get("owner") and linked.get("enabled") and now - self.begun < BOT_WAIT:
+        if not reachable and linked.get("owner") and linked.get("enabled") and 0 <= now - self.begun < BOT_WAIT:
             return                                               # the bot starts a moment after Turtle
         self.state["report_sent"] = today
         _keep(report_sent=today)                                 # first: it must never come twice
         words = self.report()
         if reachable:
             bot.tell(words, private=True, waits=telegram_bot.AN_HOUR, lost="I couldn't send the morning report to your phone. Say: morning report.")
-        self.notify(config.NAME, "Your morning report is ready. Say: morning report." if pc.locked() else words)      # not on the sign-in screen
+        self.notify(config.NAME, "Your morning report is ready. Say: morning report." if self._guarded() else words)      # not for a stranger's eyes
 
     # ------------------------------------------------------------ wrong PINs and passwords
     def _pins(self):
@@ -408,7 +454,7 @@ class Alerts:
         if after is not None and newest < after:                 # the log was cleared: its numbers start again
             newest, found = wrong_pins(0)
         for _, at in found:
-            self.last_pin = max(self.last_pin, at)
+            self.pins += 1
             self._wrong("pin", "PIN", at)
         if newest != after or found:
             self.state["record_id"] = newest
@@ -419,13 +465,13 @@ class Alerts:
         if not self._load():
             return
         now, locked = self.now(), pc.locked()
-        if now < self.next_count and locked == self.was_locked:
-            return
+        if 0 < self.next_count - now <= COUNT_OPEN and locked == self.was_locked:
+            return False                                         # not its turn: that says nothing about whether it works
         self.next_count, self.was_locked = now + (COUNT_LOCKED if locked else COUNT_OPEN), locked
         count = bad_password_count()
         rose = 0 if self.count is None else count - self.count
-        self.count = count
-        if locked and rose > 0 and now - self.last_pin > 15:     # a wrong PIN must not count twice
+        rose, self.pins, self.count = rose - self.pins, 0, count          # a wrong PIN must not count twice
+        if locked and rose > 0:
             for _ in range(min(rose, 20)):
                 self._wrong("password", "password", now)
             _keep(burst=self.state["burst"])
@@ -434,7 +480,7 @@ class Alerts:
         record(kind, f"Somebody typed a wrong {what}.", at)
         burst = self.state["burst"]
         times = burst["times"]
-        if not times or at - times[-1] > (AGAIN if burst["reached"] else WITHIN):      # quiet long enough: a new row of tries
+        if not times or not -60 <= at - times[-1] <= (AGAIN if burst["reached"] else WITHIN):      # quiet long enough: a new row
             times, burst["count"], burst["said"], burst["reached"], burst["what"] = [], 0, 0, False, []
         burst["times"] = (times + [at])[-TRIES:]
         burst["count"] += 1
@@ -446,7 +492,7 @@ class Alerts:
         if not self._load():
             return
         burst, now = self.state["burst"], self.now()
-        if not burst["reached"] or burst["count"] <= burst["said"] or now - burst["told"] < AGAIN or now - burst["times"][-1] >= RECENT:
+        if not burst["reached"] or burst["count"] <= burst["said"] or 0 <= now - burst["told"] < AGAIN or now - burst["times"][-1] >= RECENT:
             return
         burst["said"], burst["told"] = burst["count"], now
         _keep(burst=burst)                                        # first: a restart must not say it again
@@ -464,12 +510,14 @@ class Alerts:
         if not self._load():
             return
         devices, now = {d["id"]: d for d in usb_devices()}, self.now()
-        if self.present is None:                             # what is in already is nothing new
-            self.present = set(devices)
-            self._remember(devices)
-            return
+        if self.present is None:
+            if self.state["known"] is None:                  # the very first start: what is in already is nothing new
+                self.present = set(devices)
+                self._remember(devices)
+                return
+            self.present = set(devices) & set(self.state["known"])      # anything else went in while Turtle was closed
         for name in self.present - set(devices):
-            if now - self.gone.setdefault(name, now) >= GONE:
+            if not 0 <= now - self.gone.setdefault(name, now) < GONE:
                 self.present.discard(name)
         for name, device in devices.items():
             self.gone.pop(name, None)
@@ -478,12 +526,12 @@ class Alerts:
                 self.new[name] = (now, device, self._guarded())
             elif name in self.new:                           # its name can come a moment later
                 self.new[name] = (self.new[name][0], device, self.new[name][2])
-        if not self.new or now - min(when for when, _, _ in self.new.values()) < SETTLE:
+        if not self.new or 0 <= now - min(when for when, _, _ in self.new.values()) < SETTLE:
             return
         new, self.new = list(self.new.values()), {}          # all of them in one go: a dock brings several
         for when, device, _ in new:
             record("usb", f"{_label(device)} was plugged in.", when)
-        known = set(self.state["known"])
+        known = set(self.state["known"] or [])
         worth = [_label(device) for _, device, guarded in new if guarded or device["id"] not in known]
         self._remember(device["id"] for _, device, _ in new)
         if worth and self.state["usb"]:
@@ -491,8 +539,8 @@ class Alerts:
             self._tell(f"Something was plugged into your laptop ({at_time(new[0][0])}): {names}.")
 
     def _remember(self, names):
-        names = list(names)
-        known = ([name for name in self.state["known"] if name not in names] + names)[-KNOWN:]
+        names, before = list(names), self.state["known"] or []
+        known = ([name for name in before if name not in names] + names)[-KNOWN:]
         if known != self.state["known"]:
             self.state["known"] = known
             _keep(known=known)
@@ -506,14 +554,14 @@ class Alerts:
             bot.tell(words, private=private, waits=telegram_bot.AN_HOUR, lost=lost or f"I couldn't reach your phone. {words}")
             return
         linked = telegram_bot.settings()
-        if linked.get("owner") and linked.get("enabled") and self.now() - self.begun < BOT_WAIT:
+        if linked.get("owner") and linked.get("enabled") and 0 <= self.now() - self.begun < BOT_WAIT:
             self.waiting.append((words, private, lost))           # the bot starts a moment after Turtle
         else:
             self.notify(config.NAME, words)
 
     def _send_waiting(self):
         bot = self.bot()
-        if self.waiting and (bot and bot.reachable() or self.now() - self.begun >= BOT_WAIT):
+        if self.waiting and (bot and bot.reachable() or not 0 <= self.now() - self.begun < BOT_WAIT):
             waiting, self.waiting = self.waiting, []
             for message in waiting:
                 self._tell(*message)
@@ -525,7 +573,8 @@ class Alerts:
         if do == "status":
             found = saved()
             when = f", at {_clock(found['time'])}" if what == "report" and found[what] else ""
-            return f"Yes, {name} {are} on{when}." if found[what] else f"No, {name} {are} off."
+            state = f"on{when}" if found[what] else "off"              # no "yes" or "no": you may have asked "are they off?"
+            return f"{name[0].upper()}{name[1:]} {are} {state}."
         if do in ("off", "time") and self._held() and action.get("phone") is not True:          # anybody could say it
             import guard
             return guard.NOT_BY_VOICE
@@ -589,7 +638,7 @@ def parse(text: str):
     if m and _minutes(m[1]) is not None:
         return {"type": "alerts", "do": "time", "what": "report", "minutes": _minutes(m[1])}
     laptop = r"(?: (?:on|to|with) (?:my|the) (?:laptop|computer|pc))?"
-    if re.fullmatch(r"(?:(?:give|tell|read|show) (?:me )?)?(?:the |my )?(?:morning|night|overnight) report", t) \
+    if re.fullmatch(r"(?:(?:give|tell|read|show|send) (?:me )?)?(?:the |my )?(?:morning|night|overnight) report", t) \
             or re.fullmatch(rf"what(?:'s| has)? happened{laptop} (?:last night|over ?night|during the night){laptop}", t):
         return {"type": "night_report"}
     return None

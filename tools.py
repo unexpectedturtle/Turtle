@@ -2715,7 +2715,7 @@ def run_actions(actions, reminders: Reminders):
                 replace = True
             elif kind == "night_report":
                 hook = UI_HOOKS.get("night_report")
-                notes.append(hook() if hook else "The morning report only works with my window open.")
+                notes.append(hook(action) if hook else "The morning report only works with my window open.")
                 replace = True
             elif kind == "clear_reminders":
                 notes.append(reminders.clear())

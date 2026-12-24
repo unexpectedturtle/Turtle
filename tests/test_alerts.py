@@ -3,6 +3,8 @@
 import isolate
 
 import datetime as dt
+import pathlib
+import sys
 import threading
 import time
 
@@ -11,6 +13,7 @@ import brain
 import config
 import guard
 import pc
+import store
 import missed
 import telegram_bot
 import tools
@@ -23,7 +26,7 @@ alerts.wrong_pins = lambda after: (state["newest"], [e for e in state["events"] 
 alerts.bad_password_count = lambda: state["count"]
 plugged = {}
 alerts.usb_devices = lambda: [dict(device) for device in plugged.values()]
-told, popups = [], []
+told, popups, sent = [], [], []
 
 
 class Bot:
@@ -34,6 +37,7 @@ class Bot:
 
     def tell(self, words, **more):
         told.append(words)
+        sent.append((words, more.get("private") is True))
 
 
 class Watch:
@@ -59,6 +63,7 @@ def fresh():
     """As on the very first start."""
     for path in (alerts.FILE, alerts.RECORD, alerts.ALIVE, config.DATA_DIR / "history.json"):
         path.unlink(missing_ok=True)
+    alerts._unsaved.clear()
     state.update(locked=False, count=0, events=[])
     plugged.clear()
     watch.armed = watch.busy = watch.on = False
@@ -273,9 +278,9 @@ tools.UI_HOOKS["alerts"] = watcher.run
 brain.internet_available = lambda timeout=1.5: False
 at_laptop = brain.Brain(tools.Reminders())
 say = lambda words: at_laptop.handle(words)[0]
-assert "Yes" in say("are the password alerts on")
+assert say("are the password alerts off") == "The password alerts are on."
 assert "off" in say("turn off the password alerts") and not alerts.saved()["password"]
-assert "No" in say("are the password alerts on")
+assert say("are the password alerts on") == "The password alerts are off."
 for _ in range(3):
     wrong_pin(watcher)
 assert told == [] and len(kinds("pin")) == 3                    # off: still recorded
@@ -289,7 +294,7 @@ at_laptop.stranger = lambda: state["locked"] and not watch.voice
 for armed, locked in ((True, False), (False, True)):
     watch.armed, state["locked"] = armed, locked
     assert say("turn off the password alerts") == guard.NOT_BY_VOICE and alerts.saved()["password"], (armed, locked)
-    assert "on" in say("turn on the password alerts")
+    assert say("turn on the password alerts") == "Okay, the password alerts are on." and alerts.saved()["password"]
     assert "off" in phone.answer("turn off the password alerts") and not alerts.saved()["password"], (armed, locked)
     phone.answer("turn on the password alerts")
 watch.armed, state["locked"], watch.voice = True, False, True
@@ -386,10 +391,10 @@ assert len(alerts.saved()["known"]) == alerts.KNOWN
 # off: written down, nothing sent
 watcher = fresh()
 tools.UI_HOOKS["alerts"] = watcher.run
-assert "off" in say("turn off the USB alerts") and "No" in say("are the USB alerts on")
+assert "off" in say("turn off the USB alerts") and say("are the USB alerts on") == "The USB alerts are off."
 plug("new one", "Thing")
 assert settle(watcher) == [] and len(kinds("usb")) == 1
-assert "on" in say("turn on the USB alerts")
+assert say("turn on the USB alerts") == "Okay, the USB alerts are on." and alerts.saved()["usb"]
 for words, do in (("turn off the USB alerts", "off"), ("Turn the USB alert on", "on"), ("switch off the USB alerts", "off"), ("are the USB alerts on?", "status")):
     assert tools.quick_reply(words) == ("", [{"type": "alerts", "do": do, "what": "usb"}]), words
 watch.armed = True
@@ -447,6 +452,8 @@ def new_look():
 
 missed.clear()
 watcher = quiet_fresh(day(24, 0, 30))
+assert watcher.report() == "I saw nothing since 10 PM. I only started looking at 12:30 AM.", watcher.report()       # the very first start
+alerts.RECORD.unlink()
 assert watcher.report() == "Nothing happened since 10 PM.", watcher.report()
 
 # what happened, with times; what was before 10 PM is not part of it
@@ -497,7 +504,8 @@ assert told == [] and popups == []
 passes(watcher, 58)
 assert told == []
 passes(watcher, 4)
-assert len(told) == 1 and popups == told and told[0].startswith("Nothing happened since 10 PM"), (told, popups)
+assert len(told) == 1 and popups == told and told[0] == "I saw nothing since 10 PM. I only started looking at 7:59 AM.", (told, popups)
+assert sent[-1] == (told[0], True), sent[-1]                     # the report is private: not in the Telegram log
 assert alerts.saved()["report_sent"] == "2026-12-24"
 passes(watcher, 90)
 watcher = starts(day(24, 9, 0))
@@ -535,7 +543,7 @@ bot.on = True
 watcher = quiet_fresh(day(24, 6, 0))
 alerts.change(report_sent="")
 watcher = new_look()
-tools.UI_HOOKS["alerts"], tools.UI_HOOKS["night_report"] = watcher.run, watcher.report
+tools.UI_HOOKS["alerts"], tools.UI_HOOKS["night_report"] = watcher.run, watcher.asked_report
 assert "7:30 AM" in say("set the morning report to 7:30") and "7:30 AM" in say("is the morning report on")
 told.clear()
 clock[0] = day(24, 7, 29)
@@ -635,7 +643,7 @@ state["locked"] = False
 
 # ---- "read my screen and what happened last night": private, even when the screen can't be read
 alerts.record("usb", "SECRETSTICK was plugged in.")
-tools.UI_HOOKS["night_report"] = watcher.report
+tools.UI_HOOKS["night_report"] = watcher.asked_report
 both = brain.Brain(tools.Reminders())
 real_quick, tools.quick_reply = tools.quick_reply, lambda words, remote=False: ("", [{"type": "screen", "do": "read"}, {"type": "night_report"}])
 answer = both.handle("two wishes at once")[0]
@@ -673,6 +681,167 @@ real_guard._alarm()
 assert order[-1] == "pictures", order
 alerts.note_guard = good_note
 
-# ---- its own thread
+# ---- an unknown voice doesn't hear the report while the guard is armed; your own voice and your phone do
+fresh()
+watcher = new_look()
+tools.UI_HOOKS["night_report"] = watcher.asked_report
+alerts.record("usb", "SECRETSTICK was plugged in.")
+speaker = brain.Brain(tools.Reminders())
+speaker.stranger = lambda: state["locked"] and not watch.voice
+for situation in ("armed", "busy"):
+    setattr(watch, situation, True)
+    assert speaker.handle("morning report")[0] == guard.NOT_BY_VOICE, situation
+    assert "SECRETSTICK" in phone.answer("morning report"), situation
+    watch.voice = True
+    assert "SECRETSTICK" in speaker.handle("morning report")[0]
+    watch.voice = False
+    setattr(watch, situation, False)
+assert "SECRETSTICK" in speaker.handle("morning report")[0]
+# ... and the pop-up that comes by itself says nothing while the guard is armed
+for situation in ("armed", "busy"):
+    clock[0] = day(24, 3, 0)
+    fresh()
+    setattr(watch, situation, True)
+    watcher = starts(day(24, 8, 0))
+    assert len(told) == 1 and popups == ["Your morning report is ready. Say: morning report."], (situation, popups)
+watch.armed = watch.busy = False
+
+# ---- the first start says when it began to look, also after a damaged "still here" file
+fresh()
+alerts.RECORD.unlink()
+alerts.ALIVE.write_text("{", "utf-8")
+watcher = starts(day(24, 9, 0))
+assert "I only started looking at 9:00 AM" in watcher.report(), watcher.report()
+
+# ---- a record that is in use, or a full disk: kept in memory, saved later, and the report says so
+watcher = quiet_fresh(day(24, 3, 0))
+alerts.RECORD.unlink()
+alerts.record("guard", "Someone touched the laptop and I locked it.", at=day(24, 1, 0))
+real_write, real_read = store.write_json, pathlib.Path.read_text
+
+
+def full(path, data):
+    if path == alerts.RECORD:
+        raise OSError("disk full")
+    real_write(path, data)
+
+
+def in_use(self, *args, **kwargs):
+    if self == alerts.RECORD:
+        raise PermissionError("in use")
+    return real_read(self, *args, **kwargs)
+
+
+for how in ("full", "in use"):
+    if how == "full":
+        store.write_json = full
+    else:
+        pathlib.Path.read_text = in_use
+    alerts.record("usb", f"Thing {how} was plugged in.", at=day(24, 2, 0))
+    text = watcher.report()
+    assert "couldn't save or read my record" in text and "Nothing happened" not in text, (how, text)
+    assert f"Thing {how}" in text, (how, text)
+    store.write_json, pathlib.Path.read_text = real_write, real_read
+    passes(watcher, 4)
+    assert not alerts._unsaved and f"Thing {how}" in alerts.RECORD.read_text("utf-8"), how
+    assert "couldn't save" not in watcher.report() and "1:00 AM" in watcher.report(), watcher.report()
+store.write_json = full
+for number in range(600):
+    alerts.record("guard", str(number))
+assert len(alerts._unsaved) == alerts.MOST
+store.write_json = real_write
+alerts._unsaved.clear()
+
+# ---- a USB device that went in while Turtle was closed is new; only the very first start takes what is there as known
+fresh()
+watcher = new_look()
+told.clear()
+plug("while closed", "Thing")
+watcher = new()
+passes(watcher, 10)
+assert len(told) == 1 and "Thing" in told[0] and len(kinds("usb")) == 1, told
+told.clear()
+watcher = new()                                          # now it is known
+passes(watcher, 10)
+assert told == [] and len(kinds("usb")) == 1, told
+
+# ---- a password count that fails stays a problem between its tries, and the report says it
+watcher = quiet_fresh(day(24, 3, 0))
+alerts.bad_password_count = broken
+state["locked"] = True
+passes(watcher, 6)
+for _ in range(10):
+    clock[0] += 0.5
+    watcher.look()
+    assert "_passwords" in watcher.failing
+assert "password count" in watcher.report() and "Nothing happened" not in watcher.report(), watcher.report()
+alerts.bad_password_count = good_count
+passes(watcher, 6)
+assert "password count" not in watcher.report()
+
+# ---- PIN, password, password within seconds: three tries
+watcher = fresh()
+state["locked"] = True
+passes(watcher, 6)
+wrong_pin(watcher)
+passes(watcher, 6)
+for count in (1, 2):
+    state["count"] = count
+    passes(watcher, 6)
+assert len(kinds("pin")) == 1 and len(kinds("password")) == 2 and len(told) == 1 and "3 times" in told[0], (alerts.happened(), told)
+
+# ---- the clock is set back: nothing waits until it has caught up
+watcher = fresh()
+for _ in range(3):
+    wrong_pin(watcher)
+assert len(told) == 1
+clock[0] -= 6 * 3600
+state["locked"] = True
+passes(watcher, 6)
+for count in (1, 2, 3):
+    state["count"] = count
+    passes(watcher, 6)
+assert len(told) == 2 and "3 times" in told[1], told
+assert alerts.store.read_json(alerts.ALIVE, dict)["at"] <= clock[0]
+state["locked"] = False
+
+# ---- a damaged "what" in the switches
+alerts.FILE.write_text('{"burst": {"what": 5, "times": 5}}', "utf-8")
+assert alerts.saved()["burst"]["what"] == []
+
+# ---- "send me the morning report" from the phone is the report, not a search for a file
+import phone_files  # noqa: E402
+
+fresh()
+watcher = new_look()
+tools.UI_HOOKS["night_report"] = watcher.asked_report
+alerts.record("usb", "SECRETSTICK was plugged in.")
+replies = []
+phone.send = lambda token, chat, words, waits=None: replies.append(words)
+for files in (False, True):
+    telegram_bot.change(phone_files=files)
+    for words in ("give me the morning report", "show me the night report", "send me the overnight report", "Send me the morning report, please", "send the morning report"):
+        replies.clear()
+        phone.handle("T", {"from": {"id": 1}, "chat": {"type": "private", "id": 1}, "text": words, "date": time.time()})
+        assert len(replies) == 1 and "SECRETSTICK" in replies[0], (words, files, replies)
+    assert phone_files.parse("send me the morning report", remote=True) is None
+
+# ---- its own thread: it looks by itself, and a reader that throws doesn't end it
 assert not [t for t in threading.enumerate() if t.name == "alerts"]
+fresh()
+looked = []
+alerts.usb_devices = lambda: looked.append(1) or broken()
+alerts.LOOK = 0.01
+watcher = new()
+watcher.start()
+for _ in range(3):
+    wrong_pin()
+end = time.time() + 5
+while time.time() < end and not (told and len(looked) > 3):
+    time.sleep(0.01)
+thread = [t for t in threading.enumerate() if t.name == "alerts"]
+assert len(thread) == 1 and thread[0].daemon and told and len(looked) > 3, (told, len(looked))
+watcher.look = sys.exit                                  # ends the pretend thread quietly
+thread[0].join(5)
+assert not thread[0].is_alive()
 print("test_alerts ok")
