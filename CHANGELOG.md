@@ -17,7 +17,7 @@ Changed
 - "Cancel my reminders" and "cancel all my reminders" leave your alarms and timers alone. "Cancel all my alarms and reminders" still takes both, and "cancel everything except my alarms" asks back instead of guessing.
 - A reminder that only mentions an alarm, a timer or waking up, such as "test the smoke alarm" or "wake up Anna", is a reminder. Before, "cancel all my alarms" could delete it.
 - The Telegram commands are simpler. The menu says only what each one does. Send a command alone, such as `/remind` or `/volume`, and Turtle asks what it needs; your next message is the answer. You can still write it in one go. No command is gone.
-- The buttons under the chat are the everyday ones: to-do list, add a task, reminders, remind me, calendar, briefing, screenshot, photo, lock, guard, status and battery. Focus time, disk space and security news are commands.
+- The buttons under the chat are the everyday ones: to-do list, add a task, reminders, remind me, calendar, briefing, screenshot, photo, video, sound, lock, guard, status and battery. Focus time, disk space and security news are commands.
 
 Fixed
 
